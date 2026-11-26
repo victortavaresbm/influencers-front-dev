@@ -26,6 +26,10 @@ export interface QuestionMatch {
   ideal?: string[]
 }
 
+// Identity of the person filling the application. These three questions are
+// always present, required, and first — see withLeadIdentity.
+export type LeadField = "name" | "email" | "phone"
+
 export interface FormQuestion {
   id: string
   type: QuestionType
@@ -34,6 +38,7 @@ export interface FormQuestion {
   required: boolean
   options?: string[]
   match?: QuestionMatch
+  leadField?: LeadField
 }
 
 export interface ApplicationForm {
@@ -165,6 +170,155 @@ export function createQuestion(type: QuestionType, partial?: Partial<FormQuestio
   }
 }
 
+export const LEAD_FIELDS: { field: LeadField; type: QuestionType; title: string }[] = [
+  { field: "name", type: "short_text", title: "Nome" },
+  { field: "email", type: "email", title: "E-mail" },
+  { field: "phone", type: "phone", title: "Telefone" },
+]
+
+export function isLeadQuestion(question: Pick<FormQuestion, "leadField"> | undefined) {
+  return question?.leadField === "name" || question?.leadField === "email" || question?.leadField === "phone"
+}
+
+export function createLeadQuestion(field: LeadField, id?: string): FormQuestion {
+  const spec = LEAD_FIELDS.find((item) => item.field === field) ?? LEAD_FIELDS[0]
+  return createQuestion(spec.type, {
+    ...(id ? { id } : {}),
+    title: spec.title,
+    required: true,
+    leadField: field,
+    help: undefined,
+    options: undefined,
+    match: undefined,
+  })
+}
+
+export function createLeadQuestions(formId?: string): FormQuestion[] {
+  return LEAD_FIELDS.map(({ field }) => createLeadQuestion(field, formId ? `q-${formId}-${field}` : undefined))
+}
+
+function lockLeadQuestion(question: FormQuestion, field: LeadField): FormQuestion {
+  const spec = LEAD_FIELDS.find((item) => item.field === field) ?? LEAD_FIELDS[0]
+  if (
+    question.leadField === field &&
+    question.type === spec.type &&
+    question.title === spec.title &&
+    question.required &&
+    question.options === undefined
+  ) {
+    return question
+  }
+  return {
+    ...question,
+    leadField: field,
+    type: spec.type,
+    title: spec.title,
+    required: true,
+    options: undefined,
+  }
+}
+
+function ensureLeadQuestions(formId: string, questions: FormQuestion[]): FormQuestion[] {
+  const byField = new Map(
+    questions.flatMap((question) => (question.leadField ? [[question.leadField, question] as const] : [])),
+  )
+  const lead = LEAD_FIELDS.map(({ field }) => {
+    const current = byField.get(field)
+    return current ? lockLeadQuestion(current, field) : createLeadQuestion(field, `q-${formId}-${field}`)
+  })
+  const rest = questions.filter((question) => !question.leadField)
+  const next = [...lead, ...rest]
+  if (next.length === questions.length && next.every((question, index) => question === questions[index])) return questions
+  return next
+}
+
+function collectsApplication(form: Pick<ApplicationForm, "questions" | "site">) {
+  if (form.questions.length > 0) return true
+  const site = form.site
+  if (!site) return false
+  return site.pages.some((page) => page.kind === "form" || page.blocks.some((block) => block.type === "field"))
+}
+
+function leadFieldsInPlace(site: FormSite, ids: string[]) {
+  const targetId =
+    site.pages.find((page) => page.kind === "form")?.id ??
+    site.pages.find((page) => page.blocks.some((block) => block.type === "field"))?.id
+  if (!targetId) return false
+  let cursor = 0
+  let started = false
+  for (const page of site.pages) {
+    for (const block of page.blocks) {
+      if (block.type !== "field") {
+        if (started && cursor < ids.length) return false
+        continue
+      }
+      const leadIndex = ids.indexOf(block.questionId)
+      if (leadIndex >= 0) {
+        if (page.id !== targetId || leadIndex !== cursor) return false
+        started = true
+        cursor += 1
+        continue
+      }
+      if (cursor < ids.length) return false
+      started = false
+    }
+  }
+  return cursor === ids.length
+}
+
+function pinLeadFields(site: FormSite, ids: string[]): FormSite {
+  if (leadFieldsInPlace(site, ids)) return site
+  const targetId =
+    site.pages.find((page) => page.kind === "form")?.id ??
+    site.pages.find((page) => page.blocks.some((block) => block.type === "field"))?.id
+  if (!targetId) return site
+  const existing = new Map<string, Extract<FormSite["pages"][number]["blocks"][number], { type: "field" }>>()
+  for (const page of site.pages) {
+    for (const block of page.blocks) {
+      if (block.type === "field" && ids.includes(block.questionId) && !existing.has(block.questionId)) {
+        existing.set(block.questionId, block)
+      }
+    }
+  }
+  const leadBlocks = ids.map((questionId) => existing.get(questionId) ?? { id: `blk-${questionId}`, type: "field" as const, questionId })
+  const idSet = new Set(ids)
+  const pages = site.pages.map((page) => ({
+    ...page,
+    blocks: page.blocks.filter((block) => !(block.type === "field" && idSet.has(block.questionId))),
+  }))
+  const index = pages.findIndex((page) => page.id === targetId)
+  if (index < 0) return site
+  const page = pages[index]
+  const blocks = [...page.blocks]
+  const firstField = blocks.findIndex((block) => block.type === "field")
+  let at = firstField
+  if (at < 0) {
+    const buttonAt = blocks.findIndex((block) => block.type === "button")
+    at = buttonAt < 0 ? blocks.length : buttonAt
+  }
+  blocks.splice(at, 0, ...leadBlocks)
+  pages[index] = { ...page, blocks }
+  return { ...site, pages }
+}
+
+// Application forms always start with the lead's name, email and phone.
+// Landing-only pages (no questions and no form step) are left untouched.
+export function withLeadIdentity<T extends ApplicationForm>(form: T): T {
+  if (!collectsApplication(form)) return form
+  const questions = ensureLeadQuestions(form.id, form.questions)
+  const ids = LEAD_FIELDS.map((item) => questions.find((question) => question.leadField === item.field)?.id ?? "")
+  const site = form.site ? pinLeadFields(form.site, ids) : form.site
+  if (questions === form.questions && site === form.site) return form
+  return { ...form, questions, site }
+}
+
+export function leadAnswer(form: Pick<ApplicationForm, "questions">, answers: FormAnswer[], field: LeadField) {
+  const question = form.questions.find((item) => item.leadField === field)
+  if (!question) return undefined
+  const value = answers.find((answer) => answer.questionId === question.id)?.value
+  return typeof value === "string" && value.trim() ? value.trim() : undefined
+}
+
 const CREATOR_SEEDS: Omit<FormQuestion, "id">[] = [
   { type: "short_text", title: "Qual é o seu nome artístico?", required: true },
   { type: "social_links", title: "Links das redes sociais", help: "Instagram, TikTok ou YouTube. Pelo menos um.", required: true },
@@ -193,8 +347,8 @@ const AFFILIATE_SEEDS: Omit<FormQuestion, "id">[] = [
 
 export function questionsFromTemplate(template: FormTemplate): FormQuestion[] {
   const seeds = template === "creator" ? CREATOR_SEEDS : template === "affiliate" ? AFFILIATE_SEEDS : null
-  if (!seeds) return [createQuestion("short_text")]
-  return seeds.map((seed) => createQuestion(seed.type, seed))
+  const extra = seeds ? seeds.map((seed) => createQuestion(seed.type, seed)) : []
+  return [...createLeadQuestions(), ...extra]
 }
 
 export type FunnelIssue = "title" | "campaign" | "question" | "options" | "final" | "deadend"
@@ -245,8 +399,17 @@ export function answerFilled(question: FormQuestion, value: AnswerValue | undefi
   return typeof value === "string" && value.trim().length > 0
 }
 
+export function emailLooksValid(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+}
+
 export function answerAccepted(question: FormQuestion, value: AnswerValue | undefined) {
   if (question.type === "social_links" && invalidSocialFields(value).length > 0) return false
+  if (question.type === "email") {
+    const text = typeof value === "string" ? value.trim() : ""
+    if (!text) return !question.required
+    return emailLooksValid(text)
+  }
   if (question.required && !answerFilled(question, value)) return false
   return true
 }

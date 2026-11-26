@@ -10,7 +10,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Textarea } from "@/components/ui/textarea"
 import { SocialLinksField } from "@/components/forms/social-links-field"
 import { socialLinksFilled } from "@/lib/forms/social-links"
-import { answerAccepted, type AnswerValue, type ApplicationForm, type FormAnswer, type FormQuestion } from "@/lib/mock-data/forms"
+import { answerAccepted, answerFilled, type AnswerValue, type ApplicationForm, type FormAnswer, type FormQuestion } from "@/lib/mock-data/forms"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -32,6 +32,7 @@ export function FormRunner({
   skipIntro = false,
   onSubmit,
   onDone,
+  confirmSubmit,
 }: {
   form: ApplicationForm
   preview?: boolean
@@ -41,6 +42,7 @@ export function FormRunner({
   skipIntro?: boolean
   onSubmit?: (answers: FormAnswer[]) => void
   onDone?: () => void
+  confirmSubmit?: (proceed: () => void) => void
 }) {
   const { t } = useI18n()
   const [wasSubmitted] = useState(alreadySubmitted)
@@ -72,8 +74,15 @@ export function FormRunner({
     }
     setAttempted(false)
     if (safeIndex >= total - 1) {
-      if (!preview) onSubmit?.(answers)
-      setPhase("done")
+      const send = () => {
+        if (!preview) onSubmit?.(answers)
+        setPhase("done")
+      }
+      if (!preview && confirmSubmit) {
+        confirmSubmit(send)
+        return
+      }
+      send()
       return
     }
     setIndex(safeIndex + 1)
@@ -273,7 +282,11 @@ function QuestionStep({
 
       {showError && !(question.type === "social_links" && socialLinksFilled(value)) ? (
         <p className="text-sm text-red-600">
-          {question.type === "social_links" ? t("forms.socialRequired") : t("forms.requiredHint")}
+          {question.type === "social_links"
+            ? t("forms.socialRequired")
+            : question.type === "email" && answerFilled(question, value)
+              ? t("forms.emailInvalid")
+              : t("forms.requiredHint")}
         </p>
       ) : null}
     </div>

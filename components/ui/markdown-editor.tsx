@@ -120,7 +120,7 @@ export function MarkdownEditor({
           />
         </div>
 
-        <div className="min-w-0 bg-zinc-50/80">
+        <div className="min-w-0 bg-muted/50">
           <p className="border-b border-border px-2.5 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
             Como o creator vê
           </p>

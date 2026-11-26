@@ -1,6 +1,8 @@
 "use client"
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import { TopBar } from "@/components/layout/top-bar"
+import { useTermsGate } from "@/components/applications/use-terms-gate"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { useAuthStore } from "@/lib/stores/auth"
 import { CREATORS } from "@/lib/mock-data/creators"
@@ -24,11 +26,13 @@ function fmt(n: number) {
 
 export default function CreatorOpportunitiesPage() {
   const { t } = useI18n()
+  const router = useRouter()
   const user = useAuthStore((s) => s.user)
   const campaigns = useCampaignStore((s) => s.campaigns)
   const forms = useFormStore((s) => s.forms)
   const responses = useFormStore((s) => s.responses)
   const creator = CREATORS.find((c) => c.email === user?.email) ?? CREATORS[0]
+  const terms = useTermsGate(creator.id)
   const [search, setSearch] = useState("")
 
   const openCampaigns = campaigns.filter((c) => {
@@ -94,9 +98,24 @@ export default function CreatorOpportunitiesPage() {
                         {form && sent ? (
                           <Badge variant="secondary">{t("forms.sent")}</Badge>
                         ) : form ? (
-                          <Link href={form.site ? `/lp/${form.id}` : `/creator/apply/${form.id}?return=/creator/opportunities`}>
-                            <Button size="sm" className="w-full text-xs">{t("forms.apply")}</Button>
-                          </Link>
+                          <Button
+                            size="sm"
+                            className="w-full text-xs"
+                            onClick={() =>
+                              terms.request({
+                                organizationId: c.organizationId,
+                                organizationName: c.organizationName,
+                                action: () =>
+                                  router.push(
+                                    form.site
+                                      ? `/lp/${form.id}`
+                                      : `/creator/apply/${form.id}?return=/creator/opportunities`,
+                                  ),
+                              })
+                            }
+                          >
+                            {t("forms.apply")}
+                          </Button>
                         ) : (
                           <Link href={`/creator/campaigns/${c.id}`}>
                             <Button size="sm" className="w-full text-xs">{t("forms.seeDetails")}</Button>
@@ -110,6 +129,7 @@ export default function CreatorOpportunitiesPage() {
             )}
         </div>
       </div>
+      {terms.dialog}
     </div>
   )
 }

@@ -12,7 +12,7 @@ export function Markdown({
   if (!html) return null
   return (
     <div
-      className={cn("lesson-copy text-sm leading-relaxed text-zinc-700", className)}
+      className={cn("lesson-copy text-sm leading-relaxed text-foreground", className)}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )

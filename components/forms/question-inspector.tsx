@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   QUESTION_TYPES,
   isChoiceType,
+  isLeadQuestion,
   type FormQuestion,
   type QuestionType,
 } from "@/lib/mock-data/forms"
@@ -30,8 +31,10 @@ export function QuestionInspector({
   onDelete: () => void
 }) {
   const { t } = useI18n()
+  const locked = isLeadQuestion(question)
 
   const changeType = (type: QuestionType) => {
+    if (locked) return
     onChange({
       type,
       options: isChoiceType(type) ? (question.options?.length ? question.options : ["", ""]) : undefined,
@@ -44,15 +47,18 @@ export function QuestionInspector({
         <p className="text-sm font-medium text-zinc-900">
           {t("forms.editQuestion")} {index + 1}
         </p>
-        <Button type="button" variant="ghost" size="sm" onClick={onDelete}>
-          <Trash2 />
-          {t("forms.deleteQuestion")}
-        </Button>
+        {locked ? null : (
+          <Button type="button" variant="ghost" size="sm" onClick={onDelete}>
+            <Trash2 />
+            {t("forms.deleteQuestion")}
+          </Button>
+        )}
       </div>
+      {locked ? <p className="text-xs leading-relaxed text-zinc-500">{t("forms.leadLocked")}</p> : null}
 
       <div className="space-y-1.5">
         <Label>{t("forms.questionType")}</Label>
-        <Select value={question.type} onValueChange={(value) => value && changeType(value as QuestionType)}>
+        <Select value={question.type} disabled={locked} onValueChange={(value) => value && changeType(value as QuestionType)}>
           <SelectTrigger className="w-full">
             <SelectValue>{(value) => (value ? <QuestionTypeOption type={value as QuestionType} /> : null)}</SelectValue>
           </SelectTrigger>
@@ -68,7 +74,7 @@ export function QuestionInspector({
 
       <div className="space-y-1.5">
         <Label htmlFor="q-title">{t("forms.questionTitle")}</Label>
-        <Input id="q-title" value={question.title} onChange={(event) => onChange({ title: event.target.value })} />
+        <Input id="q-title" value={question.title} disabled={locked} onChange={(event) => onChange({ title: event.target.value })} />
       </div>
 
       <div className="space-y-1.5">
@@ -77,7 +83,7 @@ export function QuestionInspector({
       </div>
 
       <label className="flex items-center gap-2 text-sm text-zinc-700">
-        <Checkbox checked={question.required} onCheckedChange={(checked) => onChange({ required: checked === true })} />
+        <Checkbox checked={question.required} disabled={locked} onCheckedChange={(checked) => onChange({ required: checked === true })} />
         {t("forms.required")}
       </label>
 
@@ -117,19 +123,22 @@ export function QuestionInspector({
         </div>
       )}
 
-      <div className="space-y-1.5 border-t border-zinc-100 pt-3">
-        <Label>{t("forms.matchWeight")}</Label>
-        <MatchWeightSelect
-          value={question.match?.weight ?? 0}
-          onChange={(weight) => onChange({ match: weight === 0 ? undefined : { weight, ideal: question.match?.ideal } })}
-        />
-      </div>
-
-      {(question.match?.weight ?? 0) > 0 && (
-        <MatchIdeal
-          question={question}
-          onChange={(ideal) => onChange({ match: { weight: question.match?.weight ?? 1, ideal } })}
-        />
+      {locked ? null : (
+        <div className="space-y-3 border-t border-zinc-100 pt-3">
+          <div className="space-y-1.5">
+            <Label>{t("forms.matchWeight")}</Label>
+            <MatchWeightSelect
+              value={question.match?.weight ?? 0}
+              onChange={(weight) => onChange({ match: weight === 0 ? undefined : { weight, ideal: question.match?.ideal } })}
+            />
+          </div>
+          {(question.match?.weight ?? 0) > 0 ? (
+            <MatchIdeal
+              question={question}
+              onChange={(ideal) => onChange({ match: { weight: question.match?.weight ?? 1, ideal } })}
+            />
+          ) : null}
+        </div>
       )}
     </div>
   )

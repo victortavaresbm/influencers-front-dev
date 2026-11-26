@@ -10,10 +10,11 @@ import { useI18n } from "@/lib/i18n"
 import { startCircleThemeTransition } from "@/components/lightswind/toggle-theme"
 import { usePreferencesStore, type Locale, type Theme } from "@/lib/stores/preferences"
 import { CreatorLevelsPanel } from "@/components/settings/creator-levels-panel"
+import { ApplicationTermsPanel } from "@/components/settings/application-terms-panel"
 import { ActiveMarca } from "@/components/settings/active-marca"
 import { StoreIntegrations } from "@/components/settings/store-integrations"
 import { useAuthStore } from "@/lib/stores/auth"
-import { Check, Medal, Moon, Plug, SlidersHorizontal, Sun, type LucideIcon } from "lucide-react"
+import { Check, Medal, Moon, Plug, ScrollText, SlidersHorizontal, Sun, type LucideIcon } from "lucide-react"
 import { SiFacebook, SiInstagram, SiTiktok, SiYoutube } from "react-icons/si"
 import { cn } from "@/lib/utils"
 
@@ -31,7 +32,7 @@ const INTEGRATIONS = [
 ] as const
 
 type IntegrationId = (typeof INTEGRATIONS)[number]["id"]
-type Section = "integrations" | "preferences" | "levels"
+type Section = "integrations" | "preferences" | "terms" | "levels"
 
 const noSubscription = () => () => {}
 
@@ -54,7 +55,10 @@ export default function SettingsPage() {
     { id: "integrations", label: t("settings.integrations"), icon: Plug },
     { id: "preferences", label: t("settings.preferences"), icon: SlidersHorizontal },
   ]
-  if (role === "brand") sections.push({ id: "levels", label: t("settings.levels"), icon: Medal })
+  if (role === "brand") {
+    sections.push({ id: "terms", label: t("settings.terms"), icon: ScrollText })
+    sections.push({ id: "levels", label: t("settings.levels"), icon: Medal })
+  }
 
   const themes: { id: Theme; label: string; help: string; icon: typeof Sun }[] = [
     { id: "light", label: t("settings.light"), help: t("settings.lightHelp"), icon: Sun },
@@ -95,6 +99,8 @@ export default function SettingsPage() {
         <div className="min-w-0 space-y-4">
           {section === "levels" && role === "brand" ? (
             <CreatorLevelsPanel />
+          ) : section === "terms" && role === "brand" ? (
+            <ApplicationTermsPanel />
           ) : section === "preferences" ? (
             <>
               <Card className="p-5">

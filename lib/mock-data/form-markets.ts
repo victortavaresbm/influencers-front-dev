@@ -7,7 +7,7 @@ import {
   type SiteBlock,
   type SitePage,
 } from "@/lib/mock-data/form-site"
-import type { FormQuestion } from "@/lib/mock-data/forms"
+import { createLeadQuestions, type FormQuestion } from "@/lib/mock-data/forms"
 
 export type MarketVariation = "quiz" | "application" | "capture"
 
@@ -265,22 +265,35 @@ function assemble(market: MarketCopy, pages: SitePage[], entryId: string, fallba
 }
 
 function quiz(market: MarketCopy) {
-  const questions = market.quiz.map((step) =>
+  const leads = createLeadQuestions()
+  const quizQuestions = market.quiz.map((step) =>
     question({ type: "single_choice", title: step.title, required: true, options: step.options }),
   )
+  const questions = [...leads, ...quizQuestions]
   const entryId = uid("pg")
-  const stepIds = questions.map(() => uid("pg"))
+  const leadPageId = uid("pg")
+  const stepIds = quizQuestions.map(() => uid("pg"))
   const matchId = uid("pg")
   const thanksId = uid("pg")
-  const landing: SitePage = { id: entryId, name: "Início", kind: "landing", blocks: [banner(market, stepIds[0]), offers(market)] }
-  const steps: SitePage[] = questions.map((itemQuestion, index) => ({
+  const landing: SitePage = { id: entryId, name: "Início", kind: "landing", blocks: [banner(market, leadPageId), offers(market)] }
+  const leadPage: SitePage = {
+    id: leadPageId,
+    name: "Seus dados",
+    kind: "form",
+    blocks: [
+      { id: uid("blk"), type: "heading", text: "Seus dados", size: "md", align: "left" },
+      ...leads.map((itemQuestion) => fieldBlock(itemQuestion.id)),
+      continueButton("Continuar", stepIds[0] ?? thanksId),
+    ],
+  }
+  const steps: SitePage[] = quizQuestions.map((itemQuestion, index) => ({
     id: stepIds[index],
     name: `Pergunta ${index + 1}`,
     kind: "form",
     blocks: [
       { id: uid("blk"), type: "heading", text: itemQuestion.title, size: "md", align: "left" },
       fieldBlock(itemQuestion.id),
-      continueButton(index === questions.length - 1 ? "Ver resultado" : "Continuar", index === questions.length - 1 ? thanksId : stepIds[index + 1]),
+      continueButton(index === quizQuestions.length - 1 ? "Ver resultado" : "Continuar", index === quizQuestions.length - 1 ? thanksId : stepIds[index + 1]),
     ],
   }))
   const last = questions[questions.length - 1]
@@ -291,6 +304,7 @@ function quiz(market: MarketCopy) {
       market,
       [
         landing,
+        leadPage,
         ...steps,
         thanksPage(matchId, "Afinidade alta", "Seu conteúdo tem a cara desta marca.", "Você entrou na fila prioritária. A equipe retorna pela plataforma."),
         thanksPage(thanksId, "Obrigado", "Recebemos as suas respostas.", "A marca avalia o seu perfil e fala com você pela plataforma."),
@@ -304,8 +318,7 @@ function quiz(market: MarketCopy) {
 
 function application(market: MarketCopy) {
   const questions = [
-    question({ type: "short_text", title: "Como você se apresenta?", required: true }),
-    question({ type: "email", title: "Seu e-mail", required: true }),
+    ...createLeadQuestions(),
     question({ type: "single_choice", title: "Seu foco de conteúdo", required: true, options: market.niche }),
     question({ type: "long_text", title: market.why, required: true }),
   ]
@@ -338,11 +351,7 @@ function application(market: MarketCopy) {
 }
 
 function capture(market: MarketCopy) {
-  const questions = [
-    question({ type: "short_text", title: "Seu nome", required: true }),
-    question({ type: "email", title: "Seu e-mail", required: true }),
-    question({ type: "phone", title: "WhatsApp", required: false }),
-  ]
+  const questions = createLeadQuestions()
   const entryId = uid("pg")
   const formId = uid("pg")
   const thanksId = uid("pg")

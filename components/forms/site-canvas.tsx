@@ -42,7 +42,9 @@ import {
   type SitePage,
 } from "@/lib/mock-data/form-site"
 import {
+  answerFilled,
   isChoiceType,
+  isLeadQuestion,
   type AnswerValue,
   type ApplicationForm,
   type FormAnswer,
@@ -268,21 +270,29 @@ export function SiteCanvas({
       ) : (
         page.blocks.map((block, index) => {
           const selected = mode === "edit" && selectedBlockId === block.id
+          const leadLocked =
+            block.type === "field" &&
+            isLeadQuestion(form.questions.find((question) => question.id === block.questionId))
           return (
             <div
               key={block.id}
               id={block.type === "field" ? "site-form" : undefined}
               data-block-id={block.id}
-              draggable={editable}
+              draggable={editable && !leadLocked}
               className={cn(
                 "relative",
-                editable && "cursor-grab outline-offset-2 hover:outline hover:outline-zinc-300 active:cursor-grabbing",
+                editable && !leadLocked && "cursor-grab outline-offset-2 hover:outline hover:outline-zinc-300 active:cursor-grabbing",
+                editable && leadLocked && "outline-offset-2 hover:outline hover:outline-zinc-300",
                 selected && "z-10 outline outline-2 outline-zinc-900 hover:outline-zinc-900",
                 draggingId === block.id && "opacity-50",
               )}
               onDragStart={
                 editable
                   ? (event) => {
+                      if (leadLocked) {
+                        event.preventDefault()
+                        return
+                      }
                       const target = event.target
                       if (target instanceof Element && target.closest("input, textarea, select, [contenteditable='true']")) {
                         event.preventDefault()
@@ -1034,7 +1044,11 @@ function LiveField({
       {question.help ? <p className="text-xs text-zinc-500">{question.help}</p> : null}
       {invalid && !(question.type === "social_links" && socialLinksFilled(value)) ? (
         <p className="text-sm text-red-600">
-          {question.type === "social_links" ? t("forms.socialRequired") : t("forms.requiredHint")}
+          {question.type === "social_links"
+            ? t("forms.socialRequired")
+            : question.type === "email" && answerFilled(question, value)
+              ? t("forms.emailInvalid")
+              : t("forms.requiredHint")}
         </p>
       ) : null}
     </div>

@@ -38,7 +38,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { createQuestion, type ApplicationForm, type FormQuestion, type QuestionType } from "@/lib/mock-data/forms"
+import { createQuestion, isLeadQuestion, withLeadIdentity, type ApplicationForm, type FormQuestion, type QuestionType } from "@/lib/mock-data/forms"
 import {
   BLOCK_GROUPS,
   FIELD_PALETTE,
@@ -172,10 +172,12 @@ export function SiteBuilder({
   const page = site.pages.find((item) => item.id === pageId) ?? site.pages[0]
   const selected = page?.blocks.find((block) => block.id === blockId)
 
+  const commit = (next: ApplicationForm) => onChange(withLeadIdentity(next))
+
   const patchSite = (next: FormSite) => {
     const pages = next.pages
     if (!pages.some((item) => item.id === pageId) && pages[0]) setPageId(pages[0].id)
-    onChange({ ...form, site: next })
+    commit({ ...form, site: next })
   }
 
   const addPage = (kind: PageKind) => {
@@ -214,7 +216,7 @@ export function SiteBuilder({
     if (!page) return
     const question = createQuestion(type)
     const block = fieldBlock(question.id)
-    onChange({
+    commit({
       ...form,
       questions: [...form.questions, question],
       site: insertBlock(site, page.id, block, blockId ?? undefined),
@@ -224,15 +226,23 @@ export function SiteBuilder({
   }
 
   const updateQuestion = (id: string, patch: Partial<FormQuestion>) => {
-    onChange({
+    commit({
       ...form,
-      questions: form.questions.map((question) => (question.id === id ? { ...question, ...patch } : question)),
+      questions: form.questions.map((question) => {
+        if (question.id !== id) return question
+        if (!isLeadQuestion(question)) return { ...question, ...patch }
+        const locked = { ...question }
+        if ("help" in patch) locked.help = patch.help
+        return locked
+      }),
     })
   }
 
   // Removing a field block also drops its question (D2: no orphan questions).
+  // The lead's name, email and phone stay.
   const removeField = (block: Extract<SiteBlock, { type: "field" }>, onPage: string) => {
-    onChange({
+    if (isLeadQuestion(form.questions.find((question) => question.id === block.questionId))) return
+    commit({
       ...form,
       questions: form.questions.filter((question) => question.id !== block.questionId),
       site: removeBlock(site, onPage, block.id),
@@ -255,7 +265,7 @@ export function SiteBuilder({
   }
 
   const applyTemplate = (next: FormSite, questions?: FormQuestion[]) => {
-    onChange({ ...form, site: next, ...(questions ? { questions } : {}) })
+    commit({ ...form, site: next, ...(questions ? { questions } : {}) })
     setPageId(next.entryPageId)
     setBlockId(null)
     setView("visual")
@@ -338,14 +348,19 @@ export function SiteBuilder({
               ) : (
                 page.blocks.map((block) => {
                   const question = block.type === "field" ? form.questions.find((item) => item.id === block.questionId) : undefined
+                  const locked = isLeadQuestion(question)
                   const Icon = question ? TYPE_ICON[question.type] : BLOCK_ICON[block.type]
                   const preview = question?.title.trim() || blockPreview(block)
                   const kind = question ? t(TYPE_KEY[question.type]) : t(BLOCK_KEY[block.type])
                   return (
                     <div
                       key={block.id}
-                      draggable
+                      draggable={!locked}
                       onDragStart={(event) => {
+                        if (locked) {
+                          event.preventDefault()
+                          return
+                        }
                         dragId.current = block.id
                         event.dataTransfer.effectAllowed = "move"
                         event.dataTransfer.setData("text/plain", block.id)
@@ -366,7 +381,7 @@ export function SiteBuilder({
                         const to = page.blocks.findIndex((item) => item.id === block.id)
                         patchSite(reorderBlock(site, page.id, from, to))
                       }}
-                      className="flex cursor-grab items-center gap-1 rounded-lg active:cursor-grabbing"
+                      className={cn("flex items-center gap-1 rounded-lg", locked ? "cursor-default" : "cursor-grab active:cursor-grabbing")}
                     >
                       <span aria-hidden className="text-zinc-400">
                         <GripVertical className="size-4" />
@@ -574,6 +589,13 @@ export function SiteBuilder({
                       selectedBlockId={blockId ?? undefined}
                       onSelectBlock={setBlockId}
                       onReorder={(fromId, toId, place) => {
+                        const fromBlock = page.blocks.find((item) => item.id === fromId)
+                        if (
+                          fromBlock?.type === "field" &&
+                          isLeadQuestion(form.questions.find((question) => question.id === fromBlock.questionId))
+                        ) {
+                          return
+                        }
                         const from = page.blocks.findIndex((item) => item.id === fromId)
                         let to = page.blocks.findIndex((item) => item.id === toId)
                         if (from < 0 || to < 0 || from === to) return

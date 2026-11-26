@@ -37,6 +37,7 @@ import {
   QUESTION_TYPES,
   createQuestion,
   isChoiceType,
+  isLeadQuestion,
   type ApplicationForm,
   type FormQuestion,
   type QuestionType,
@@ -107,7 +108,14 @@ export function FormBuilder({
 
   const updateQuestion = (id: string, next: Partial<FormQuestion>) => {
     patch({
-      questions: form.questions.map((question) => (question.id === id ? { ...question, ...next } : question)),
+      questions: form.questions.map((question) => {
+        if (question.id !== id) return question
+        if (!isLeadQuestion(question)) return { ...question, ...next }
+        const locked = { ...question }
+        if ("help" in next) locked.help = next.help
+        if ("match" in next) locked.match = next.match
+        return locked
+      }),
     })
   }
 
@@ -121,6 +129,7 @@ export function FormBuilder({
     const index = form.questions.findIndex((question) => question.id === id)
     const target = index + direction
     if (index < 0 || target < 0 || target >= form.questions.length) return
+    if (isLeadQuestion(form.questions[index]) || isLeadQuestion(form.questions[target])) return
     const questions = [...form.questions]
     const [item] = questions.splice(index, 1)
     questions.splice(target, 0, item)
@@ -128,13 +137,14 @@ export function FormBuilder({
   }
 
   const removeQuestion = (id: string) => {
+    if (isLeadQuestion(form.questions.find((question) => question.id === id))) return
     const questions = form.questions.filter((question) => question.id !== id)
     patch({ questions })
     if (selectedId === id) setSelectedId(questions[0]?.id ?? "")
   }
 
   const changeType = (type: QuestionType) => {
-    if (!selected) return
+    if (!selected || isLeadQuestion(selected)) return
     updateQuestion(selected.id, {
       type,
       options: isChoiceType(type) ? (selected.options?.length ? selected.options : ["", ""]) : undefined,
@@ -145,6 +155,7 @@ export function FormBuilder({
     <div className="grid gap-4 xl:grid-cols-[288px_minmax(0,1fr)_320px]">
       <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-3">
         <p className="px-1 text-xs font-medium text-zinc-500">{t("forms.questions")}</p>
+        <p className="px-1 text-[11px] leading-relaxed text-zinc-400">{t("forms.leadLocked")}</p>
         <div className="space-y-1">
           {form.questions.map((question, index) => (
             <div key={question.id} className="flex items-center gap-1">
@@ -169,7 +180,7 @@ export function FormBuilder({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={t("forms.moveUp")}
-                disabled={index === 0}
+                disabled={index === 0 || isLeadQuestion(question) || isLeadQuestion(form.questions[index - 1])}
                 onClick={() => moveQuestion(question.id, -1)}
               >
                 <ChevronUp />
@@ -179,7 +190,7 @@ export function FormBuilder({
                 variant="ghost"
                 size="icon-sm"
                 aria-label={t("forms.moveDown")}
-                disabled={index === form.questions.length - 1}
+                disabled={index === form.questions.length - 1 || isLeadQuestion(question)}
                 onClick={() => moveQuestion(question.id, 1)}
               >
                 <ChevronDown />
@@ -291,14 +302,17 @@ export function FormBuilder({
           <div className="space-y-3 border-t border-zinc-100 pt-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-medium text-zinc-900">{t("forms.editQuestion")}</p>
-              <Button type="button" variant="ghost" size="sm" onClick={() => removeQuestion(selected.id)}>
-                <Trash2 />
-                {t("forms.deleteQuestion")}
-              </Button>
+              {isLeadQuestion(selected) ? null : (
+                <Button type="button" variant="ghost" size="sm" onClick={() => removeQuestion(selected.id)}>
+                  <Trash2 />
+                  {t("forms.deleteQuestion")}
+                </Button>
+              )}
             </div>
+            {isLeadQuestion(selected) ? <p className="text-xs leading-relaxed text-zinc-500">{t("forms.leadLocked")}</p> : null}
             <div className="space-y-1.5">
               <Label>{t("forms.questionType")}</Label>
-              <Select value={selected.type} onValueChange={(value) => value && changeType(value as QuestionType)}>
+              <Select value={selected.type} disabled={isLeadQuestion(selected)} onValueChange={(value) => value && changeType(value as QuestionType)}>
                 <SelectTrigger className="w-full">
                   <SelectValue>
                     {(value) => (value ? <QuestionTypeOption type={value as QuestionType} /> : null)}
@@ -318,6 +332,7 @@ export function FormBuilder({
               <Input
                 id="question-title"
                 value={selected.title}
+                disabled={isLeadQuestion(selected)}
                 onChange={(event) => updateQuestion(selected.id, { title: event.target.value })}
               />
             </div>
@@ -332,23 +347,28 @@ export function FormBuilder({
             <label className="flex items-center gap-2 text-sm text-zinc-700">
               <Checkbox
                 checked={selected.required}
+                disabled={isLeadQuestion(selected)}
                 onCheckedChange={(checked) => updateQuestion(selected.id, { required: checked === true })}
               />
               {t("forms.required")}
             </label>
-            <div className="space-y-1.5">
-              <Label>{t("forms.matchWeight")}</Label>
-              <MatchWeightSelect
-                value={selected.match?.weight ?? 0}
-                onChange={(weight) =>
-                  updateQuestion(selected.id, {
-                    match: weight === 0 ? undefined : { weight, ideal: selected.match?.ideal },
-                  })
-                }
-              />
-            </div>
-            {(selected.match?.weight ?? 0) > 0 && (
-              <MatchIdeal question={selected} onChange={(ideal) => updateQuestion(selected.id, { match: { weight: selected.match?.weight ?? 1, ideal } })} />
+            {isLeadQuestion(selected) ? null : (
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <Label>{t("forms.matchWeight")}</Label>
+                  <MatchWeightSelect
+                    value={selected.match?.weight ?? 0}
+                    onChange={(weight) =>
+                      updateQuestion(selected.id, {
+                        match: weight === 0 ? undefined : { weight, ideal: selected.match?.ideal },
+                      })
+                    }
+                  />
+                </div>
+                {(selected.match?.weight ?? 0) > 0 && (
+                  <MatchIdeal question={selected} onChange={(ideal) => updateQuestion(selected.id, { match: { weight: selected.match?.weight ?? 1, ideal } })} />
+                )}
+              </div>
             )}
             {isChoiceType(selected.type) && (
               <div className="space-y-2">

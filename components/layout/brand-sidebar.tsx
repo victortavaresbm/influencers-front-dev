@@ -3,6 +3,7 @@ import { useMemo } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
+  BarChart3,
   CalendarDays,
   CircleDollarSign,
   FileText,
@@ -29,6 +30,7 @@ import { DAY_HEALTH_LABEL, buildSchedule, scheduleAttention, todayIso } from "@/
 
 const NAV: { href: string; icon: LucideIcon; labelKey: MessageKey }[] = [
   { href: "/dashboard", icon: LayoutDashboard, labelKey: "nav.dashboard" },
+  { href: "/reports", icon: BarChart3, labelKey: "nav.reports" },
   { href: "/discovery", icon: Search, labelKey: "nav.discovery" },
   { href: "/campaigns", icon: Megaphone, labelKey: "nav.campaigns" },
   { href: "/seeding", icon: Gift, labelKey: "nav.seeding" },

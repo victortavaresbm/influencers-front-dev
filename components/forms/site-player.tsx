@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { useTermsGate } from "@/components/applications/use-terms-gate"
 import Link from "next/link"
 import { SiteCanvas } from "@/components/forms/site-canvas"
 import { FormRunner } from "@/components/forms/form-runner"
@@ -8,6 +9,7 @@ import { scoreApplication } from "@/lib/forms/brief-check"
 import { branchTarget, pageHasForm, type FormSite, type SiteAction, type SiteBlock, type SitePage } from "@/lib/mock-data/form-site"
 import {
   answerAccepted,
+  leadAnswer,
   type AnswerValue,
   type ApplicationForm,
   type FormAnswer,
@@ -31,6 +33,8 @@ function writeAnswer(answers: FormAnswer[], questionId: string, value: AnswerVal
 }
 
 function leadEmailOf(form: ApplicationForm, answers: FormAnswer[]) {
+  const fromLead = leadAnswer(form, answers, "email")
+  if (fromLead?.includes("@")) return fromLead
   const question = form.questions.find((item) => item.type === "email")
   if (!question) return undefined
   const value = answers.find((answer) => answer.questionId === question.id)?.value
@@ -105,6 +109,10 @@ export function SitePlayer({
 }) {
   const { t } = useI18n()
   const saveLead = useFormStore((state) => state.saveLead)
+  const actorId = respondent?.creatorId ?? "guest"
+  const terms = useTermsGate(actorId)
+  const requestTerms = terms.request
+  const promptedTerms = useRef(false)
   const site = form.site
   const app = applicationForm ?? form
   const [pageId, setPageId] = useState(() => {
@@ -132,6 +140,18 @@ export function SitePlayer({
     window.scrollTo({ top: 0 })
   }, [pageId])
 
+  const mustAcceptTerms = !preview && !locked && !alreadySubmitted && terms.needsAcceptance(form.organizationId)
+
+  useEffect(() => {
+    if (!mustAcceptTerms || promptedTerms.current) return
+    promptedTerms.current = true
+    requestTerms({
+      organizationId: form.organizationId,
+      organizationName: form.organizationName,
+      action: () => {},
+    })
+  }, [mustAcceptTerms, form.organizationId, form.organizationName, requestTerms])
+
   const ensureSession = () => {
     if (sessionRef.current) return sessionRef.current
     if (typeof window === "undefined") return ""
@@ -152,7 +172,7 @@ export function SitePlayer({
       formId: form.id,
       sessionId,
       creatorId: respondent?.creatorId,
-      creatorName: respondent?.creatorName,
+      creatorName: leadAnswer(app, current, "name") || respondent?.creatorName,
       creatorHandle: respondent?.creatorHandle,
       leadEmail: leadEmailOf(app, current),
       answers: current,
@@ -179,20 +199,33 @@ export function SitePlayer({
       )
     }
     return (
-      <FormRunner
-        form={app}
-        preview={preview}
-        alreadySubmitted={alreadySubmitted}
-        onSubmit={(next) => {
-          if (preview) return
-          answersRef.current = next
-          if (persist) {
-            commit([{ pageId: "form", kind: "submit", at: stamp() }], next[next.length - 1]?.questionId ?? "", true)
+      <>
+        <FormRunner
+          form={app}
+          preview={preview}
+          alreadySubmitted={alreadySubmitted}
+          confirmSubmit={
+            preview
+              ? undefined
+              : (proceed) =>
+                  terms.request({
+                    organizationId: form.organizationId,
+                    organizationName: form.organizationName,
+                    action: proceed,
+                  })
           }
-          onSubmit?.(next)
-        }}
-        onDone={onDone}
-      />
+          onSubmit={(next) => {
+            if (preview) return
+            answersRef.current = next
+            if (persist) {
+              commit([{ pageId: "form", kind: "submit", at: stamp() }], next[next.length - 1]?.questionId ?? "", true)
+            }
+            onSubmit?.(next)
+          }}
+          onDone={onDone}
+        />
+        {preview ? null : terms.dialog}
+      </>
     )
   }
 
@@ -231,19 +264,30 @@ export function SitePlayer({
     const targetId = branchTarget(site, page, action.pageId, score, answersRef.current)
     const target = site.pages.find((item) => item.id === targetId)
     if (!target) return
-    const at = stamp()
-    commit(
-      [
-        { pageId: page.id, kind: "advance", at, blockId: block.id },
-        { pageId: target.id, kind: "enter", at },
-      ],
-      target.id,
-      !!target.final,
-    )
-    setHistory((current) => [...current, page.id])
-    setPageId(target.id)
-    setAttempted(false)
-    if (target.final) finish()
+    const advance = () => {
+      const at = stamp()
+      commit(
+        [
+          { pageId: page.id, kind: "advance", at, blockId: block.id },
+          { pageId: target.id, kind: "enter", at },
+        ],
+        target.id,
+        !!target.final,
+      )
+      setHistory((current) => [...current, page.id])
+      setPageId(target.id)
+      setAttempted(false)
+      if (target.final) finish()
+    }
+    if (target.final && !preview && !locked) {
+      terms.request({
+        organizationId: form.organizationId,
+        organizationName: form.organizationName,
+        action: advance,
+      })
+      return
+    }
+    advance()
   }
 
   const goBack = () => {
@@ -312,9 +356,15 @@ export function SitePlayer({
         >
           {frame}
         </div>
+        {preview ? null : terms.dialog}
       </div>
     )
   }
 
-  return <div ref={rootRef}>{frame}</div>
+  return (
+    <div ref={rootRef}>
+      {frame}
+      {preview ? null : terms.dialog}
+    </div>
+  )
 }

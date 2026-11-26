@@ -16,6 +16,7 @@ import { Separator } from "@/components/ui/separator"
 import { ArrowLeft, Check, DollarSign, Users, Target } from "lucide-react"
 import Link from "next/link"
 import { CampaignTypeBadge } from "@/components/campaigns/campaign-type-badge"
+import { useTermsGate } from "@/components/applications/use-terms-gate"
 import { campaignIsVisibleTo, creatorCanApply, creatorRequirementBlock } from "@/lib/campaign-access"
 import { formatSuccessTarget, readSuccessTargets, successMetricById } from "@/lib/success-metrics"
 import { formatDateRangeBR } from "@/lib/dates"
@@ -40,6 +41,7 @@ export default function CreatorCampaignDetailPage({ params }: { params: Promise<
   const campaign = campaigns.find((c) => c.id === id)
   const form = useFormStore((s) => s.forms.find((item) => item.id === campaign?.formId && item.status === "publicado"))
   const [applied, setApplied] = useState(false)
+  const terms = useTermsGate(creator.id)
   const schedule = useMemo(
     () => buildSchedule(campaigns).filter((slot) => slot.campaignId === id && slot.creatorId === creator.id),
     [campaigns, id, creator.id, roles],
@@ -74,6 +76,7 @@ export default function CreatorCampaignDetailPage({ params }: { params: Promise<
         }
       />
 
+      {terms.dialog}
       <div className="p-6 space-y-4 max-w-3xl mx-auto w-full">
         {/* Header card */}
         <Card className="p-5">
@@ -140,12 +143,31 @@ export default function CreatorCampaignDetailPage({ params }: { params: Promise<
                 </p>
               </div>
               {canApply && !applied && form && (
-                <Link href={form.site ? `/lp/${form.id}` : `/creator/apply/${form.id}?return=/creator/campaigns/${campaign.id}`}>
-                  <Button>{t("forms.apply")}</Button>
-                </Link>
+                <Button
+                  onClick={() =>
+                    terms.request({
+                      organizationId: campaign.organizationId,
+                      organizationName: campaign.organizationName,
+                      action: () =>
+                        router.push(
+                          form.site ? `/lp/${form.id}` : `/creator/apply/${form.id}?return=/creator/campaigns/${campaign.id}`,
+                        ),
+                    })
+                  }
+                >
+                  {t("forms.apply")}
+                </Button>
               )}
               {canApply && !applied && !form && (
-                <Button onClick={() => setApplied(true)}>
+                <Button
+                  onClick={() =>
+                    terms.request({
+                      organizationId: campaign.organizationId,
+                      organizationName: campaign.organizationName,
+                      action: () => setApplied(true),
+                    })
+                  }
+                >
                   {t("forms.apply")}
                 </Button>
               )}

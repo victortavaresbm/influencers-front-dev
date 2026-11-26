@@ -7,6 +7,7 @@ import {
   FORM_RESPONSES,
   FORMS,
   questionsFromTemplate,
+  withLeadIdentity,
   type ApplicationForm,
   type FormAnswer,
   type FormQuestion,
@@ -98,7 +99,7 @@ interface FormState {
 }
 
 export const useFormStore = create<FormState>()((set, get) => ({
-  forms: FORMS,
+  forms: FORMS.map((form) => withLeadIdentity(form)),
   responses: FORM_RESPONSES,
   createForm: (input) => {
     const stamp = today()
@@ -107,7 +108,7 @@ export const useFormStore = create<FormState>()((set, get) => ({
     // template kind. A provided site keeps its own questions (field blocks).
     const questions = input.questions ?? (input.landingOnly || input.site ? [] : questionsFromTemplate(input.template))
     const site = input.site ?? defaultSite(color, questions.map((question) => question.id))
-    const form: ApplicationForm = {
+    const form = withLeadIdentity<ApplicationForm>({
       id: `form_${crypto.randomUUID()}`,
       organizationId: input.organizationId,
       organizationName: input.organizationName,
@@ -120,7 +121,7 @@ export const useFormStore = create<FormState>()((set, get) => ({
       site,
       createdAt: stamp,
       updatedAt: stamp,
-    }
+    })
     set((state) => ({ forms: [form, ...state.forms] }))
     return form
   },
@@ -128,12 +129,12 @@ export const useFormStore = create<FormState>()((set, get) => ({
     set((state) => {
       const current = state.forms.find((form) => form.id === id)
       if (!current) return state
-      const next: ApplicationForm = {
+      const next = withLeadIdentity<ApplicationForm>({
         ...current,
         ...patch,
         id: current.id,
         updatedAt: today(),
-      }
+      })
       return { forms: settle(state.forms, next) }
     }),
   duplicateForm: (id, title) => {
@@ -156,8 +157,9 @@ export const useFormStore = create<FormState>()((set, get) => ({
     }
     const questionIds = new Map(current.questions.map((question, index) => [question.id, copy.questions[index].id]))
     copy.site = current.site ? cloneSite(current.site, questionIds) : undefined
-    set((state) => ({ forms: [copy, ...state.forms] }))
-    return copy
+    const next = withLeadIdentity(copy)
+    set((state) => ({ forms: [next, ...state.forms] }))
+    return next
   },
   archiveForm: (id) =>
     set((state) => ({

@@ -11,7 +11,7 @@ import { toast } from "@/components/ui/toast"
 import { FunnelFlow } from "@/components/forms/funnel-flow"
 import { SiteBuilder } from "@/components/forms/site-builder"
 import { LeadsPanel } from "@/components/forms/leads/leads-panel"
-import { canPublish, type ApplicationForm, type FormStatus } from "@/lib/mock-data/forms"
+import { canPublish, withLeadIdentity, type ApplicationForm, type FormStatus } from "@/lib/mock-data/forms"
 import { formPublicPath } from "@/lib/forms/brief-check"
 import { defaultSite } from "@/lib/mock-data/form-site"
 import { ORG_LOGOS } from "@/lib/mock-data/users"
@@ -62,13 +62,15 @@ export default function FunnelEditorPage({ params }: { params: Promise<{ id: str
   if (!draft || draft.id !== stored.id) return null
 
   if (!draft.site) {
-    setDraft({
-      ...draft,
-      site: defaultSite(
-        ORG_LOGOS[draft.organizationId]?.color ?? "#18181b",
-        draft.questions.map((question) => question.id),
-      ),
-    })
+    setDraft(
+      withLeadIdentity({
+        ...draft,
+        site: defaultSite(
+          ORG_LOGOS[draft.organizationId]?.color ?? "#18181b",
+          draft.questions.map((question) => question.id),
+        ),
+      }),
+    )
     return null
   }
 
@@ -186,7 +188,7 @@ export default function FunnelEditorPage({ params }: { params: Promise<{ id: str
           <TabsContent value="builder" className="-mx-6 flex min-h-0 flex-col overflow-hidden">
             <SiteBuilder
               form={draft}
-              onChange={setDraft}
+              onChange={(next) => setDraft(withLeadIdentity(next))}
               pageId={selectedPageId ?? undefined}
               onPageChange={setSelectedPageId}
             />
@@ -200,7 +202,7 @@ export default function FunnelEditorPage({ params }: { params: Promise<{ id: str
                 setSelectedPageId(id)
                 setTab("builder")
               }}
-              onChange={(site) => setDraft({ ...draft, site })}
+              onChange={(site) => setDraft(withLeadIdentity({ ...draft, site }))}
             />
           </TabsContent>
 
