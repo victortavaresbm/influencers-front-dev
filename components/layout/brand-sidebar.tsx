@@ -15,12 +15,15 @@ import {
   Milestone,
   Radio,
   Search,
+  ShoppingBag,
   Users,
+  Ticket,
   type LucideIcon,
 } from "lucide-react"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { SidebarIconLink } from "@/components/layout/sidebar-icon"
+import { MarcaSwitcher } from "@/components/marca/marca-switcher"
 import { brandCreatorIds } from "@/lib/discovery/scope"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
@@ -33,6 +36,7 @@ const NAV: { href: string; icon: LucideIcon; labelKey: MessageKey }[] = [
   { href: "/reports", icon: BarChart3, labelKey: "nav.reports" },
   { href: "/discovery", icon: Search, labelKey: "nav.discovery" },
   { href: "/campaigns", icon: Megaphone, labelKey: "nav.campaigns" },
+  { href: "/coupons", icon: Ticket, labelKey: "nav.coupons" },
   { href: "/seeding", icon: Gift, labelKey: "nav.seeding" },
   { href: "/calendar", icon: CalendarDays, labelKey: "nav.calendar" },
   { href: "/crm", icon: Users, labelKey: "nav.prm" },
@@ -41,6 +45,7 @@ const NAV: { href: string; icon: LucideIcon; labelKey: MessageKey }[] = [
   { href: "/monitoring", icon: Radio, labelKey: "nav.monitoring" },
   { href: "/benchmark", icon: Gauge, labelKey: "nav.tracking" },
   { href: "/journeys", icon: Milestone, labelKey: "nav.journeys" },
+  { href: "/sales", icon: ShoppingBag, labelKey: "nav.sales" },
   { href: "/financial", icon: CircleDollarSign, labelKey: "nav.financial" },
 ]
 
@@ -75,6 +80,7 @@ export function BrandSidebar() {
         <Link href="/dashboard" aria-label="WeSell" className="mb-6 flex size-8 items-center justify-center overflow-hidden rounded-full bg-black">
           <img src="/logos/wesell.png" alt="" className="h-auto w-[22px]" />
         </Link>
+        <MarcaSwitcher />
 
         <nav className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto">
           {NAV.map(({ href, icon, labelKey }) => (
