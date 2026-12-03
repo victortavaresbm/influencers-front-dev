@@ -126,3 +126,47 @@ export function updateCampaign(request: Request, id: string, version: number, bo
 export function getCampaign(request: Request, id: string) {
   return request<CampaignView>("GET", campaignPath(id))
 }
+
+// One row of the list (CampaignListItem.java). coverUrl is null without a
+// cover, endDate null for a Campaign with no end.
+export interface CampaignListItem {
+  id: string
+  name: string
+  coverUrl: string | null
+  status: ApiCampaignStatus | string
+  startDate: string | null
+  endDate: string | null
+}
+
+// Latest start first, those without a start before. No total: hasNext says
+// whether another page exists.
+export interface CampaignListPage {
+  items: CampaignListItem[]
+  page: number
+  size: number
+  hasNext: boolean
+}
+
+export interface CampaignListQuery {
+  // Part of the name, ignoring case and accents.
+  q?: string
+  // Without it the list brings every status, cancelled and archived included.
+  status?: ApiCampaignStatus
+  page?: number
+  // 1 to 100.
+  size?: number
+}
+
+export function campaignListPath(query: CampaignListQuery) {
+  const params = new URLSearchParams()
+  for (const [name, value] of Object.entries(query)) {
+    if (value !== undefined && value !== "") params.set(name, String(value))
+  }
+  const search = params.toString()
+  return search ? `${MARCA_CAMPAIGNS}?${search}` : MARCA_CAMPAIGNS
+}
+
+export async function listCampaigns(request: Request, query: CampaignListQuery): Promise<CampaignListPage> {
+  const page = await request<CampaignListPage>("GET", campaignListPath(query))
+  return { items: page?.items ?? [], page: page?.page ?? 0, size: page?.size ?? 0, hasNext: Boolean(page?.hasNext) }
+}
