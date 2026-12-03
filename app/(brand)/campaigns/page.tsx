@@ -1,15 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { ChevronDown, CircleDot, LayoutGrid, List, Plus, Search, X } from "lucide-react"
 import { TopBar } from "@/components/layout/top-bar"
-import { CampaignTypeBadge } from "@/components/campaigns/campaign-type-badge"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group"
-import { Progress } from "@/components/ui/progress"
 import {
   Table,
   TableBody,
@@ -26,26 +24,25 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { PeriodFilter } from "@/components/ui/period-filter"
-import { visibilityLabel } from "@/lib/campaign-access"
-import { campaignRoi, ROI_TOOLTIP } from "@/lib/roi"
+import { listCampaigns } from "@/lib/api/campaigns"
+import { apiErrorMessage } from "@/lib/api/errors"
+import { useApi } from "@/lib/api/use-api"
+import {
+  STATUS_OPTIONS,
+  campaignListQuery,
+  emptyKind,
+  rowFromApi,
+  type CampaignRow,
+  type StatusFilter,
+} from "@/lib/campaigns/list"
 import { formatDateRangeBR } from "@/lib/dates"
 import { ALL_PERIOD, rangeOverlapsPeriod, type PeriodValue } from "@/lib/period"
 import { campaignStatusKey, useI18n } from "@/lib/i18n"
 import type { Campaign, CampaignStatus } from "@/lib/mock-data/campaigns"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
-import { cn } from "@/lib/utils"
 
 type CampaignView = "grid" | "list"
-type StatusFilter = "all" | "em_execucao" | "aberta" | "rascunho" | "concluida"
-
-const STATUS_OPTIONS: { key: StatusFilter; label: string }[] = [
-  { key: "all", label: "Todas" },
-  { key: "em_execucao", label: "Em execução" },
-  { key: "aberta", label: "Abertas" },
-  { key: "rascunho", label: "Rascunhos" },
-  { key: "concluida", label: "Concluídas" },
-]
 
 const STATUS_VARIANT: Record<CampaignStatus, "default" | "secondary" | "destructive"> = {
   em_execucao: "default",
@@ -56,49 +53,103 @@ const STATUS_VARIANT: Record<CampaignStatus, "default" | "secondary" | "destruct
   arquivada: "secondary",
 }
 
-function fmt(n: number) {
-  if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`
-  if (n >= 1000) return `${(n / 1000).toFixed(0)}k`
-  return n.toString()
+// Demo logins list the local campaigns of their organization, filtered here.
+function demoRow(campaign: Campaign): CampaignRow {
+  return {
+    id: campaign.id,
+    name: campaign.name,
+    coverUrl: campaign.coverImage,
+    status: campaign.status,
+    startDate: campaign.startDate,
+    endDate: campaign.endDate,
+    href: `/campaigns/${campaign.id}`,
+  }
 }
 
-function spentPercent(campaign: Campaign) {
-  if (campaign.budget <= 0) return 0
-  return Math.min((campaign.budgetSpent / campaign.budget) * 100, 100)
-}
-
-function matchesQuery(campaign: Campaign, query: string) {
+function matchesQuery(row: CampaignRow, query: string) {
   const term = query.trim().toLowerCase()
   if (!term) return true
-  return campaign.name.toLowerCase().includes(term)
+  return row.name.toLowerCase().includes(term)
+}
+
+interface Loaded {
+  key: string
+  rows: CampaignRow[]
+  page: number
+  hasNext: boolean
+  error: string | null
 }
 
 export default function CampaignsPage() {
   const { t } = useI18n()
+  const api = useApi()
   const campaigns = useCampaignStore((s) => s.campaigns)
   const user = useAuthStore((s) => s.user)
-  const orgCampaigns = campaigns.filter((c) => c.organizationId === user?.organizationId)
   const [view, setView] = useState<CampaignView>("grid")
   const [query, setQuery] = useState("")
+  const [search, setSearch] = useState("")
   const [status, setStatus] = useState<StatusFilter>("all")
   const [period, setPeriod] = useState<PeriodValue>(ALL_PERIOD)
-  const datedCampaigns = orgCampaigns.filter((campaign) =>
-    rangeOverlapsPeriod(campaign.startDate, campaign.endDate, period),
-  )
-  const statusOptions = STATUS_OPTIONS.map((option) => ({
-    ...option,
-    count: option.key === "all" ? datedCampaigns.length : datedCampaigns.filter((campaign) => campaign.status === option.key).length,
-  }))
-  const statusLabel = statusOptions.find((option) => option.key === status)?.label ?? "Status"
-  const items = datedCampaigns
-    .filter((campaign) => status === "all" || campaign.status === status)
-    .filter((campaign) => matchesQuery(campaign, query))
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+
+  // The search goes to the server once the Member stops typing.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(query), 300)
+    return () => clearTimeout(timer)
+  }, [query])
+
+  const key = `${search.trim()}|${status}`
+  useEffect(() => {
+    if (!api.signedIn) return
+    let cancelled = false
+    listCampaigns(api.request, campaignListQuery({ query: search, status }))
+      .then((page) => {
+        if (!cancelled) setLoaded({ key, rows: page.items.map(rowFromApi), page: 0, hasNext: page.hasNext, error: null })
+      })
+      .catch((err) => {
+        if (!cancelled) setLoaded({ key, rows: [], page: 0, hasNext: false, error: apiErrorMessage(t, err) })
+      })
+    return () => {
+      cancelled = true
+    }
+    // key holds search and status; t only formats the error.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api.signedIn, api.request, key])
+
+  const loadMore = async () => {
+    if (!loaded || loadingMore) return
+    setLoadingMore(true)
+    try {
+      const page = await listCampaigns(api.request, campaignListQuery({ query: search, status, page: loaded.page + 1 }))
+      setLoaded({ ...loaded, rows: [...loaded.rows, ...page.items.map(rowFromApi)], page: loaded.page + 1, hasNext: page.hasNext })
+    } catch (err) {
+      setLoaded({ ...loaded, error: apiErrorMessage(t, err) })
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  const real = api.signedIn
+  const loading = real && loaded?.key !== key
+  const sourceRows = real
+    ? loaded?.key === key
+      ? loaded.rows
+      : []
+    : campaigns
+        .filter((c) => c.organizationId === user?.organizationId)
+        .map(demoRow)
+        .filter((row) => status === "all" || row.status === status)
+        .filter((row) => matchesQuery(row, search))
+  const items = sourceRows.filter((row) => rangeOverlapsPeriod(row.startDate, row.endDate, period))
+  const statusLabel = STATUS_OPTIONS.find((option) => option.key === status)?.label ?? "Status"
+  const error = real && loaded?.key === key ? loaded.error : null
 
   return (
     <div className="flex flex-1 flex-col">
       <TopBar
         title={t("nav.campaigns")}
-        subtitle={t("pages.campaignsCount", { count: orgCampaigns.length })}
+        subtitle={loading ? undefined : t("pages.campaignsCount", { count: items.length })}
         actions={
           <Link href="/campaigns/create">
             <Button size="sm">
@@ -129,12 +180,9 @@ export default function CampaignsPage() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="min-w-52">
                   <DropdownMenuRadioGroup value={status} onValueChange={(value) => setStatus(value as StatusFilter)}>
-                    {statusOptions.map((option) => (
+                    {STATUS_OPTIONS.map((option) => (
                       <DropdownMenuRadioItem key={option.key} value={option.key}>
-                        <span className="flex w-full items-center justify-between gap-6">
-                          {option.label}
-                          <span className="text-xs tabular-nums text-muted-foreground">{option.count}</span>
-                        </span>
+                        {option.label}
                       </DropdownMenuRadioItem>
                     ))}
                   </DropdownMenuRadioGroup>
@@ -188,8 +236,13 @@ export default function CampaignsPage() {
             </div>
           </div>
 
-          {items.length === 0 ? (
-            <EmptyCampaigns search={query.trim().length > 0} period={period.preset !== "all"} status={status !== "all"} />
+          {error ? (
+            <p className="mb-4 text-sm text-destructive" role="alert">{error}</p>
+          ) : null}
+          {loading ? (
+            <p className="py-16 text-center text-sm text-muted-foreground">Carregando campanhas…</p>
+          ) : items.length === 0 ? (
+            error ? null : <EmptyCampaigns search={search.trim().length > 0} period={period.preset !== "all"} status={status !== "all"} />
           ) : view === "grid" ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {items.map((campaign) => (
@@ -199,87 +252,68 @@ export default function CampaignsPage() {
           ) : (
             <CampaignTable items={items} />
           )}
+          {real && !loading && loaded?.hasNext ? (
+            <div className="mt-4 flex justify-center">
+              <Button type="button" variant="outline" onClick={loadMore} disabled={loadingMore}>
+                {loadingMore ? "Carregando…" : "Carregar mais"}
+              </Button>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>
   )
 }
 
-function CampaignCard({ campaign }: { campaign: Campaign }) {
+function initials(name: string) {
+  return name.trim().slice(0, 2).toUpperCase() || "—"
+}
+
+function CampaignCard({ campaign }: { campaign: CampaignRow }) {
   const { t } = useI18n()
-  const percent = spentPercent(campaign)
 
   return (
     <Link
-      href={`/campaigns/${campaign.id}`}
+      href={campaign.href}
       className="group block h-full rounded-xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
     >
       <Card className="h-full gap-0 py-0 transition-shadow group-hover:shadow-md">
         <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-          {campaign.coverImage ? (
+          {campaign.coverUrl ? (
             <img
-              src={campaign.coverImage}
+              src={campaign.coverUrl}
               alt=""
               className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
             />
           ) : (
             <div className="flex size-full items-center justify-center text-2xl font-semibold text-muted-foreground">
-              {campaign.organizationName.slice(0, 2).toUpperCase()}
+              {initials(campaign.name)}
             </div>
           )}
-          <CampaignTypeBadge
-            type={campaign.type}
-            strategy={campaign.strategy}
-            tactics={campaign.tactics}
-            className="absolute top-3 left-3 max-w-[calc(100%-8.5rem)] bg-background shadow-sm ring-1 ring-background/70"
-          />
           <Badge variant={STATUS_VARIANT[campaign.status]} className="absolute top-3 right-3 shadow-sm ring-1 ring-background/70">
             {t(campaignStatusKey(campaign.status))}
           </Badge>
         </div>
-        <CardHeader className="pt-4">
+        <CardHeader className="py-4">
           <CardTitle className="line-clamp-2 min-h-12 leading-snug">{campaign.name}</CardTitle>
           <CardDescription className="line-clamp-1 text-xs">
             {formatDateRangeBR(campaign.startDate, campaign.endDate, "Datas a definir")}
-            {" · "}
-            {visibilityLabel(campaign.visibility)}
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-1 flex-col pb-4">
-          <div className="mt-auto space-y-3 border-t border-border pt-3">
-            <div className="grid grid-cols-3 gap-2">
-              <Metric label="Creators" value={String(campaign.participants.length)} />
-              <Metric label="Orçamento" value={`R$ ${fmt(campaign.budget)}`} />
-              <Metric label="ROI" value={<Roi value={campaignRoi(campaign)} />} />
-            </div>
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-muted-foreground">Gasto</span>
-                <span className="tabular-nums">
-                  R$ {fmt(campaign.budgetSpent)}
-                  {campaign.budget > 0 && (
-                    <span className="text-muted-foreground"> · {Math.round(percent)}%</span>
-                  )}
-                </span>
-              </div>
-              <Progress value={percent} />
-            </div>
-          </div>
-        </CardContent>
       </Card>
     </Link>
   )
 }
 
-function CampaignTable({ items }: { items: Campaign[] }) {
+function CampaignTable({ items }: { items: CampaignRow[] }) {
   const { t } = useI18n()
 
   return (
     <div className="overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10">
-      <Table className="min-w-[760px]">
+      <Table className="min-w-[560px]">
         <TableHeader>
           <TableRow>
-            {["Campanha", "Tipo", "Creators", "Orçamento", "Gasto", "ROI", "Status"].map((label) => (
+            {["Campanha", "Período", "Status"].map((label) => (
               <TableHead key={label}>{label}</TableHead>
             ))}
           </TableRow>
@@ -289,41 +323,23 @@ function CampaignTable({ items }: { items: Campaign[] }) {
             <TableRow key={campaign.id} className="relative">
               <TableCell className="py-3">
                 <Link
-                  href={`/campaigns/${campaign.id}`}
+                  href={campaign.href}
                   className="flex items-center gap-3 after:absolute after:inset-0 focus-visible:outline-none"
                 >
                   <div className="h-10 w-16 shrink-0 overflow-hidden rounded-lg bg-muted">
-                    {campaign.coverImage ? (
-                      <img src={campaign.coverImage} alt="" className="size-full object-cover" />
+                    {campaign.coverUrl ? (
+                      <img src={campaign.coverUrl} alt="" className="size-full object-cover" />
                     ) : (
                       <div className="flex size-full items-center justify-center text-xs font-semibold text-muted-foreground">
-                        {campaign.organizationName.slice(0, 2).toUpperCase()}
+                        {initials(campaign.name)}
                       </div>
                     )}
                   </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{campaign.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {formatDateRangeBR(campaign.startDate, campaign.endDate, "Datas a definir")}
-                      {" · "}
-                      {visibilityLabel(campaign.visibility)}
-                    </p>
-                  </div>
+                  <p className="min-w-0 truncate text-sm font-medium">{campaign.name}</p>
                 </Link>
               </TableCell>
-              <TableCell>
-                <CampaignTypeBadge type={campaign.type} strategy={campaign.strategy} tactics={campaign.tactics} />
-              </TableCell>
-              <TableCell className="tabular-nums">{campaign.participants.length}</TableCell>
-              <TableCell className="tabular-nums">R$ {fmt(campaign.budget)}</TableCell>
-              <TableCell>
-                <p className="tabular-nums">R$ {fmt(campaign.budgetSpent)}</p>
-                {campaign.budget > 0 && (
-                  <Progress value={spentPercent(campaign)} className="mt-1 w-16" />
-                )}
-              </TableCell>
-              <TableCell>
-                <Roi value={campaignRoi(campaign)} />
+              <TableCell className="text-sm text-muted-foreground">
+                {formatDateRangeBR(campaign.startDate, campaign.endDate, "Datas a definir")}
               </TableCell>
               <TableCell>
                 <Badge variant={STATUS_VARIANT[campaign.status]}>{t(campaignStatusKey(campaign.status))}</Badge>
@@ -336,34 +352,18 @@ function CampaignTable({ items }: { items: Campaign[] }) {
   )
 }
 
-function Metric({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <p className="text-[11px] text-muted-foreground">{label}</p>
-      <p className="mt-1 truncate text-sm font-medium tabular-nums">{value}</p>
-    </div>
-  )
-}
-
-function Roi({ value }: { value?: number }) {
-  if (value === undefined) return <span className="font-medium text-muted-foreground" title={ROI_TOOLTIP}>—</span>
-  return <span className={cn("font-medium tabular-nums", value < 0 && "text-destructive")} title={ROI_TOOLTIP}>{value}%</span>
-}
-
 function EmptyCampaigns({ search, period, status }: { search: boolean; period: boolean; status: boolean }) {
-  const narrowed = search || period || status
+  const kind = emptyKind({ search, period, status })
+  const text = {
+    "none-yet": ["Nenhuma campanha ainda", "Crie a primeira em Nova campanha."],
+    search: ["Nenhuma campanha encontrada", "Tente outro nome ou limpe a busca."],
+    period: ["Nenhuma campanha encontrada", "Nenhuma campanha cobre este período."],
+    status: ["Nenhuma campanha neste status", "As campanhas deste status aparecem aqui."],
+  }[kind]
   return (
     <div className="rounded-xl bg-card px-6 py-16 text-center ring-1 ring-foreground/10">
-      <p className="text-sm font-medium">
-        {narrowed ? "Nenhuma campanha encontrada" : "Nenhuma campanha nesta categoria"}
-      </p>
-      <p className="mt-1 text-sm text-muted-foreground">
-        {period && !search
-          ? "Nenhuma campanha cobre este período."
-          : search
-            ? "Tente outro nome ou limpe a busca."
-            : "As campanhas deste status aparecem aqui."}
-      </p>
+      <p className="text-sm font-medium">{text[0]}</p>
+      <p className="mt-1 text-sm text-muted-foreground">{text[1]}</p>
     </div>
   )
 }
