@@ -25,8 +25,14 @@ import { AI_ACCOMPANIMENT_CREDIT_COST } from "@/lib/credits"
 import { getCampaign } from "@/lib/api/campaigns"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
-import { fromApi } from "@/lib/campaigns/api-mapping"
+import { fromApi, statusFromApi } from "@/lib/campaigns/api-mapping"
+import { availableActions, blockedChange, campaignErrorText, canPublish, isReadOnly, lockedFieldText, lockedSteps } from "@/lib/campaigns/edit-rules"
+import { changeState, publishDraft } from "@/lib/campaigns/publish"
 import { saveDraft } from "@/lib/campaigns/save-draft"
+import type { WizardDraft } from "@/lib/stores/campaigns"
+import { campaignStatusKey } from "@/lib/i18n"
+import { Badge } from "@/components/ui/badge"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useI18n } from "@/lib/i18n"
 import type { ContentFormat } from "@/lib/mock-data/campaigns"
 import { CREATORS } from "@/lib/mock-data/creators"
@@ -92,6 +98,7 @@ export default function CreateCampaignPage() {
           ...loaded.draft,
           campaignId: loaded.id,
           version: loaded.version,
+          status: statusFromApi(loaded.status),
           reservedId: loaded.id,
           communityLink: communityPath(organizationId, loaded.id),
         })
@@ -560,18 +567,88 @@ export default function CreateCampaignPage() {
         setWizardStep(stepIndex(result.stepId))
       }
     } catch (err) {
-      setError(apiErrorMessage(t, err))
+      setError(campaignErrorText(err) ?? apiErrorMessage(t, err))
     } finally {
       setSaving(false)
     }
   }
 
+  const keepSaved = (id: string, version: number) => {
+    updateWizardDraft({ campaignId: id, version, reservedId: id, communityLink: communityPath(organizationId, id) })
+    window.history.replaceState(null, "", `/campaigns/create?id=${encodeURIComponent(id)}`)
+  }
+
+  const publishToApi = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      const result = await publishDraft(api.request, useCampaignStore.getState().wizardDraft)
+      if (result.status === "published") {
+        keepSaved(result.id, result.version)
+        updateWizardDraft({ status: result.campaignStatus })
+        toast.add({ title: "Campanha publicada", description: t(campaignStatusKey(result.campaignStatus)) })
+      } else if (result.status === "publish_failed") {
+        keepSaved(result.id, result.version)
+        setError(campaignErrorText(result.error) ?? apiErrorMessage(t, result.error))
+      } else if (result.status === "conflict") {
+        setError("Esta Campanha foi alterada por outro Membro. Recarregue a página para ver a versão atual; o que está na tela não foi salvo.")
+      } else {
+        setError(invalidMessage(result.code, result.field))
+        setWizardStep(stepIndex(result.stepId))
+      }
+    } catch (err) {
+      setError(campaignErrorText(err) ?? apiErrorMessage(t, err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const [pendingAction, setPendingAction] = useState<"cancel" | "archive" | null>(null)
+  const runAction = async (action: "cancel" | "archive") => {
+    const current = useCampaignStore.getState().wizardDraft
+    if (!current.campaignId || current.version === undefined) return
+    setSaving(true)
+    setError(null)
+    try {
+      const result = await changeState(api.request, current.campaignId, current.version, action)
+      updateWizardDraft({ version: result.version, status: result.campaignStatus })
+      toast.add({ title: action === "cancel" ? "Campanha cancelada" : "Campanha arquivada" })
+    } catch (err) {
+      setError(campaignErrorText(err) ?? apiErrorMessage(t, err))
+    } finally {
+      setSaving(false)
+      setPendingAction(null)
+    }
+  }
+
+  // The status decides what may change; the server has the last word.
+  const today = new Date().toLocaleDateString("sv-SE")
+  const readOnly = isReadOnly(draft.status)
+  const stepLocked = readOnly || lockedSteps(draft.status).includes(step.id)
+  const actions = availableActions(draft.campaignId ? draft.status : undefined)
+  const changeDraft = (patch: WizardDraft) => {
+    // Steps send their fields together: only the ones that change count.
+    const changed = Object.fromEntries(
+      Object.entries(patch).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(draft[key as keyof WizardDraft]))
+    ) as WizardDraft
+    const blocked = blockedChange(draft.status, changed, today)
+    if (blocked) {
+      setError(lockedFieldText(blocked))
+      return
+    }
+    updateWizardDraft(patch)
+  }
+
   const save = (status: "rascunho" | "aberta") => {
     if (saving || !draft.name?.trim() || !draft.strategy || !draft.visibility || !budgetReady(draft)) return
     if (status === "aberta" && !draft.termsAccepted) return
-    // Publishing through the API is its own card; until then it stays local.
-    if (status === "rascunho" && api.signedIn) {
-      void saveToApi()
+    if (api.signedIn) {
+      if (readOnly) return
+      if (status === "aberta") {
+        if (canPublish(draft)) void publishToApi()
+      } else {
+        void saveToApi()
+      }
       return
     }
     setSaving(true)
@@ -762,6 +839,32 @@ export default function CreateCampaignPage() {
         </aside>
 
         <div className="relative mx-auto w-full max-w-2xl">
+          {api.signedIn && draft.campaignId && draft.status ? (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border px-3 py-2">
+              <div className="flex items-center gap-2 text-sm">
+                <span className="text-muted-foreground">Status</span>
+                <Badge variant={readOnly ? "secondary" : "default"}>{t(campaignStatusKey(draft.status))}</Badge>
+              </div>
+              <div className="flex gap-2">
+                {actions.cancel ? (
+                  <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => setPendingAction("cancel")}>
+                    Cancelar campanha
+                  </Button>
+                ) : null}
+                {actions.archive ? (
+                  <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => setPendingAction("archive")}>
+                    Arquivar
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {stepLocked && step.id !== "preview" ? (
+            <p className="mb-3 text-sm text-muted-foreground">
+              {readOnly ? lockedFieldText("readOnly") : "Com a Campanha em execução, este passo fica só para leitura."}
+            </p>
+          ) : null}
+          <fieldset disabled={stepLocked} className="contents">
           <div key={step.id} className="animate-in fade-in duration-300">
             {step.id === "preview" ? (
               <CampaignPreview draft={draft} form={linkedForm} />
@@ -773,7 +876,7 @@ export default function CreateCampaignPage() {
                 organizationName={user?.organizationName ?? ""}
                 campaigns={campaigns}
                 pulse={pulse}
-                onChange={updateWizardDraft}
+                onChange={changeDraft}
                 onNext={advance}
                 onClear={resetForm}
                 canClear={hasDraft && !filling && !reading}
@@ -781,6 +884,7 @@ export default function CreateCampaignPage() {
               />
             )}
           </div>
+          </fieldset>
 
           <div className="mt-6">
             {reading ? (
@@ -823,7 +927,11 @@ export default function CreateCampaignPage() {
               {step.optional && step.id !== "website" ? (
                 <Button type="button" variant="link" className="h-auto px-0" onClick={skip} disabled={filling}>Pular por agora</Button>
               ) : null}
-              {step.id === "preview" ? (
+              {step.id === "preview" && readOnly ? null : step.id === "preview" && draft.campaignId && draft.status && draft.status !== "rascunho" ? (
+                <Button type="button" size="lg" onClick={() => save("rascunho")} disabled={saving || !draft.name?.trim() || !draft.strategy || !draft.visibility || !budgetReady(draft)}>
+                  Salvar alterações
+                </Button>
+              ) : step.id === "preview" ? (
                 <>
                   <label className="flex items-center gap-2 text-sm text-zinc-700">
                     <Checkbox checked={Boolean(draft.termsAccepted)} onCheckedChange={(checked) => updateWizardDraft({ termsAccepted: checked === true })} />
@@ -844,6 +952,32 @@ export default function CreateCampaignPage() {
             </div>
           </div>
         </div>
+
+        <Dialog open={pendingAction !== null} onOpenChange={(open) => (open ? null : setPendingAction(null))}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{pendingAction === "cancel" ? "Cancelar esta campanha?" : "Arquivar esta campanha?"}</DialogTitle>
+              <DialogDescription>
+                {pendingAction === "cancel"
+                  ? "A campanha sai do ar e não volta: depois de cancelada, só pode ser arquivada."
+                  : "A campanha fica só para consulta e não aceita mais mudanças."}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setPendingAction(null)} disabled={saving}>
+                Voltar
+              </Button>
+              <Button
+                type="button"
+                variant={pendingAction === "cancel" ? "destructive" : "default"}
+                onClick={() => pendingAction && void runAction(pendingAction)}
+                disabled={saving}
+              >
+                {pendingAction === "cancel" ? "Cancelar campanha" : "Arquivar"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         {showRationale ? (
           <AiRationalePanel

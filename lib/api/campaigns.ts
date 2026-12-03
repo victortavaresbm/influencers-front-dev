@@ -123,6 +123,17 @@ export function updateCampaign(request: Request, id: string, version: number, bo
   return request<CampaignView>("PUT", campaignPath(id), { ...body, version })
 }
 
+// Publishing needs the terms accepted; the status then follows the dates.
+export function publishCampaign(request: Request, id: string, version: number) {
+  return request<CampaignView>("POST", `${campaignPath(id)}/publish`, { version, termsAccepted: true })
+}
+
+// Cancel from OPEN or RUNNING; archive from DRAFT, FINISHED or CANCELLED.
+// Anything else answers 409 campaign_invalid_transition.
+export function changeCampaignState(request: Request, id: string, version: number, action: "cancel" | "archive") {
+  return request<CampaignView>("POST", `${campaignPath(id)}/${action}`, { version })
+}
+
 export function getCampaign(request: Request, id: string) {
   return request<CampaignView>("GET", campaignPath(id))
 }
