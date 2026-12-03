@@ -103,6 +103,7 @@ export type CampaignView = {
   status: ApiCampaignStatus | string
   updatedAt: string
   version: number
+  coverUrl?: string | null
 }
 
 export const MARCA_CAMPAIGNS = "/v1/gamification/marca/campaigns"
@@ -132,6 +133,18 @@ export function publishCampaign(request: Request, id: string, version: number) {
 // Anything else answers 409 campaign_invalid_transition.
 export function changeCampaignState(request: Request, id: string, version: number, action: "cancel" | "archive") {
   return request<CampaignView>("POST", `${campaignPath(id)}/${action}`, { version })
+}
+
+// The cover and the version the next save must send (CoverView.java).
+export interface CoverView {
+  coverUrl: string
+  version: number
+}
+
+// The body is the image itself (JPEG, PNG or WebP, up to 5 MB). The version
+// changes with the cover: a stale one answers 409 campaign_version_conflict.
+export function uploadCover(request: Request, id: string, version: number, image: Blob) {
+  return request<CoverView>("PUT", `${campaignPath(id)}/cover?version=${version}`, image)
 }
 
 export function getCampaign(request: Request, id: string) {

@@ -29,6 +29,7 @@ import { fromApi, statusFromApi } from "@/lib/campaigns/api-mapping"
 import { availableActions, blockedChange, campaignErrorText, canPublish, isReadOnly, lockedFieldText, lockedSteps } from "@/lib/campaigns/edit-rules"
 import { changeState, publishDraft } from "@/lib/campaigns/publish"
 import { saveDraft } from "@/lib/campaigns/save-draft"
+import { saveCover } from "@/lib/campaigns/save-cover"
 import type { WizardDraft } from "@/lib/stores/campaigns"
 import { campaignStatusKey } from "@/lib/i18n"
 import { Badge } from "@/components/ui/badge"
@@ -67,6 +68,7 @@ export default function CreateCampaignPage() {
   const [company, setCompany] = useState<CompanyProfile | null>(null)
   const [pulse, setPulse] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [coverUploading, setCoverUploading] = useState(false)
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
   const [clicking, setClicking] = useState(false)
   const [researchDone, setResearchDone] = useState(false)
@@ -573,6 +575,32 @@ export default function CreateCampaignPage() {
     }
   }
 
+  // The cover needs a saved Campaign: saveCover saves the draft first when
+  // there is no id. A failed upload keeps the draft and the previous cover.
+  const uploadCoverToApi = async (image: Blob) => {
+    setCoverUploading(true)
+    setError(null)
+    try {
+      const result = await saveCover(api.request, useCampaignStore.getState().wizardDraft, image)
+      if (result.status === "saved") {
+        keepSaved(result.id, result.version)
+        updateWizardDraft({ coverImage: result.coverUrl })
+      } else if (result.status === "cover_failed") {
+        keepSaved(result.id, result.version)
+        setError(result.message)
+      } else if (result.status === "conflict") {
+        setError("Esta Campanha foi alterada por outro Membro. Recarregue a página para ver a versão atual; o que está na tela não foi salvo.")
+      } else {
+        setError(invalidMessage(result.code, result.field))
+        setWizardStep(stepIndex(result.stepId))
+      }
+    } catch (err) {
+      setError(campaignErrorText(err) ?? apiErrorMessage(t, err))
+    } finally {
+      setCoverUploading(false)
+    }
+  }
+
   const keepSaved = (id: string, version: number) => {
     updateWizardDraft({ campaignId: id, version, reservedId: id, communityLink: communityPath(organizationId, id) })
     window.history.replaceState(null, "", `/campaigns/create?id=${encodeURIComponent(id)}`)
@@ -877,6 +905,8 @@ export default function CreateCampaignPage() {
                 campaigns={campaigns}
                 pulse={pulse}
                 onChange={changeDraft}
+                onCoverImage={api.signedIn && !readOnly ? (image) => void uploadCoverToApi(image) : undefined}
+                coverUploading={coverUploading}
                 onNext={advance}
                 onClear={resetForm}
                 canClear={hasDraft && !filling && !reading}

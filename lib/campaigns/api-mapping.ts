@@ -226,6 +226,7 @@ export interface LoadedCampaign {
 export function fromApi(view: CampaignView): LoadedCampaign {
   const draft = compact<WizardDraft>({
     name: text(view.name),
+    coverImage: text(view.coverUrl),
     brandWebsite: text(view.brandWebsite),
     strategy: view.strategy ? FROM_STRATEGY[view.strategy] : undefined,
     tactics: fromList(view.tactics, FROM_TACTIC),
