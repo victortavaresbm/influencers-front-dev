@@ -25,6 +25,10 @@ export type WizardDraft = Partial<Campaign> & {
   skippedSteps?: string[]
   inviteIds?: string[]
   reservedId?: string
+  /** Id in the gamification service, once the draft was saved there. */
+  campaignId?: string
+  /** Version the Member has; the next save sends it back. */
+  version?: number
   research?: CompanyResearch
   aiAccompaniment?: boolean
   budgetNotApplicable?: boolean

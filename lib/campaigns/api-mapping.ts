@@ -1,0 +1,285 @@
+// Wizard draft <-> gamification API body. The front keeps its Portuguese
+// values and money in reais; the API takes English enums and cents. Every
+// field the API knows must be listed here: the server ignores unknown fields,
+// so a missing one would vanish without an error. Pure, for `node --test`.
+import type {
+  ApiBannerItem,
+  ApiBannerOffer,
+  ApiCommercialTerm,
+  ApiCommissionMode,
+  ApiContentFormat,
+  ApiCreatorRequirement,
+  ApiSeedingMode,
+  ApiSocialNetwork,
+  ApiStrategy,
+  ApiTactic,
+  ApiVisibility,
+  CampaignBody,
+  CampaignView,
+} from "../api/campaigns"
+import type {
+  CampaignStrategy,
+  CampaignTactic,
+  CampaignVisibility,
+  CommercialTerm,
+  CommissionMode,
+  ContentFormat,
+  CreatorRequirementKey,
+  SocialNetwork,
+} from "../mock-data/campaigns"
+import type { SeedingMode, SeedingProduct } from "../mock-data/seeding"
+import type { WizardDraft } from "../stores/campaigns"
+
+type BannerItem = "fixedFee" | "commissionPercent" | "commissionFixed"
+
+const STRATEGY: Record<CampaignStrategy, ApiStrategy> = { alcance: "REACH", engajamento: "ENGAGEMENT", vendas: "SALES" }
+const TACTIC: Record<CampaignTactic, ApiTactic> = { publipost: "SPONSORED_POST", live: "LIVE", link: "LINK", cupom: "COUPON" }
+const NETWORK: Record<SocialNetwork, ApiSocialNetwork> = { instagram: "INSTAGRAM", tiktok: "TIKTOK", youtube: "YOUTUBE" }
+const FORMAT: Record<ContentFormat, ApiContentFormat> = {
+  reels: "REELS",
+  stories: "STORIES",
+  feed: "FEED",
+  tiktok: "TIKTOK",
+  youtube: "YOUTUBE",
+  shorts: "SHORTS",
+  live: "LIVE",
+}
+const SEEDING_MODE: Record<SeedingMode, ApiSeedingMode> = { aberto: "OPEN", fechado: "CLOSED" }
+const REQUIREMENT: Record<CreatorRequirementKey, ApiCreatorRequirement> = {
+  niches: "NICHES",
+  followers: "FOLLOWERS",
+  engagement: "ENGAGEMENT",
+  location: "LOCATION",
+  audience: "AUDIENCE",
+  language: "LANGUAGE",
+  networks: "NETWORKS",
+}
+const VISIBILITY: Record<CampaignVisibility, ApiVisibility> = { publica: "PUBLIC", privada: "PRIVATE", secreta: "SECRET" }
+const TERM: Record<CommercialTerm, ApiCommercialTerm> = { fixo: "FIXED_FEE", permuta: "BARTER", comissao: "COMMISSION" }
+const COMMISSION_MODE: Record<CommissionMode, ApiCommissionMode> = { percent: "PERCENT", fixed: "FIXED", contract: "CONTRACT" }
+const BANNER_OFFER: Record<"contact" | "show", ApiBannerOffer> = { contact: "CONTACT", show: "SHOW" }
+const BANNER_ITEM: Record<BannerItem, ApiBannerItem> = {
+  fixedFee: "FIXED_FEE",
+  commissionPercent: "COMMISSION_PERCENT",
+  commissionFixed: "COMMISSION_FIXED",
+}
+
+// Success metrics whose target is money: reais in the wizard, cents in the API.
+const MONEY_METRICS = new Set(["revenue"])
+
+function invert<K extends string, V extends string>(map: Record<K, V>): Record<string, K> {
+  return Object.fromEntries(Object.entries(map).map(([key, value]) => [value, key])) as Record<string, K>
+}
+
+const FROM_STRATEGY = invert(STRATEGY)
+const FROM_TACTIC = invert(TACTIC)
+const FROM_NETWORK = invert(NETWORK)
+const FROM_FORMAT = invert(FORMAT)
+const FROM_SEEDING_MODE = invert(SEEDING_MODE)
+const FROM_REQUIREMENT = invert(REQUIREMENT)
+const FROM_VISIBILITY = invert(VISIBILITY)
+const FROM_TERM = invert(TERM)
+const FROM_COMMISSION_MODE = invert(COMMISSION_MODE)
+const FROM_BANNER_OFFER = invert(BANNER_OFFER)
+const FROM_BANNER_ITEM = invert(BANNER_ITEM)
+
+const toCents = (reais: number) => Math.round(reais * 100)
+const fromCents = (cents: number) => cents / 100
+
+function mapList<K extends string, V>(values: readonly string[] | undefined, map: Record<K, V>): V[] | undefined {
+  if (!values) return undefined
+  return values.filter((value): value is K => value in map).map((value) => map[value])
+}
+
+// Drops undefined so the body carries only what the Member answered.
+function compact<T extends object>(value: T): T {
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as T
+}
+
+function number(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined
+}
+
+export function toApi(draft: WizardDraft): CampaignBody {
+  const fixedFee = number(draft.fixedFeePerPost)
+  const commissionFixed = number(draft.commissionFixed)
+  const budget = number(draft.budget)
+  return compact<CampaignBody>({
+    name: draft.name,
+    brandWebsite: draft.brandWebsite,
+    strategy: draft.strategy ? STRATEGY[draft.strategy] : undefined,
+    tactics: mapList(draft.tactics, TACTIC),
+    niches: draft.niches,
+    audienceCountry: draft.audienceCountry,
+    audienceAges: draft.audienceAges,
+    audienceNotes: draft.audienceNotes,
+    targetNetworks: mapList(draft.targetNetworks, NETWORK),
+    targetNiches: draft.targetNiches,
+    minFollowers: number(draft.minFollowers),
+    maxFollowers: number(draft.maxFollowers),
+    minEngagement: number(draft.minEngagement),
+    creatorLocation: draft.creatorLocation,
+    creatorLanguage: draft.creatorLanguage,
+    audienceTiers: draft.audienceTiers,
+    requiredCreatorFields: mapList(draft.requiredCreatorFields, REQUIREMENT),
+    startDate: draft.startDate || undefined,
+    endDate: draft.endDate || undefined,
+    endDateNotApplicable: draft.endDateNotApplicable,
+    applicationStart: draft.applicationStart || undefined,
+    applicationEnd: draft.applicationEnd || undefined,
+    applicationEndNotApplicable: draft.applicationEndNotApplicable,
+    visibility: draft.visibility ? VISIBILITY[draft.visibility] : undefined,
+    recommendToMatching: draft.recommendToMatching,
+    applicationCap: number(draft.applicationCap),
+    commercialTerms: mapList(draft.commercialTerms, TERM),
+    fixedFeePerPostCents: fixedFee === undefined ? undefined : toCents(fixedFee),
+    commissionModes: mapList(draft.commissionModes, COMMISSION_MODE),
+    commissionPercent: number(draft.commissionPercent),
+    commissionFixedCents: commissionFixed === undefined ? undefined : toCents(commissionFixed),
+    budgetCents: budget === undefined ? undefined : toCents(budget),
+    budgetNotApplicable: draft.budgetNotApplicable,
+    maxCreators: number(draft.maxInfluencers),
+    bannerOffer: draft.bannerOffer ? BANNER_OFFER[draft.bannerOffer] : undefined,
+    bannerShowItems: mapList(draft.bannerShowItems, BANNER_ITEM),
+    aiAccompaniment: draft.aiAccompaniment,
+    description: draft.description,
+    doList: draft.doList,
+    dontList: draft.dontList,
+    productCategories: draft.productCategories,
+    contentFormats: mapList(draft.contentFormats, FORMAT),
+    mandatoryHashtags: draft.mandatoryHashtags,
+    formatQuantities: draft.formatQuantities
+      ?.filter((item) => item.format in FORMAT)
+      .map((item) => ({ format: FORMAT[item.format], quantity: item.quantity })),
+    successTargets: draft.successTargets?.map((item) => ({
+      metric: item.metric,
+      target: MONEY_METRICS.has(item.metric) ? toCents(item.target) : item.target,
+    })),
+    mandatoryMentions: draft.mandatoryMentions
+      ?.filter((item) => item.network in NETWORK)
+      .map((item) => ({ network: NETWORK[item.network], handle: item.handle })),
+    seedingMode: draft.seedingMode ? SEEDING_MODE[draft.seedingMode] : undefined,
+    daysToPost: number(draft.daysToPost),
+    storeProducts: draft.storeProducts?.map((item) => compact({ ...item })),
+    seedingProducts: draft.seedingProducts?.map((item) =>
+      compact({
+        name: item.name,
+        variants: item.variants,
+        imageUrl: item.imageUrl,
+        unitCostCents: number(item.unitCost) === undefined ? undefined : toCents(item.unitCost),
+        stockForSeeding: number(item.stockForSeeding),
+      })
+    ),
+  })
+}
+
+// Empty lists and nulls are how the server says "not answered": they come
+// back as absent, so the wizard keeps asking. Flags keep their value.
+function list<T>(values: T[] | null | undefined): T[] | undefined {
+  return values && values.length ? values : undefined
+}
+
+function fromList<K extends string>(values: readonly string[] | null | undefined, map: Record<string, K>): K[] | undefined {
+  return list((values ?? []).filter((value) => value in map).map((value) => map[value]))
+}
+
+function text(value: string | null | undefined) {
+  return value ?? undefined
+}
+
+function scalar<T>(value: T | null | undefined): T | undefined {
+  return value ?? undefined
+}
+
+function cents(value: number | null | undefined) {
+  return typeof value === "number" ? fromCents(value) : undefined
+}
+
+export interface LoadedCampaign {
+  id: string
+  version: number
+  status: string
+  draft: WizardDraft
+}
+
+export function fromApi(view: CampaignView): LoadedCampaign {
+  const draft = compact<WizardDraft>({
+    name: text(view.name),
+    brandWebsite: text(view.brandWebsite),
+    strategy: view.strategy ? FROM_STRATEGY[view.strategy] : undefined,
+    tactics: fromList(view.tactics, FROM_TACTIC),
+    niches: list(view.niches),
+    audienceCountry: text(view.audienceCountry),
+    audienceAges: list(view.audienceAges),
+    audienceNotes: text(view.audienceNotes),
+    targetNetworks: fromList(view.targetNetworks, FROM_NETWORK),
+    targetNiches: list(view.targetNiches),
+    minFollowers: scalar(view.minFollowers),
+    maxFollowers: scalar(view.maxFollowers),
+    minEngagement: scalar(view.minEngagement),
+    creatorLocation: text(view.creatorLocation),
+    creatorLanguage: text(view.creatorLanguage),
+    audienceTiers: list(view.audienceTiers),
+    requiredCreatorFields: fromList(view.requiredCreatorFields, FROM_REQUIREMENT),
+    startDate: text(view.startDate),
+    endDate: text(view.endDate),
+    endDateNotApplicable: scalar(view.endDateNotApplicable),
+    applicationStart: text(view.applicationStart),
+    applicationEnd: text(view.applicationEnd),
+    applicationEndNotApplicable: scalar(view.applicationEndNotApplicable),
+    visibility: view.visibility ? FROM_VISIBILITY[view.visibility] : undefined,
+    recommendToMatching: scalar(view.recommendToMatching),
+    applicationCap: scalar(view.applicationCap),
+    commercialTerms: fromList(view.commercialTerms, FROM_TERM),
+    fixedFeePerPost: cents(view.fixedFeePerPostCents),
+    commissionModes: fromList(view.commissionModes, FROM_COMMISSION_MODE),
+    commissionPercent: scalar(view.commissionPercent),
+    commissionFixed: cents(view.commissionFixedCents),
+    budget: cents(view.budgetCents),
+    budgetNotApplicable: scalar(view.budgetNotApplicable),
+    maxInfluencers: scalar(view.maxCreators),
+    bannerOffer: view.bannerOffer ? FROM_BANNER_OFFER[view.bannerOffer] : undefined,
+    bannerShowItems: fromList(view.bannerShowItems, FROM_BANNER_ITEM),
+    aiAccompaniment: scalar(view.aiAccompaniment),
+    description: text(view.description),
+    doList: list(view.doList),
+    dontList: list(view.dontList),
+    productCategories: list(view.productCategories),
+    contentFormats: fromList(view.contentFormats, FROM_FORMAT),
+    mandatoryHashtags: list(view.mandatoryHashtags),
+    formatQuantities: list(
+      (view.formatQuantities ?? [])
+        .filter((item) => item.format in FROM_FORMAT)
+        .map((item) => ({ format: FROM_FORMAT[item.format], quantity: item.quantity }))
+    ),
+    successTargets: list(
+      (view.successTargets ?? []).map((item) => ({
+        metric: item.metric,
+        target: MONEY_METRICS.has(item.metric) ? fromCents(item.target) : item.target,
+      }))
+    ),
+    mandatoryMentions: list(
+      (view.mandatoryMentions ?? [])
+        .filter((item) => item.network in FROM_NETWORK)
+        .map((item) => ({ network: FROM_NETWORK[item.network], handle: item.handle }))
+    ),
+    seedingMode: view.seedingMode ? FROM_SEEDING_MODE[view.seedingMode] : undefined,
+    daysToPost: scalar(view.daysToPost),
+    storeProducts: list((view.storeProducts ?? []).map((item) => compact({ ...item, imageUrl: text(item.imageUrl), priceLabel: text(item.priceLabel) }))),
+    seedingProducts: list(
+      (view.seedingProducts ?? []).map(
+        (item, index): SeedingProduct =>
+          compact({
+            id: `p-${index}`,
+            name: item.name,
+            variants: item.variants ?? [],
+            imageUrl: text(item.imageUrl),
+            unitCost: cents(item.unitCostCents) ?? 0,
+            stockForSeeding: item.stockForSeeding ?? 0,
+            stockUsed: 0,
+          })
+      )
+    ),
+  })
+  return { id: view.id, version: view.version, status: view.status, draft }
+}

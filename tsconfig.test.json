@@ -9,7 +9,10 @@
     "esModuleInterop": true,
     "types": ["node"],
     "outDir": ".test-build",
-    "rootDir": "."
+    "rootDir": ".",
+    // Type-only imports of files that use the app alias; runtime imports stay relative.
+    "baseUrl": ".",
+    "paths": { "@/*": ["./*"] }
   },
   "include": ["lib/**/*.test.ts"]
 }

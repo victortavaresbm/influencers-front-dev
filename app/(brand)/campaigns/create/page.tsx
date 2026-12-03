@@ -22,6 +22,12 @@ import { guidelineById } from "@/lib/campaigns/wizard-guidelines"
 import { WIZARD_GROUPS, WIZARD_STEPS, type WizardGroupId } from "@/lib/campaigns/wizard-steps"
 import { budgetReady, canOpen, continueHint, groupPercent, isBudgetNotApplicable, nextStepIndex, patchEntries, stepByIndex, stepCanContinue, stepDone, stepIndex, stepVisible } from "@/lib/campaigns/wizard-flow"
 import { AI_ACCOMPANIMENT_CREDIT_COST } from "@/lib/credits"
+import { getCampaign } from "@/lib/api/campaigns"
+import { apiErrorMessage } from "@/lib/api/errors"
+import { useApi } from "@/lib/api/use-api"
+import { fromApi } from "@/lib/campaigns/api-mapping"
+import { saveDraft } from "@/lib/campaigns/save-draft"
+import { useI18n } from "@/lib/i18n"
 import type { ContentFormat } from "@/lib/mock-data/campaigns"
 import { CREATORS } from "@/lib/mock-data/creators"
 import { useAuthStore } from "@/lib/stores/auth"
@@ -33,6 +39,12 @@ import { cn } from "@/lib/utils"
 
 function wait(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function invalidMessage(code: string, field?: string) {
+  if (code === "campaign_invalid_period") return "Ajuste as datas da campanha: o fim precisa vir depois do início."
+  if (code === "campaign_invalid_application_window") return "Ajuste o período de candidatura: ele precisa fechar antes do fim da campanha."
+  return field ? `Revise este passo: o servidor recusou o campo ${field}.` : "Revise a Campanha: o servidor recusou o rascunho."
 }
 
 export default function CreateCampaignPage() {
@@ -53,10 +65,48 @@ export default function CreateCampaignPage() {
   const [clicking, setClicking] = useState(false)
   const [researchDone, setResearchDone] = useState(false)
   const organizationId = user?.organizationId ?? "org1"
+  const api = useApi()
+  const { t } = useI18n()
 
   useEffect(() => {
     if (!draft.reservedId) updateWizardDraft({ reservedId: `camp_${Date.now()}` })
   }, [draft.reservedId, updateWizardDraft])
+
+  // With a real account the saved Campaign lives in the gamification service:
+  // ?id= opens it from there; without ?id= a draft already saved is left
+  // behind, so "new Campaign" starts empty. Demo logins keep the local draft.
+  useEffect(() => {
+    if (!api.signedIn) return
+    const id = new URLSearchParams(window.location.search).get("id")
+    if (!id) {
+      if (useCampaignStore.getState().wizardDraft.campaignId) resetWizard()
+      return
+    }
+    let cancelled = false
+    getCampaign(api.request, id)
+      .then((view) => {
+        if (cancelled) return
+        const loaded = fromApi(view)
+        resetWizard()
+        updateWizardDraft({
+          ...loaded.draft,
+          campaignId: loaded.id,
+          version: loaded.version,
+          reservedId: loaded.id,
+          communityLink: communityPath(organizationId, loaded.id),
+        })
+      })
+      .catch((err) => {
+        if (cancelled) return
+        setError(apiErrorMessage(t, err))
+      })
+    return () => {
+      cancelled = true
+    }
+    // Runs once per account: reloading the page is how the Member asks for
+    // the server's version again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api.signedIn])
 
   useEffect(() => {
     const saved = draft.research
@@ -489,9 +539,41 @@ export default function CreateCampaignPage() {
     await wait(320)
   }
 
+  const saveToApi = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      const result = await saveDraft(api.request, useCampaignStore.getState().wizardDraft)
+      if (result.status === "saved") {
+        updateWizardDraft({
+          campaignId: result.id,
+          version: result.version,
+          reservedId: result.id,
+          communityLink: communityPath(organizationId, result.id),
+        })
+        window.history.replaceState(null, "", `/campaigns/create?id=${encodeURIComponent(result.id)}`)
+        toast.add({ title: "Rascunho salvo", description: "Qualquer Membro da Marca pode abrir e continuar." })
+      } else if (result.status === "conflict") {
+        setError("Esta Campanha foi alterada por outro Membro. Recarregue a página para ver a versão atual; o que está na tela não foi salvo.")
+      } else {
+        setError(invalidMessage(result.code, result.field))
+        setWizardStep(stepIndex(result.stepId))
+      }
+    } catch (err) {
+      setError(apiErrorMessage(t, err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const save = (status: "rascunho" | "aberta") => {
     if (saving || !draft.name?.trim() || !draft.strategy || !draft.visibility || !budgetReady(draft)) return
     if (status === "aberta" && !draft.termsAccepted) return
+    // Publishing through the API is its own card; until then it stays local.
+    if (status === "rascunho" && api.signedIn) {
+      void saveToApi()
+      return
+    }
     setSaving(true)
     const { campaign, seeding } = buildPublishedCampaign(draft, user ?? {}, CREATORS, status)
     if (draft.formId) {
