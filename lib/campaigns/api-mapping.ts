@@ -18,6 +18,7 @@ import type {
   CampaignView,
 } from "../api/campaigns"
 import type {
+  CampaignStatus,
   CampaignStrategy,
   CampaignTactic,
   CampaignVisibility,
@@ -64,6 +65,25 @@ const BANNER_ITEM: Record<BannerItem, ApiBannerItem> = {
   commissionFixed: "COMMISSION_FIXED",
 }
 
+const STATUS: Record<CampaignStatus, string> = {
+  rascunho: "DRAFT",
+  aberta: "OPEN",
+  em_execucao: "RUNNING",
+  concluida: "FINISHED",
+  cancelada: "CANCELLED",
+  arquivada: "ARCHIVED",
+}
+
+// The API computes the status from the dates; the front only translates it.
+// One it does not know yet reads as a draft.
+export function statusFromApi(status: string): CampaignStatus {
+  return FROM_STATUS[status] ?? "rascunho"
+}
+
+export function statusToApi(status: CampaignStatus) {
+  return STATUS[status]
+}
+
 // Success metrics whose target is money: reais in the wizard, cents in the API.
 const MONEY_METRICS = new Set(["revenue"])
 
@@ -71,6 +91,7 @@ function invert<K extends string, V extends string>(map: Record<K, V>): Record<s
   return Object.fromEntries(Object.entries(map).map(([key, value]) => [value, key])) as Record<string, K>
 }
 
+const FROM_STATUS = invert(STATUS)
 const FROM_STRATEGY = invert(STRATEGY)
 const FROM_TACTIC = invert(TACTIC)
 const FROM_NETWORK = invert(NETWORK)
