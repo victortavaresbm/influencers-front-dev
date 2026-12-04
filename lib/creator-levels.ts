@@ -78,38 +78,5 @@ export function normalizeLevel(level: CreatorLevel): CreatorLevel {
   }
 }
 
-function level(id: string, name: string, requirementValues: Partial<Record<RequirementKind, number>>, rewardValues: Partial<Record<RewardKind, number>>): CreatorLevel {
-  return {
-    id,
-    name,
-    requirements: requirements(requirementValues),
-    rewards: rewards(rewardValues),
-  }
-}
-
-export const INITIAL_CREATOR_LEVEL_GROUPS: CreatorLevelGroup[] = [
-  {
-    id: "group-modelo",
-    name: "Modelo 1",
-    profiles: ["creator", "affiliate"],
-    levels: [
-      level("level-ouro", "Ouro", { score: 1000 }, { commission_percent: 20 }),
-      level("level-prata", "Prata", { score: 1000 }, { commission_percent: 10 }),
-      level("level-bronze", "Bronze", { score: 500 }, { voucher: 100 }),
-    ],
-  },
-  {
-    id: "group-creators",
-    name: "Creators",
-    profiles: ["researcher"],
-    levels: [
-      level("level-ativo", "Ativo", { publications: 5, sales: 2 }, { commission_percent: 5 }),
-    ],
-  },
-  {
-    id: "group-teste",
-    name: "teste",
-    profiles: ["ambassador"],
-    levels: [],
-  },
-]
+// A Marca starts with no level group; it creates its own in Configurações.
+export const INITIAL_CREATOR_LEVEL_GROUPS: CreatorLevelGroup[] = []

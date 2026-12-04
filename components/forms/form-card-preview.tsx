@@ -1,7 +1,6 @@
 import { MediaCover } from "@/components/forms/media-field"
 import type { ApplicationForm, FormQuestion } from "@/lib/mock-data/forms"
-import type { SiteBlock } from "@/lib/mock-data/form-site"
-import { ORG_LOGOS } from "@/lib/mock-data/users"
+import { DEFAULT_FORM_COLOR, type SiteBlock } from "@/lib/mock-data/form-site"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -12,7 +11,7 @@ export function FormCardPreview({ form }: { form: ApplicationForm }) {
     form.site?.pages.find((item) => item.kind === "landing") ??
     form.site?.pages[0]
   const banner = page?.blocks.find((block): block is Extract<SiteBlock, { type: "banner" }> => block.type === "banner")
-  const primary = form.site?.theme.primary ?? ORG_LOGOS[form.organizationId]?.color ?? "#18181b"
+  const primary = form.site?.theme.primary ?? DEFAULT_FORM_COLOR
   const questions = form.questions.slice(0, 3)
   const lightBanner = banner?.tone === "light"
 

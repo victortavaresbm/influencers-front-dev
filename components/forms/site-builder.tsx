@@ -60,7 +60,7 @@ import {
   type PageKind,
   type SiteBlock,
 } from "@/lib/mock-data/form-site"
-import { ORG_LOGOS } from "@/lib/mock-data/users"
+import { DEFAULT_FORM_COLOR } from "@/lib/mock-data/form-site"
 import { useFormStore } from "@/lib/stores/forms"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -121,7 +121,7 @@ export function SiteBuilder({
   onPageChange?: (id: string) => void
 }) {
   const { t } = useI18n()
-  const primary = ORG_LOGOS[form.organizationId]?.color ?? "#18181b"
+  const primary = DEFAULT_FORM_COLOR
   const site = form.site ?? defaultSite(primary)
   const allForms = useFormStore((state) => state.forms)
   const formOptions = useMemo(

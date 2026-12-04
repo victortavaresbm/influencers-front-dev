@@ -160,6 +160,9 @@ export interface SiteTheme {
   body: Typography
 }
 
+// Primary color of a new form; the Marca changes it in the builder.
+export const DEFAULT_FORM_COLOR = "#18181b"
+
 export function defaultTheme(primary: string): SiteTheme {
   return {
     primary,

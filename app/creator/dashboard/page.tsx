@@ -10,7 +10,6 @@ import { MembershipBadge } from "@/components/members/membership-badge"
 import { MEMBERSHIP_ROLE_HELP } from "@/lib/membership"
 import { CouponTicket } from "@/components/ui/coupon-ticket"
 import { membershipRoleOf, trackedSale, useMembershipStore } from "@/lib/stores/membership"
-import { ORG_LOGOS } from "@/lib/mock-data/users"
 import { Card } from "@/components/ui/card"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -100,7 +99,6 @@ function activeBrandsFor(creatorId: string) {
     brands.set(campaign.organizationId, {
       id: campaign.organizationId,
       name: campaign.organizationName,
-      logo: ORG_LOGOS[campaign.organizationId]?.logo,
       campaignId: campaign.id,
     })
   }
@@ -229,7 +227,7 @@ export default function CreatorDashboardPage() {
                     >
                       {brand.logo ? (
                         <img
-                          src={ORG_LOGOS[brand.id]?.icon ?? brand.logo}
+                          src={brand.logo}
                           alt={brand.name}
                           className="size-10 shrink-0 rounded-xl object-cover"
                         />
