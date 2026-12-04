@@ -1,6 +1,8 @@
 import { sanitizeSite, siteAiSystemPrompt } from "@/lib/forms/site-ai-llm"
 import type { ApplicationForm } from "@/lib/mock-data/forms"
 import type { FormSite } from "@/lib/mock-data/form-site"
+import { withSession } from "@/lib/auth/require-session"
+import { currentUserId } from "@/lib/auth/server-session"
 
 export const maxDuration = 60
 
@@ -10,7 +12,8 @@ function parseJson(content: string) {
   return JSON.parse(raw) as unknown
 }
 
-export async function POST(request: Request) {
+// Refused without a session before any external call.
+export const POST = withSession(currentUserId, async (request: Request) => {
   const key = process.env.OPENROUTER_API_KEY
   if (!key) {
     return Response.json({ error: "A chave do OpenRouter não está configurada." }, { status: 500 })
@@ -85,4 +88,4 @@ export async function POST(request: Request) {
   } catch {
     return Response.json({ error: "A IA não devolveu uma página válida." }, { status: 502 })
   }
-}
+})

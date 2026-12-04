@@ -7,6 +7,8 @@ import type { StepRationale } from "@/lib/campaigns/ai-rationale"
 import type { AutofillSuggestion, CompanyProfile } from "@/lib/campaigns/autofill"
 import type { WizardStepId } from "@/lib/campaigns/wizard-steps"
 import type { WizardDraft } from "@/lib/stores/campaigns"
+import { withSession } from "@/lib/auth/require-session"
+import { currentUserId } from "@/lib/auth/server-session"
 
 export const maxDuration = 60
 
@@ -20,7 +22,8 @@ type Body = {
   history?: InsightChatMessage[]
 }
 
-export async function POST(request: Request) {
+// Refused without a session before any external call.
+export const POST = withSession(currentUserId, async (request: Request) => {
   const key = process.env.OPENROUTER_API_KEY
   if (!key) {
     return Response.json({ error: "A chave do OpenRouter não está configurada." }, { status: 500 })
@@ -91,4 +94,4 @@ export async function POST(request: Request) {
   }
 
   return Response.json({ reply: content })
-}
+})

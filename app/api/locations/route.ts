@@ -1,5 +1,7 @@
 import { COUNTRIES } from "@/lib/campaigns/shape"
 import type { LocationPlace } from "@/lib/discovery/locations"
+import { withSession } from "@/lib/auth/require-session"
+import { currentUserId } from "@/lib/auth/server-session"
 
 interface IbgeState {
   id: number
@@ -96,7 +98,8 @@ function rank(place: LocationPlace, query: string) {
   return 6
 }
 
-export async function GET(request: Request) {
+// Refused without a session before any external call.
+export const GET = withSession(currentUserId, async (request: Request) => {
   const query = fold(new URL(request.url).searchParams.get("q")?.trim() ?? "")
   if (query.length < 2) return Response.json({ places: [] as LocationPlace[] })
 
@@ -123,4 +126,4 @@ export async function GET(request: Request) {
   } catch {
     return Response.json({ error: "Não foi possível consultar as localidades do IBGE." }, { status: 502 })
   }
-}
+})

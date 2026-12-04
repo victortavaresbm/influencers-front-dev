@@ -2,47 +2,15 @@
 import { useEffect, useMemo, useRef } from "react"
 import { useAuth, useClerk, useUser } from "@clerk/nextjs"
 import { ApiAuthProvider, type ApiAuth } from "@/lib/api/use-api"
-import { GATEWAY_TOKEN_TEMPLATE, REAL_USER_PREFIX } from "@/lib/api/clerk"
+import { GATEWAY_TOKEN_TEMPLATE } from "@/lib/api/clerk"
 import { refreshMemberships, useActiveBrand, useMarcaStore } from "@/lib/api/marca"
-import type { MyBrand } from "@/lib/api/me"
 import { useAuthStore } from "@/lib/stores/auth"
-import { MOCK_USERS, nameInitials, type MockUser } from "@/lib/mock-data/users"
+import { isRealUser, toBrandUser, withBrand } from "@/lib/auth/brand-user"
 
-// Screens not wired to the backend yet read mock data by organization, so the
-// real account keeps the first demo brand's organization id for them. Name
-// and logo come from the active Marca.
-const demoBrand = MOCK_USERS.find((user) => user.role === "brand")
+export { isRealUser }
 
-function toBrandUser(id: string, name: string, email: string, photo?: string): MockUser {
-  return {
-    id: REAL_USER_PREFIX + id,
-    email,
-    password: "",
-    role: "brand",
-    name,
-    avatar: nameInitials(name),
-    photo,
-    organizationId: demoBrand?.organizationId ?? "org1",
-    organizationName: "",
-    orgLogo: undefined,
-    plan: demoBrand?.plan,
-  }
-}
-
-function withBrand(user: MockUser, brand: MyBrand | null): MockUser {
-  return {
-    ...user,
-    organizationName: brand ? brand.branding.name || brand.name : "",
-    orgLogo: brand?.branding.logoUrl || undefined,
-  }
-}
-
-export function isRealUser(user: MockUser | null | undefined) {
-  return Boolean(user?.id.startsWith(REAL_USER_PREFIX))
-}
-
-// Mirrors the Clerk session into the demo auth store, so the existing
-// layouts accept the real account, and hands its token to useApi.
+// Mirrors the Clerk session into the auth store, so the layouts accept the
+// real account, and hands its token to useApi.
 export function ClerkBridge({ children }: { children: React.ReactNode }) {
   const { isLoaded, isSignedIn, getToken } = useAuth()
   const { user } = useUser()
@@ -56,9 +24,11 @@ export function ClerkBridge({ children }: { children: React.ReactNode }) {
     const current = useAuthStore.getState().user
     if (isSignedIn && user && (was !== true || !current)) {
       const name = user.fullName || user.username || user.primaryEmailAddress?.emailAddress || "Conta"
-      useAuthStore.setState({
-        user: toBrandUser(user.id, name, user.primaryEmailAddress?.emailAddress ?? "", user.imageUrl),
-      })
+      const account = { id: user.id, name, email: user.primaryEmailAddress?.emailAddress ?? "", photo: user.imageUrl }
+      const marca = useMarcaStore.getState()
+      const active = marca.brands.find((brand) => brand.id.toLowerCase() === marca.marcaId) ?? null
+      const real = toBrandUser(account, marca.marcaId)
+      useAuthStore.setState({ user: active ? withBrand(real, active) : real })
       void refreshMemberships(() => getToken({ template: GATEWAY_TOKEN_TEMPLATE }))
     } else if (!isSignedIn && isRealUser(current)) {
       useAuthStore.getState().logout()
@@ -66,7 +36,7 @@ export function ClerkBridge({ children }: { children: React.ReactNode }) {
     if (!isSignedIn) useMarcaStore.getState().reset()
   }, [isLoaded, isSignedIn, user, getToken])
 
-  // The panel shows the active Marca's name and logo.
+  // The panel shows the active Marca; screens read it as the organization.
   const activeBrand = useActiveBrand()
   useEffect(() => {
     const current = useAuthStore.getState().user
