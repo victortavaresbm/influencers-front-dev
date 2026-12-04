@@ -3,6 +3,7 @@
 import { create } from "zustand"
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware"
 import { type TrackingConfig } from "@/lib/mock-data/tracking"
+import { DEMO_RESET_VERSION, dropStoredDemoState } from "@/lib/stores/reset-demo"
 
 const serverStorage: StateStorage = {
   getItem: () => null,
@@ -41,6 +42,8 @@ export const useTrackingStore = create<TrackingState>()(
     }),
     {
       name: "wesell-tracking",
+      version: DEMO_RESET_VERSION,
+      migrate: dropStoredDemoState,
       skipHydration: typeof window === "undefined",
       storage: createJSONStorage(() => (typeof window === "undefined" ? serverStorage : window.localStorage)),
     },
