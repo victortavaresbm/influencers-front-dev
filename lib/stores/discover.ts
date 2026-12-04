@@ -2,6 +2,7 @@
 
 import { create } from "zustand"
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware"
+import { DEMO_RESET_VERSION, dropStoredDemoState } from "@/lib/stores/reset-demo"
 import {
   applyAccountTypeDefault,
   emptyDiscoverQuery,
@@ -132,6 +133,8 @@ export const useDiscoverStore = create<DiscoverState>()(
     }),
     {
       name: "wesell-discover",
+      version: DEMO_RESET_VERSION,
+      migrate: dropStoredDemoState,
       skipHydration: typeof window === "undefined",
       storage: createJSONStorage(() => (typeof window === "undefined" ? serverStorage : window.localStorage)),
       partialize: (state) => ({

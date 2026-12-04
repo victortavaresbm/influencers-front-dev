@@ -2,6 +2,7 @@ import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import { ENGAGEMENT_EVENTS } from "@/lib/mock-data/engagement"
 import type { EngagementEvent, EngagementEventType } from "@/lib/community-engagement"
+import { DEMO_RESET_VERSION, dropStoredDemoState } from "@/lib/stores/reset-demo"
 
 interface EngagementState {
   events: EngagementEvent[]
@@ -24,13 +25,8 @@ export const useEngagementStore = create<EngagementState>()(
     }),
     {
       name: "wesell-engagement",
-      merge(persisted, current) {
-        const p = persisted as Partial<EngagementState>
-        const userEvents = (p.events ?? []).filter(
-          (e: EngagementEvent) => !ENGAGEMENT_EVENTS.some((s) => s.id === e.id)
-        )
-        return { ...current, events: [...ENGAGEMENT_EVENTS, ...userEvents] }
-      },
+      version: DEMO_RESET_VERSION,
+      migrate: dropStoredDemoState,
     }
   )
 )

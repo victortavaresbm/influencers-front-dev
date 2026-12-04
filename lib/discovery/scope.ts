@@ -1,14 +1,10 @@
-import { CAMPAIGNS } from "@/lib/mock-data/campaigns"
-import { CRM_LISTS, RELATIONSHIP_HISTORY } from "@/lib/mock-data/crm"
-import { type Creator } from "@/lib/mock-data/creators"
-import { MOCK_USERS } from "@/lib/mock-data/users"
+import { CAMPAIGNS } from "../mock-data/campaigns"
+import { CRM_LISTS, RELATIONSHIP_HISTORY, type CRMList } from "../mock-data/crm"
+import { type Creator } from "../mock-data/creators"
+import { MOCK_USERS } from "../mock-data/users"
 
 /** Creators who are also customers of the brand, keyed by organization. */
-export const BRAND_CUSTOMER_IDS: Record<string, string[]> = {
-  org1: ["c1", "c7", "c11", "c13"],
-  org2: ["c4", "c6", "c8", "c1"],
-  org3: ["c2", "c9", "c12"],
-}
+export const BRAND_CUSTOMER_IDS: Record<string, string[]> = {}
 
 const PLATFORM_EMAILS = new Set(
   MOCK_USERS.filter((user) => user.role === "creator").map((user) => user.email.toLowerCase())
@@ -83,6 +79,22 @@ export function brandCreatorIds(organizationId: string) {
   }
   baseCache.set(organizationId, ids)
   return ids
+}
+
+// Creators of the Marca (its lists, history and campaigns) waiting for
+// approval: the count on the CRM menu item.
+export function pendingApprovalCount(
+  organizationId: string | undefined,
+  creators: Pick<Creator, "id" | "approvalStatus">[],
+  lists: Pick<CRMList, "organizationId" | "creatorIds">[]
+) {
+  if (!organizationId) return 0
+  const ids = new Set(brandCreatorIds(organizationId))
+  for (const list of lists) {
+    if (list.organizationId !== organizationId) continue
+    for (const id of list.creatorIds) ids.add(id)
+  }
+  return creators.filter((creator) => ids.has(creator.id) && creator.approvalStatus === "pending").length
 }
 
 export function isBrandCustomer(creatorId: string, organizationId: string) {

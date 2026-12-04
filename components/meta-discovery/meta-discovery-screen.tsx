@@ -158,9 +158,6 @@ export function MetaDiscoveryScreen() {
         <Link href="/settings" className="underline">
           Integrações
         </Link>
-        <Link href="/discovery/instagram" className="underline">
-          Busca mock
-        </Link>
       </div>
       {conn?.discovery.instruction && (
         <p className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-800">{conn.discovery.instruction}</p>

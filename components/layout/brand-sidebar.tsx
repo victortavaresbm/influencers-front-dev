@@ -23,7 +23,8 @@ import { useI18n, type MessageKey } from "@/lib/i18n"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { SidebarIconLink } from "@/components/layout/sidebar-icon"
 import { MarcaSwitcher } from "@/components/marca/marca-switcher"
-import { brandCreatorIds } from "@/lib/discovery/scope"
+import { pendingApprovalCount } from "@/lib/discovery/scope"
+import { DISCOVERY_HREF } from "@/lib/discovery/routes"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { useCreatorStore } from "@/lib/stores/creators"
@@ -32,7 +33,7 @@ import { DAY_HEALTH_LABEL, buildSchedule, scheduleAttention, todayIso } from "@/
 
 const NAV: { href: string; icon: LucideIcon; labelKey: MessageKey }[] = [
   { href: "/dashboard", icon: LayoutDashboard, labelKey: "nav.dashboard" },
-  { href: "/discovery", icon: Search, labelKey: "nav.discovery" },
+  { href: DISCOVERY_HREF, icon: Search, labelKey: "nav.discovery" },
   { href: "/campaigns", icon: Megaphone, labelKey: "nav.campaigns" },
   { href: "/coupons", icon: Ticket, labelKey: "nav.coupons" },
   { href: "/seeding", icon: Gift, labelKey: "nav.seeding" },
@@ -58,15 +59,10 @@ export function BrandSidebar() {
   useEffect(() => {
     startTransition(() => setToday(todayIso()))
   }, [])
-  const pendingApprovals = useMemo(() => {
-    if (!user?.organizationId) return 0
-    const ids = new Set(brandCreatorIds(user.organizationId))
-    for (const list of lists) {
-      if (list.organizationId !== user.organizationId) continue
-      for (const id of list.creatorIds) ids.add(id)
-    }
-    return creators.filter((creator) => ids.has(creator.id) && creator.approvalStatus === "pending").length
-  }, [creators, lists, user?.organizationId])
+  const pendingApprovals = useMemo(
+    () => pendingApprovalCount(user?.organizationId, creators, lists),
+    [creators, lists, user?.organizationId]
+  )
   const todayHealth = useMemo(() => {
     if (!user || !today) return null
     const slots = buildSchedule(campaigns, today).filter(
