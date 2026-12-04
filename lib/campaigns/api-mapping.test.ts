@@ -124,6 +124,12 @@ describe("campaign draft mapping", () => {
     assert.deepEqual(back.draft, { name: "Rascunho", strategy: "engajamento", visibility: "privada", endDateNotApplicable: false, aiAccompaniment: false })
   })
 
+  it("brings the saved cover back as the wizard's banner", () => {
+    const base = { id: "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", status: "DRAFT", updatedAt: "2026-12-03T12:00:00Z", version: 4, name: "x" }
+    assert.equal(fromApi({ ...base, coverUrl: "https://cdn.example/c1.jpg" }).draft.coverImage, "https://cdn.example/c1.jpg")
+    assert.equal("coverImage" in fromApi({ ...base, coverUrl: null }).draft, false)
+  })
+
   it("drops enum values the front does not know instead of failing", () => {
     const back = fromApi({
       id: "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",

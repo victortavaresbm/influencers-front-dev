@@ -49,7 +49,11 @@ export function buildRequest(ctx: ApiContext, method: HttpMethod, path: string, 
     headers["X-Marca-Id"] = ctx.marcaId.toLowerCase()
   }
   const init: RequestInit = { method, headers }
-  if (body !== undefined) {
+  if (body instanceof Blob) {
+    // A file goes as its own bytes, typed by the Blob.
+    headers["Content-Type"] = body.type || "application/octet-stream"
+    init.body = body
+  } else if (body !== undefined) {
     headers["Content-Type"] = "application/json"
     init.body = JSON.stringify(body)
   }

@@ -107,6 +107,8 @@ export function WizardQuestion({
   campaigns,
   pulse,
   onChange,
+  onCoverImage,
+  coverUploading,
   onNext,
   onClear,
   canClear,
@@ -119,6 +121,9 @@ export function WizardQuestion({
   campaigns: Campaign[]
   pulse: boolean
   onChange: (patch: WizardDraft) => void
+  /** Real account: the cropped cover goes to the server. */
+  onCoverImage?: (image: Blob) => void
+  coverUploading?: boolean
   onNext?: () => void
   onClear?: () => void
   canClear?: boolean
@@ -279,7 +284,12 @@ export function WizardQuestion({
             </label>
           </div>
         </div>
-        <BannerCoverField value={draft.coverImage} onChange={(coverImage) => onChange({ coverImage })} />
+        <BannerCoverField
+          value={draft.coverImage}
+          onChange={(coverImage) => onChange({ coverImage })}
+          onImage={onCoverImage}
+          uploading={coverUploading}
+        />
       </div>
     )
   }

@@ -46,15 +46,37 @@ async function cropToBanner(imageSrc: string, area: Area) {
     BANNER_HEIGHT,
   )
 
-  return canvas.toDataURL("image/jpeg", 0.92)
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Falha ao gerar a imagem"))), "image/jpeg", 0.92)
+  })
+}
+
+function toDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result ?? ""))
+    reader.onerror = () => reject(new Error("Falha ao ler a imagem"))
+    reader.readAsDataURL(blob)
+  })
+}
+
+// A cover saved in the server is a URL on another origin: the canvas cannot
+// read it back, so adjusting means picking the file again.
+function canRecrop(value: string) {
+  return value.startsWith("data:") || value.startsWith("blob:")
 }
 
 export function BannerCoverField({
   value,
   onChange,
+  onImage,
+  uploading = false,
 }: {
   value?: string
   onChange: (coverImage: string) => void
+  /** With a real account the cropped file goes to the server instead of onChange. */
+  onImage?: (image: Blob) => void
+  uploading?: boolean
 }) {
   const fileRef = useRef<HTMLInputElement>(null)
   const [source, setSource] = useState<string | null>(null)
@@ -83,8 +105,9 @@ export function BannerCoverField({
     if (!source || !area) return
     setSaving(true)
     try {
-      const next = await cropToBanner(source, area)
-      onChange(next)
+      const image = await cropToBanner(source, area)
+      if (onImage) onImage(image)
+      else onChange(await toDataUrl(image))
       setOpen(false)
       setSource(null)
     } finally {
@@ -115,8 +138,9 @@ export function BannerCoverField({
             "group relative w-full max-w-xl overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-50 text-left transition-colors hover:border-zinc-400",
             !value && "border-dashed",
           )}
+          disabled={uploading}
           onClick={() => {
-            if (value) openEditor(value)
+            if (value && canRecrop(value)) openEditor(value)
             else fileRef.current?.click()
           }}
           onDragOver={(event) => event.preventDefault()}
@@ -131,7 +155,7 @@ export function BannerCoverField({
               <img src={value} alt="Prévia do banner" className="aspect-[5/2] w-full object-cover" />
               <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1.5 bg-zinc-950/70 px-2 py-2 text-[11px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
                 <Pencil className="size-3" />
-                Ajustar recorte
+                {canRecrop(value) ? "Ajustar recorte" : "Trocar imagem"}
               </span>
             </>
           ) : (
@@ -145,14 +169,18 @@ export function BannerCoverField({
           <p className="max-w-xl text-xs leading-relaxed text-zinc-500">
             Proporção panorâmica 5:2 (como no card do marketplace). Arraste a imagem ou clique para enviar e ajustar o enquadramento.
           </p>
+          {uploading ? <p className="text-xs font-medium text-zinc-600">Enviando a capa…</p> : null}
           {value ? (
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()}>
+              <Button type="button" variant="outline" size="sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
                 Trocar imagem
               </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => onChange("")}>
-                Remover
-              </Button>
+              {/* The server has no route to remove a cover yet. */}
+              {onImage ? null : (
+                <Button type="button" variant="ghost" size="sm" onClick={() => onChange("")}>
+                  Remover
+                </Button>
+              )}
             </div>
           ) : null}
         </div>
