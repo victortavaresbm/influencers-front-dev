@@ -170,7 +170,10 @@ export const useCampaignStore = create<CampaignState>()(
       },
       partialize: (state) => ({
         wizardStep: state.wizardStep,
-        wizardDraft: state.wizardDraft,
+        // A cover waiting for the first save is a blob: URL of this tab only.
+        wizardDraft: state.wizardDraft.coverImage?.startsWith("blob:")
+          ? { ...state.wizardDraft, coverImage: undefined }
+          : state.wizardDraft,
       }),
     }
   )

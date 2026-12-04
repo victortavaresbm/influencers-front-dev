@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Check, Coins, FileText, Flag, Mail, Store } from "lucide-react"
 import { CampaignPreview } from "@/components/campaigns/wizard/campaign-preview"
@@ -69,6 +69,8 @@ export default function CreateCampaignPage() {
   const [pulse, setPulse] = useState(false)
   const [saving, setSaving] = useState(false)
   const [coverUploading, setCoverUploading] = useState(false)
+  // Cover picked before the first save (see sendCover).
+  const pendingCover = useRef<Blob | null>(null)
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
   const [clicking, setClicking] = useState(false)
   const [researchDone, setResearchDone] = useState(false)
@@ -85,6 +87,7 @@ export default function CreateCampaignPage() {
   // behind, so "new Campaign" starts empty. Demo logins keep the local draft.
   useEffect(() => {
     if (!api.signedIn) return
+    pendingCover.current = null
     const id = new URLSearchParams(window.location.search).get("id")
     if (!id) {
       if (useCampaignStore.getState().wizardDraft.campaignId) resetWizard()
@@ -562,6 +565,7 @@ export default function CreateCampaignPage() {
         })
         window.history.replaceState(null, "", `/campaigns/create?id=${encodeURIComponent(result.id)}`)
         toast.add({ title: "Rascunho salvo", description: "Qualquer Membro da Marca pode abrir e continuar." })
+        await sendPendingCover()
       } else if (result.status === "conflict") {
         setError("Esta Campanha foi alterada por outro Membro. Recarregue a página para ver a versão atual; o que está na tela não foi salvo.")
       } else {
@@ -575,30 +579,39 @@ export default function CreateCampaignPage() {
     }
   }
 
-  // The cover needs a saved Campaign: saveCover saves the draft first when
-  // there is no id. A failed upload keeps the draft and the previous cover.
+  // The cover needs a saved Campaign, and the wizard asks for it before the
+  // fields a save requires. Without an id the image waits here, in this tab,
+  // and goes right after the first save. A failed upload keeps it waiting.
+  const sendCover = async (image: Blob) => {
+    const result = await saveCover(api.request, useCampaignStore.getState().wizardDraft, image)
+    if (result.status === "saved") {
+      pendingCover.current = null
+      updateWizardDraft({ version: result.version, coverImage: result.coverUrl })
+    } else if (result.status === "pending") {
+      pendingCover.current = image
+      updateWizardDraft({ coverImage: URL.createObjectURL(image) })
+    } else if (result.status === "cover_failed") {
+      pendingCover.current = image
+      setError(result.message)
+    } else {
+      setError("Esta Campanha foi alterada por outro Membro. Recarregue a página para ver a versão atual; o que está na tela não foi salvo.")
+    }
+  }
+
   const uploadCoverToApi = async (image: Blob) => {
     setCoverUploading(true)
     setError(null)
     try {
-      const result = await saveCover(api.request, useCampaignStore.getState().wizardDraft, image)
-      if (result.status === "saved") {
-        keepSaved(result.id, result.version)
-        updateWizardDraft({ coverImage: result.coverUrl })
-      } else if (result.status === "cover_failed") {
-        keepSaved(result.id, result.version)
-        setError(result.message)
-      } else if (result.status === "conflict") {
-        setError("Esta Campanha foi alterada por outro Membro. Recarregue a página para ver a versão atual; o que está na tela não foi salvo.")
-      } else {
-        setError(invalidMessage(result.code, result.field))
-        setWizardStep(stepIndex(result.stepId))
-      }
+      await sendCover(image)
     } catch (err) {
       setError(campaignErrorText(err) ?? apiErrorMessage(t, err))
     } finally {
       setCoverUploading(false)
     }
+  }
+
+  const sendPendingCover = async () => {
+    if (pendingCover.current) await sendCover(pendingCover.current)
   }
 
   const keepSaved = (id: string, version: number) => {
@@ -614,10 +627,12 @@ export default function CreateCampaignPage() {
       if (result.status === "published") {
         keepSaved(result.id, result.version)
         updateWizardDraft({ status: result.campaignStatus })
+        await sendPendingCover()
         toast.add({ title: "Campanha publicada", description: t(campaignStatusKey(result.campaignStatus)) })
       } else if (result.status === "publish_failed") {
         keepSaved(result.id, result.version)
         setError(campaignErrorText(result.error) ?? apiErrorMessage(t, result.error))
+        await sendPendingCover()
       } else if (result.status === "conflict") {
         setError("Esta Campanha foi alterada por outro Membro. Recarregue a página para ver a versão atual; o que está na tela não foi salvo.")
       } else {
