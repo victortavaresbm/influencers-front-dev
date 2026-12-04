@@ -1,8 +1,8 @@
 "use client"
 
 import { create } from "zustand"
-import { CREATORS } from "@/lib/mock-data/creators"
-import { tracksContent, type MembershipRole } from "@/lib/membership"
+import { CREATORS } from "../mock-data/creators"
+import { tracksContent, type MembershipRole } from "../membership"
 
 export type CouponMode = "automatico" | "personalizado" | "vincular" | "nao_criar"
 export type CommissionMode = "padrao" | "personalizada" | "nenhuma"
