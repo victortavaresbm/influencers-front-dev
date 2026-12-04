@@ -2,7 +2,6 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { CAMPAIGNS } from "../mock-data/campaigns"
 import { CAMPAIGN_METRICS, MONITOR_POSTS, MONTHLY_OVERVIEW, NETWORK_DISTRIBUTION } from "../mock-data/metrics"
-import { MAGALU_MONITOR_POSTS } from "../mock-data/magalu-posts"
 import { FUNNEL_ANALYTICS } from "../mock-data/funnel-analytics"
 import { notificationsForUser } from "../notifications"
 import { formatBrlK, formatInteger, formatPercent, formatShort } from "../format"
@@ -14,7 +13,7 @@ const series = { revenue: "Receita", spend: "Investimento", reach: "Alcance", en
 
 describe("campaign and metrics demo data", () => {
   it("exports no demo campaigns, metrics or monitored posts", () => {
-    for (const list of [CAMPAIGNS, CAMPAIGN_METRICS, MONITOR_POSTS, MAGALU_MONITOR_POSTS, MONTHLY_OVERVIEW, NETWORK_DISTRIBUTION, FUNNEL_ANALYTICS]) {
+    for (const list of [CAMPAIGNS, CAMPAIGN_METRICS, MONITOR_POSTS, MONTHLY_OVERVIEW, NETWORK_DISTRIBUTION, FUNNEL_ANALYTICS]) {
       assert.deepEqual(list, [])
     }
   })

@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { TopBar } from "@/components/layout/top-bar"
 import { useAuthStore } from "@/lib/stores/auth"
-import { PAYMENT_ORDERS, FINANCIAL_SUMMARY, type PaymentStatus } from "@/lib/mock-data/financial"
+import { PAYMENT_ORDERS, FINANCIAL_SUMMARY, financeTotals, type FinanceTotalKey, type PaymentStatus } from "@/lib/mock-data/financial"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { PeriodFilter } from "@/components/ui/period-filter"
@@ -41,6 +41,13 @@ const STATUS_OPTIONS: { key: StatusFilter; label: string }[] = [
   { key: "pago", label: "Pagas" },
 ]
 
+const TOTAL_ICONS: Record<FinanceTotalKey, typeof DollarSign> = {
+  contracted: DollarSign,
+  paid: CheckCircle,
+  pending: Clock,
+  revenue: TrendingUp,
+}
+
 export default function FinancialPage() {
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
@@ -48,7 +55,7 @@ export default function FinancialPage() {
   const [status, setStatus] = useState<StatusFilter>("all")
   const orders = PAYMENT_ORDERS.filter((p) => p.organizationId === user?.organizationId)
     .filter((order) => dateInPeriod(order.dueDate, period))
-  const summary = FINANCIAL_SUMMARY[user?.organizationId as keyof typeof FINANCIAL_SUMMARY]
+  const summary = user?.organizationId ? FINANCIAL_SUMMARY[user.organizationId] : undefined
   const statusOptions = STATUS_OPTIONS.map((option) => ({
     ...option,
     count: option.key === "all" ? orders.length : orders.filter((order) => order.status === option.key).length,
@@ -70,24 +77,20 @@ export default function FinancialPage() {
 
       <div className="p-6 space-y-4">
         {/* Summary */}
-        {summary && (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {[
-              { label: "Total contratado", value: `R$ ${summary.totalContracted.toLocaleString("pt-BR")}`, icon: DollarSign },
-              { label: "Total pago", value: `R$ ${summary.totalPaid.toLocaleString("pt-BR")}`, icon: CheckCircle },
-              { label: "Pendente", value: `R$ ${summary.totalPending.toLocaleString("pt-BR")}`, icon: Clock },
-              { label: "Receita gerada", value: `R$ ${summary.totalRevenue.toLocaleString("pt-BR")}`, icon: TrendingUp },
-            ].map(({ label, value, icon: Icon }) => (
-              <Card key={label} className="p-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {financeTotals(summary).map(({ key, label, value }) => {
+            const Icon = TOTAL_ICONS[key]
+            return (
+              <Card key={key} className="p-4">
                 <div className="flex items-center justify-between mb-1">
                   <p className="text-xs text-zinc-400">{label}</p>
                   <Icon size={14} className="text-zinc-300" />
                 </div>
                 <p className="text-xl font-semibold text-zinc-900">{value}</p>
               </Card>
-            ))}
-          </div>
-        )}
+            )
+          })}
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <DropdownMenu>

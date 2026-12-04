@@ -427,7 +427,7 @@ export const SITE_COMPONENTS: ComponentPreset[] = [
     build: () => [
       testimonial(
         "A parceria respeita o meu ritmo e o conteúdo continua sendo meu.",
-        "Carolina Souza",
+        "Nome do creator",
         "Bem-estar · 60 mil seguidores",
       ),
       stats([
