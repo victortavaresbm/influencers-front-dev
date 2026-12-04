@@ -14,7 +14,6 @@ export function RealSignIn() {
         </Button>
       </SignInButton>
       <p className="text-xs text-zinc-500">{t("login.realAccountHelp")}</p>
-      <p className="pt-2 text-center text-xs uppercase tracking-wide text-zinc-400">{t("login.or")}</p>
     </div>
   )
 }
