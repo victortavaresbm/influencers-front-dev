@@ -30,6 +30,7 @@ import { formatDateRangeBR } from "@/lib/dates"
 import { membershipRoleOf } from "@/lib/stores/membership"
 import { campaignRoi, ROI_TOOLTIP } from "@/lib/roi"
 import type { WidgetId } from "@/lib/dashboard/layout"
+import { formatAudience, formatBrl, formatBrlK, formatCompactPt, formatPercent, formatShort as fmt } from "@/lib/format"
 
 const STATUS_COLORS: Record<string, string> = {
   em_execucao: "bg-zinc-900 text-white",
@@ -50,36 +51,6 @@ const chartClass =
 
 const barClass =
   "h-full text-xs [&_.recharts-cartesian-axis-tick_text]:fill-zinc-500 [&_.recharts-bar-rectangle_rect]:fill-zinc-900 dark:[&_.recharts-bar-rectangle_rect]:fill-zinc-100 [&_.recharts-active-bar_.recharts-rectangle]:fill-zinc-900 dark:[&_.recharts-active-bar_.recharts-rectangle]:fill-zinc-100 [&_.recharts-tooltip-cursor]:!fill-transparent"
-
-function fmt(value: number) {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
-  if (value >= 1_000) return `${(value / 1_000).toFixed(0)}k`
-  return value.toString()
-}
-
-function formatBrlK(value: number) {
-  return `R$\u00A0${(value / 1000).toFixed(0)}k`
-}
-
-function formatBrl(value: number) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-    maximumFractionDigits: 0,
-  }).format(value)
-}
-
-function formatCompactPt(value: number) {
-  return new Intl.NumberFormat("pt-BR", { notation: "compact", maximumFractionDigits: 1 }).format(value)
-}
-
-function formatAudience(value: number) {
-  if (value >= 1_000_000) {
-    return `${(value / 1_000_000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi`
-  }
-  if (value >= 1_000) return `${Math.round(value / 1_000)}k`
-  return value.toLocaleString("pt-BR")
-}
 
 function seriesDot(name: string, series: { revenue: string; spend: string; reach: string; engagement: string; clicks: string }) {
   if (name === series.revenue) return "bg-emerald-500"
@@ -587,7 +558,7 @@ export function WidgetView({ widget }: { widget: WidgetId }) {
       return (
         <KpiCard
           label={t("dashboard.averageRoi")}
-          value={data.roi !== undefined ? `${data.roi}%` : "—"}
+          value={formatPercent(data.roi)}
           sub={t("dashboard.completedCampaigns")}
           icon={TrendingUp}
           title={ROI_TOOLTIP}
@@ -915,7 +886,7 @@ export function WidgetView({ widget }: { widget: WidgetId }) {
                         <TableCell className="text-sm text-zinc-700">{fmt(campaign.totalClicks ?? 0)}</TableCell>
                         <TableCell className="text-sm text-zinc-700">R$ {fmt(campaign.totalRevenue ?? 0)}</TableCell>
                         <TableCell className="text-sm font-semibold text-zinc-900" title={ROI_TOOLTIP}>
-                          {roi !== undefined ? `${roi}%` : "—"}
+                          {formatPercent(roi)}
                         </TableCell>
                       </TableRow>
                     )
