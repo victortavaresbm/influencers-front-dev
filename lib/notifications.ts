@@ -1,5 +1,5 @@
 import type { Campaign, Participant } from "@/lib/mock-data/campaigns"
-import { CREATORS } from "@/lib/mock-data/creators"
+import { CREATORS } from "./mock-data/creators"
 import type { MockUser } from "@/lib/mock-data/users"
 import type { MessageKey } from "@/lib/i18n"
 

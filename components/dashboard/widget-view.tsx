@@ -30,7 +30,7 @@ import { formatDateRangeBR } from "@/lib/dates"
 import { membershipRoleOf } from "@/lib/stores/membership"
 import { campaignRoi, ROI_TOOLTIP } from "@/lib/roi"
 import type { WidgetId } from "@/lib/dashboard/layout"
-import { formatAudience, formatBrl, formatBrlK, formatCompactPt, formatPercent, formatShort as fmt } from "@/lib/format"
+import { MISSING, formatAudience, formatBrl, formatBrlK, formatCompactPt, formatInteger, formatPercent, formatShort as fmt } from "@/lib/format"
 
 const STATUS_COLORS: Record<string, string> = {
   em_execucao: "bg-zinc-900 text-white",
@@ -531,7 +531,7 @@ export function WidgetView({ widget }: { widget: WidgetId }) {
       return (
         <KpiCard
           label={t("dashboard.activeCampaigns")}
-          value={data.activeCampaigns.length}
+          value={formatInteger(data.activeCount)}
           sub={t("dashboard.totalCount", { count: data.orgCampaigns.length })}
           icon={Megaphone}
         />
@@ -540,7 +540,7 @@ export function WidgetView({ widget }: { widget: WidgetId }) {
       return (
         <KpiCard
           label={t("dashboard.creatorsInBase")}
-          value={data.creatorsCount}
+          value={formatInteger(data.creatorsCount)}
           sub={t("dashboard.thisWeek")}
           icon={Users}
         />
@@ -549,8 +549,8 @@ export function WidgetView({ widget }: { widget: WidgetId }) {
       return (
         <KpiCard
           label={t("dashboard.totalInvestment")}
-          value={`R$ ${(data.totalSpend / 1000).toFixed(0)}k`}
-          sub={t("dashboard.revenueSub", { value: `R$ ${(data.totalRevenue / 1000).toFixed(0)}k` })}
+          value={formatBrlK(data.totalSpend)}
+          sub={t("dashboard.revenueSub", { value: formatBrlK(data.totalRevenue) })}
           icon={DollarSign}
         />
       )
@@ -574,7 +574,7 @@ export function WidgetView({ widget }: { widget: WidgetId }) {
       return (
         <KpiCard
           label={t("dashboard.revenueGenerated")}
-          value={`R$ ${fmt(data.totalRevenue)}`}
+          value={data.totalRevenue === undefined ? MISSING : `R$ ${fmt(data.totalRevenue)}`}
           icon={DollarSign}
         />
       )
