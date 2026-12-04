@@ -6,6 +6,7 @@ import { CREATORS } from "@/lib/mock-data/creators"
 import { buildLiveSale } from "@/lib/creator-live-sales"
 import { useCreatorSalesStore } from "@/lib/stores/creator-sales"
 import { toast } from "@/components/ui/toast"
+import { playSaleSound } from "@/lib/sale-sound"
 
 const INTERVAL_MS = 3 * 60 * 1000
 
@@ -20,6 +21,7 @@ function publishSale(creatorId: string) {
   if (!sale) return
   lastEmitAt = now
   useCreatorSalesStore.getState().push(sale)
+  playSaleSound()
   toast.add({
     type: "success",
     timeout: 12000,

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactElement } from "react"
-import type { LucideIcon } from "lucide-react"
+import { Lock, type LucideIcon } from "lucide-react"
 import UseAnimations, {
   type Animation,
   type AnimationProps,
@@ -55,6 +55,14 @@ function AlertDot() {
   return <span className={cn("absolute top-1 right-1 size-1.5 rounded-full ring-2 ring-white", HEALTH_DOT.atraso)} />
 }
 
+function LockDot() {
+  return (
+    <span className="absolute -bottom-0.5 -right-0.5 flex size-3 items-center justify-center rounded-full bg-zinc-200 ring-2 ring-white">
+      <Lock className="size-2 text-zinc-600" strokeWidth={2.5} />
+    </span>
+  )
+}
+
 export function SidebarIconLink({
   href,
   animation,
@@ -63,12 +71,18 @@ export function SidebarIconLink({
   active,
   health,
   alert,
+  locked,
+  onLockedClick,
 }: {
   href: string
   label: string
   active?: boolean
   health?: DayHealth | null
   alert?: boolean
+  // A locked item does not navigate: it is a button that runs onLockedClick
+  // (e.g. opens the demo dialog) and shows a small lock badge.
+  locked?: boolean
+  onLockedClick?: () => void
 } & ({ animation: Animation; icon?: never } | { icon: LucideIcon; animation?: never })) {
   const marker = alert ? <AlertDot /> : <StatusDot health={health} />
   if (Icon) {
@@ -76,11 +90,15 @@ export function SidebarIconLink({
       <Tooltip>
         <TooltipTrigger
           render={
-            <Link href={href} aria-label={label} className={cn(itemClass(active), "relative")} />
+            locked ? (
+              <button type="button" aria-label={label} onClick={onLockedClick} className={cn(itemClass(active), "relative opacity-60")} />
+            ) : (
+              <Link href={href} aria-label={label} className={cn(itemClass(active), "relative")} />
+            )
           }
         >
           <Icon className="size-5" strokeWidth={1.75} />
-          {marker}
+          {locked ? <LockDot /> : marker}
         </TooltipTrigger>
         <TooltipContent side="right">{label}</TooltipContent>
       </Tooltip>

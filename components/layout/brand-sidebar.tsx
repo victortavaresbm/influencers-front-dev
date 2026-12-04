@@ -23,6 +23,8 @@ import {
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { SidebarIconLink } from "@/components/layout/sidebar-icon"
+import { DemoLockDialog } from "@/components/brand/demo-lock-dialog"
+import { isBrandFeatureLocked, useIsAvulsaBrand } from "@/lib/brand-access"
 import { MarcaSwitcher } from "@/components/marca/marca-switcher"
 import { brandCreatorIds } from "@/lib/discovery/scope"
 import { useAuthStore } from "@/lib/stores/auth"
@@ -52,6 +54,8 @@ const NAV: { href: string; icon: LucideIcon; labelKey: MessageKey }[] = [
 export function BrandSidebar() {
   const pathname = usePathname()
   const { t } = useI18n()
+  const avulsa = useIsAvulsaBrand()
+  const [demoFeature, setDemoFeature] = useState<string | null>(null)
   const user = useAuthStore((s) => s.user)
   const campaigns = useCampaignStore((s) => s.campaigns)
   const creators = useCreatorStore((s) => s.creators)
@@ -86,25 +90,31 @@ export function BrandSidebar() {
         <MarcaSwitcher />
 
         <nav className="flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto">
-          {NAV.map(({ href, icon, labelKey }) => (
-            <SidebarIconLink
-              key={href}
-              href={href}
-              icon={icon}
-              label={
-                href === "/crm" && pendingApprovals > 0
-                  ? `${t(labelKey)} · ${pendingApprovals} ${pendingApprovals === 1 ? "pendente" : "pendentes"}`
-                  : href === "/calendar" && todayHealth
-                    ? `${t(labelKey)} · ${DAY_HEALTH_LABEL[todayHealth]}`
-                    : t(labelKey)
-              }
-              active={pathname === href || pathname.startsWith(href + "/")}
-              health={href === "/calendar" ? todayHealth : undefined}
-              alert={href === "/crm" && pendingApprovals > 0}
-            />
-          ))}
+          {NAV.map(({ href, icon, labelKey }) => {
+            const locked = isBrandFeatureLocked(href, avulsa)
+            return (
+              <SidebarIconLink
+                key={href}
+                href={href}
+                icon={icon}
+                label={
+                  href === "/crm" && pendingApprovals > 0
+                    ? `${t(labelKey)} · ${pendingApprovals} ${pendingApprovals === 1 ? "pendente" : "pendentes"}`
+                    : href === "/calendar" && todayHealth
+                      ? `${t(labelKey)} · ${DAY_HEALTH_LABEL[todayHealth]}`
+                      : t(labelKey)
+                }
+                active={!locked && (pathname === href || pathname.startsWith(href + "/"))}
+                health={href === "/calendar" ? todayHealth : undefined}
+                alert={href === "/crm" && pendingApprovals > 0}
+                locked={locked}
+                onLockedClick={() => setDemoFeature(t(labelKey))}
+              />
+            )
+          })}
         </nav>
       </aside>
+      <DemoLockDialog feature={demoFeature} onOpenChange={(open) => !open && setDemoFeature(null)} />
     </TooltipProvider>
   )
 }

@@ -32,5 +32,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-full flex flex-col">{clerkEnabled ? <ClerkBridge>{content}</ClerkBridge> : content}</body>
     </html>
   )
-  return clerkEnabled ? <ClerkProvider>{page}</ClerkProvider> : page
+  // Relative redirects keep every Clerk flow on the current origin (localhost in
+  // dev) instead of the Clerk-configured app domain.
+  return clerkEnabled ? (
+    <ClerkProvider signInFallbackRedirectUrl="/login" signUpFallbackRedirectUrl="/login" afterSignOutUrl="/login">
+      {page}
+    </ClerkProvider>
+  ) : page
 }

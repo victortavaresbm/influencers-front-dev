@@ -9,6 +9,8 @@ import { Label } from "@/components/ui/label"
 import { RealSignIn } from "@/components/auth/real-sign-in"
 import { isRealUser } from "@/components/auth/clerk-bridge"
 import { clerkEnabled } from "@/lib/api/clerk"
+import { useMarcaStore } from "@/lib/api/marca"
+import { useOnboardingStore } from "@/lib/stores/onboarding"
 
 const QUICK_LOGINS = [
   { name: "Natura", email: "ana@natura.com.br", role: "brand" as const },
@@ -52,12 +54,37 @@ export default function LoginPage() {
     router.push(role === "brand" ? "/dashboard" : "/creator/dashboard")
   }
 
-  // The Clerk modal signs in outside this form; ClerkBridge then sets the user.
+  // The Clerk modal signs in outside this form; ClerkBridge then sets the user
+  // and loads the account's Marcas. Once signed in we route by the account's
+  // onboarding record and membership — never leaving the user on this form.
   const realUser = useAuthStore((s) => (isRealUser(s.user) ? s.user : null))
+  const marcaStatus = useMarcaStore((s) => s.status)
+  const hasMembership = useMarcaStore((s) => s.brands.length > 0 || s.invitations.length > 0)
+  const onboardingRecords = useOnboardingStore((s) => s.records)
+  // Safety net: if the Marcas never load (gateway slow/down), still move on
+  // after a moment instead of trapping the account on the login screen.
+  const [membershipTimedOut, setMembershipTimedOut] = useState(false)
   useEffect(() => {
-    if (realUser) goAfterLogin("brand")
+    if (!realUser || marcaStatus === "ready" || marcaStatus === "error") return
+    const timer = window.setTimeout(() => setMembershipTimedOut(true), 4000)
+    return () => window.clearTimeout(timer)
+  }, [realUser, marcaStatus])
+  useEffect(() => {
+    if (!realUser) return
+    // An onboarded account routes by its own record, with no wait.
+    const record = onboardingRecords[realUser.id]
+    if (record) {
+      if (record.accountType === "brand") router.push("/discovery") // avulsa → Creator Search
+      else goAfterLogin("creator")
+      return
+    }
+    // Not onboarded: a Member goes to the brand panel; everyone else onboards.
+    // We wait for the Marcas to tell them apart, but not forever.
+    const settled = marcaStatus === "ready" || marcaStatus === "error"
+    if (settled && hasMembership) return goAfterLogin("brand")
+    if (settled || membershipTimedOut) return void router.push("/onboarding")
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [realUser])
+  }, [realUser, marcaStatus, hasMembership, onboardingRecords, membershipTimedOut])
 
   const quickLogin = async (qEmail: string) => {
     setLoading(true)

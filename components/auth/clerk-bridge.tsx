@@ -6,6 +6,7 @@ import { GATEWAY_TOKEN_TEMPLATE, REAL_USER_PREFIX } from "@/lib/api/clerk"
 import { refreshMemberships, useActiveBrand, useMarcaStore } from "@/lib/api/marca"
 import type { MyBrand } from "@/lib/api/me"
 import { useAuthStore } from "@/lib/stores/auth"
+import { useOnboardingStore } from "@/lib/stores/onboarding"
 import { MOCK_USERS, nameInitials, type MockUser } from "@/lib/mock-data/users"
 
 // Screens not wired to the backend yet read mock data by organization, so the
@@ -72,6 +73,25 @@ export function ClerkBridge({ children }: { children: React.ReactNode }) {
     const current = useAuthStore.getState().user
     if (current && isRealUser(current)) useAuthStore.setState({ user: withBrand(current, activeBrand) })
   }, [activeBrand])
+
+  // Once the account's Marcas load, decide its side: a Member of a Marca (or
+  // someone with a pending member invitation) stays on the brand panel; an
+  // account with neither enters as a Creator — global view and Marketplace,
+  // no brand workspace, no invite required (Creator entry spec).
+  const marcaStatus = useMarcaStore((state) => state.status)
+  const brandCount = useMarcaStore((state) => state.brands.length)
+  const invitationCount = useMarcaStore((state) => state.invitations.length)
+  const onboardingRecords = useOnboardingStore((state) => state.records)
+  useEffect(() => {
+    if (marcaStatus !== "ready") return
+    const current = useAuthStore.getState().user
+    if (!current || !isRealUser(current)) return
+    // A Member (or invited member) is brand; an account that onboarded as a
+    // brand is brand too (its Marca is provisioned later); otherwise Creator.
+    const onboardedAsBrand = onboardingRecords[current.id]?.accountType === "brand"
+    const role = brandCount > 0 || invitationCount > 0 || onboardedAsBrand ? "brand" : "creator"
+    if (current.role !== role) useAuthStore.setState({ user: { ...current, role } })
+  }, [marcaStatus, brandCount, invitationCount, onboardingRecords])
 
   // The app's logout clears the store; end the Clerk session with it.
   useEffect(
