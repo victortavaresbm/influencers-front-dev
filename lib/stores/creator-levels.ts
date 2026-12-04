@@ -8,6 +8,7 @@ import {
   type CreatorLevelGroup,
   type MemberProfile,
 } from "@/lib/creator-levels"
+import { DEMO_RESET_VERSION, dropStoredDemoState } from "@/lib/stores/reset-demo"
 
 const serverStorage: StateStorage = {
   getItem: () => null,
@@ -111,6 +112,8 @@ export const useCreatorLevelsStore = create<CreatorLevelsState>()(
     }),
     {
       name: "wesell-creator-levels",
+      version: DEMO_RESET_VERSION,
+      migrate: dropStoredDemoState,
       skipHydration: typeof window === "undefined",
       storage: createJSONStorage(() => (typeof window === "undefined" ? serverStorage : window.localStorage)),
     }

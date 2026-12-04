@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { campaignAudience, type CommunityPost } from "@/lib/mock-data/community"
 import { CREATORS } from "@/lib/mock-data/creators"
-import { MOCK_USERS, ORG_LOGOS } from "@/lib/mock-data/users"
+import { MOCK_USERS } from "@/lib/mock-data/users"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { usePartnerCommunity } from "@/lib/stores/partner-community"
@@ -31,7 +31,7 @@ export function BrandSide({ posts }: { posts: CommunityPost[] }) {
   const [membersOpen, setMembersOpen] = useState(false)
   const creator = CREATORS.find((item) => item.email === user?.email)
   const brand = selected ?? (user?.role === "brand" && user.organizationId
-    ? { id: user.organizationId, name: user.organizationName, logo: user.orgLogo ?? ORG_LOGOS[user.organizationId]?.logo }
+    ? { id: user.organizationId, name: user.organizationName, logo: user.orgLogo }
     : null)
 
   const brandCampaigns = useMemo(
@@ -39,7 +39,6 @@ export function BrandSide({ posts }: { posts: CommunityPost[] }) {
     [campaigns, brand?.id]
   )
   const cover = brandCampaigns.find((campaign) => campaign.coverImage)?.coverImage
-  const tagline = brand ? ORG_LOGOS[brand.id]?.tagline : undefined
   const admins = MOCK_USERS.filter((item) => item.role === "brand" && item.organizationId === brand?.id).length
   const level = user?.role === "brand" ? (user.plan ?? "Admin") : LEVEL[creator?.level ?? "bronze"]
   const rankingHref = user?.role === "brand" ? "/ranking" : "/creator/ranking"
@@ -88,7 +87,7 @@ export function BrandSide({ posts }: { posts: CommunityPost[] }) {
         <div className="px-(--card-spacing) pb-(--card-spacing)">
           {brand.logo ? (
             <img
-              src={ORG_LOGOS[brand.id]?.icon ?? brand.logo}
+              src={brand.logo}
               alt={brand.name}
               className="-mt-8 size-16 rounded-2xl border-4 border-background object-cover shadow-sm"
             />
@@ -98,7 +97,6 @@ export function BrandSide({ posts }: { posts: CommunityPost[] }) {
             </span>
           )}
           <h2 className="mt-3 text-lg font-semibold text-foreground">{brand.name}</h2>
-          {tagline && <p className="text-sm text-muted-foreground">{tagline}</p>}
           <p className="mt-5 text-sm font-medium text-foreground">{t("brand.pageContent")}</p>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             <div>

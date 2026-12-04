@@ -6,7 +6,7 @@ import {
   type FormSite,
   type SiteBlock,
   type SitePage,
-} from "@/lib/mock-data/form-site"
+} from "./form-site"
 import type { FormQuestion } from "@/lib/mock-data/forms"
 
 export type MarketVariation = "quiz" | "application" | "capture"

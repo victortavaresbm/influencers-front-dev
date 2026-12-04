@@ -15,7 +15,6 @@ import { HeaderUtilities } from "@/components/layout/header-utilities"
 import { UserMenu } from "@/components/layout/user-menu"
 import { PartnerCommunitySwitcher } from "@/components/community/partner-community-switcher"
 import { useAuthStore } from "@/lib/stores/auth"
-import { ORG_LOGOS } from "@/lib/mock-data/users"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 
@@ -53,7 +52,7 @@ export function BrandShell({ children, manage = false }: { children: React.React
   const user = useAuthStore((state) => state.user)
   const tabs = manage ? MANAGE_TABS : CREATOR_TABS
   const active = tabs.find((tab) => pathname === tab.href || pathname.startsWith(tab.href + "/"))?.href ?? tabs[0].href
-  const ownLogo = user?.orgLogo ?? (user?.organizationId ? ORG_LOGOS[user.organizationId]?.logo : undefined)
+  const ownLogo = user?.orgLogo
 
   return (
     <BrandSearchContext.Provider value="">

@@ -35,12 +35,8 @@ function Landing({ params }: { params: Promise<{ formId: string }> }) {
   if (!form) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-zinc-50">
+        {/* Whoever opens a public link may have no account: nowhere to go back to. */}
         <p className="text-sm text-zinc-500">{t("forms.unavailable")}</p>
-        <Link href={user?.role === "brand" ? "/forms" : "/creator/opportunities"}>
-          <Button variant="outline" size="sm">
-            {t("pages.back")}
-          </Button>
-        </Link>
       </div>
     )
   }

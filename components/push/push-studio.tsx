@@ -14,7 +14,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
 import { campaignAudience } from "@/lib/mock-data/community"
 import { CREATORS } from "@/lib/mock-data/creators"
-import { ORG_LOGOS } from "@/lib/mock-data/users"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
@@ -203,7 +202,7 @@ export function PushStudio() {
     setLevel("all")
   }
 
-  const appIcon = organizationId ? ORG_LOGOS[organizationId]?.icon ?? user?.orgLogo : user?.orgLogo
+  const appIcon = user?.orgLogo
   const appName = t("push.app")
   const hasText = Boolean(title.trim() || body.trim())
   const iosTitle = clip(title, LIMITS.ios.title)

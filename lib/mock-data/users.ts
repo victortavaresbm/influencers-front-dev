@@ -22,26 +22,5 @@ export interface MockUser {
   plan?: string
 }
 
-export const ORG_LOGOS: Record<string, { logo: string; icon: string; tagline: string; color: string }> = {
-  org1: {
-    logo: "/logos/natura.svg",
-    icon: "/logos/natura-icon.svg",
-    tagline: "Bem estar bem",
-    color: "#F47920",
-  },
-  org2: {
-    logo: "/logos/magalu.svg",
-    icon: "/logos/magalu-icon.svg",
-    tagline: "Magazine Luiza",
-    color: "#0086FF",
-  },
-  org3: {
-    logo: "/logos/ifood.svg",
-    icon: "/logos/ifood-icon.svg",
-    tagline: "iFood · Tecnologia para comer",
-    color: "#EA1D2C",
-  },
-}
-
 // Real accounts come from Clerk; there are no demo users.
 export const MOCK_USERS: MockUser[] = []

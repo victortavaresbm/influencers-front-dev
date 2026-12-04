@@ -5,7 +5,7 @@ import {
   type ListAppearance,
   type SiteAction,
   type SiteBlock,
-} from "@/lib/mock-data/form-site"
+} from "./form-site"
 
 // 21st.dev-inspired catalog of ready-made section components. Each preset is one
 // or more pre-configured blocks the user can preview and drop into a page.
@@ -229,7 +229,7 @@ export const SITE_COMPONENTS: ComponentPreset[] = [
         tone: "light",
         align: "center",
       }),
-      marquee(["Natura", "Avon", "The Body Shop", "O Boticário", "Quem Disse, Berenice"]),
+      marquee(["Beleza", "Moda", "Casa", "Tecnologia", "Bem-estar"]),
     ],
   },
   {

@@ -8,7 +8,7 @@ import {
   type SiteAction,
   type SiteBlock,
   type SitePage,
-} from "@/lib/mock-data/form-site"
+} from "./form-site"
 
 // Premium ready-made landings — each template is a distinct design movement
 // the brand can apply in one click and then swap texts, colors and images.

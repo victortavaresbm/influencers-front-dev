@@ -2,7 +2,7 @@
 
 import { create } from "zustand"
 import { scoreApplication } from "@/lib/forms/brief-check"
-import { cloneSite, defaultSite, type FormSite } from "@/lib/mock-data/form-site"
+import { DEFAULT_FORM_COLOR, cloneSite, defaultSite, type FormSite } from "@/lib/mock-data/form-site"
 import {
   FORM_RESPONSES,
   FORMS,
@@ -18,7 +18,6 @@ import {
   type ResponseTracking,
   type StepEvent,
 } from "@/lib/mock-data/forms"
-import { ORG_LOGOS } from "@/lib/mock-data/users"
 
 function today() {
   return new Date().toISOString().slice(0, 10)
@@ -102,7 +101,7 @@ export const useFormStore = create<FormState>()((set, get) => ({
   responses: FORM_RESPONSES,
   createForm: (input) => {
     const stamp = today()
-    const color = ORG_LOGOS[input.organizationId]?.color ?? "#18181b"
+    const color = DEFAULT_FORM_COLOR
     // A template may carry its own questions; a blank funnel seeds them from the
     // template kind. A provided site keeps its own questions (field blocks).
     const questions = input.questions ?? (input.landingOnly || input.site ? [] : questionsFromTemplate(input.template))

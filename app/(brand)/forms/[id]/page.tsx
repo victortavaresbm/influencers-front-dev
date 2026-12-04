@@ -13,8 +13,7 @@ import { SiteBuilder } from "@/components/forms/site-builder"
 import { LeadsPanel } from "@/components/forms/leads/leads-panel"
 import { canPublish, type ApplicationForm, type FormStatus } from "@/lib/mock-data/forms"
 import { formPublicPath } from "@/lib/forms/brief-check"
-import { defaultSite } from "@/lib/mock-data/form-site"
-import { ORG_LOGOS } from "@/lib/mock-data/users"
+import { DEFAULT_FORM_COLOR, defaultSite } from "@/lib/mock-data/form-site"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useFormStore } from "@/lib/stores/forms"
 import { useI18n, type MessageKey } from "@/lib/i18n"
@@ -65,7 +64,7 @@ export default function FunnelEditorPage({ params }: { params: Promise<{ id: str
     setDraft({
       ...draft,
       site: defaultSite(
-        ORG_LOGOS[draft.organizationId]?.color ?? "#18181b",
+        DEFAULT_FORM_COLOR,
         draft.questions.map((question) => question.id),
       ),
     })

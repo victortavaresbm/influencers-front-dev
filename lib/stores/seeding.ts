@@ -9,6 +9,7 @@ import {
   type SeedingStatus,
   type CreatorSeedingStatus,
 } from "@/lib/mock-data/seeding"
+import { DEMO_RESET_VERSION, dropStoredDemoState } from "@/lib/stores/reset-demo"
 
 interface SeedingState {
   campaigns: SeedingCampaign[]
@@ -106,27 +107,8 @@ export const useSeedingStore = create<SeedingState>()(
     }),
     {
       name: "wesell-seeding",
-      merge: (persistedState, currentState) => {
-        const persisted = (persistedState ?? {}) as Partial<SeedingState>
-        const campaigns = (persisted.campaigns ?? currentState.campaigns).map((campaign) => {
-          const seed = SEEDING_CAMPAIGNS.find((item) => item.id === campaign.id)
-          if (!seed) return campaign
-          return {
-            ...campaign,
-            products: campaign.products.map((product) => {
-              if (product.imageUrl) return product
-              const seeded = seed.products.find((item) => item.id === product.id)
-              return seeded?.imageUrl ? { ...product, imageUrl: seeded.imageUrl } : product
-            }),
-            creators: campaign.creators.map((creator) => {
-              if (creator.creatorPhoto) return creator
-              const seeded = seed.creators.find((item) => item.id === creator.id)
-              return seeded?.creatorPhoto ? { ...creator, creatorPhoto: seeded.creatorPhoto } : creator
-            }),
-          }
-        })
-        return { ...currentState, ...persisted, campaigns }
-      },
+      version: DEMO_RESET_VERSION,
+      migrate: dropStoredDemoState,
     }
   )
 )
