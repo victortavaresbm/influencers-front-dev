@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import { forgetLegacyCredits } from "@/lib/legacy-credits"
 import { localeToLang, usePreferencesStore, type Locale, type Theme } from "@/lib/stores/preferences"
 
 function applyPreferences(theme: Theme, locale: Locale) {
@@ -13,6 +14,14 @@ function applyPreferences(theme: Theme, locale: Locale) {
 export function PreferencesSync() {
   const theme = usePreferencesStore((state) => state.theme)
   const locale = usePreferencesStore((state) => state.locale)
+
+  useEffect(() => {
+    try {
+      forgetLegacyCredits(window.localStorage)
+    } catch {
+      // Storage blocked: nothing was saved there either.
+    }
+  }, [])
 
   useEffect(() => {
     const apply = () => {

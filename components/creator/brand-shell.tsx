@@ -75,7 +75,7 @@ export function BrandShell({ children, manage = false }: { children: React.React
               <PartnerCommunitySwitcher variant="header" />
             )}
             <div className="ml-auto flex shrink-0 items-center gap-2">
-              <HeaderUtilities credits={manage} />
+              <HeaderUtilities />
               <UserMenu />
             </div>
           </div>
