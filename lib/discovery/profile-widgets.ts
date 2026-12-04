@@ -1,6 +1,5 @@
 import { CREATORS, type Creator, type CreatorNetwork } from "@/lib/mock-data/creators"
 import { type MonitorPost } from "@/lib/mock-data/metrics"
-import { ORG_LOGOS } from "@/lib/mock-data/users"
 import {
   TODAY,
   collaborations,
@@ -245,7 +244,7 @@ export function buildProfileWidgets(creator: Creator, platform: Platform): Profi
       name,
       count: value.count,
       effectiveness: profile.engagementRate > 0 ? Math.round((value.engagement / value.count / profile.engagementRate) * 1000) / 10 : 0,
-      logo: brandLogo(name),
+      logo: null,
     }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 4)
@@ -266,7 +265,7 @@ export function buildProfileWidgets(creator: Creator, platform: Platform): Profi
       count: item.posts,
       slots: slots.length > 0 ? slots : [8 + (index % 4)],
       color: palette[index % palette.length],
-      logo: brandLogo(item.name),
+      logo: null,
     }
   })
 
@@ -304,14 +303,6 @@ export function buildProfileWidgets(creator: Creator, platform: Platform): Profi
     mentionSaturation,
     collabs,
   }
-}
-
-export function brandLogo(name: string) {
-  const folded = name.toLowerCase()
-  if (folded.includes("natura")) return ORG_LOGOS.org1.icon
-  if (folded.includes("magalu") || folded.includes("magazine")) return ORG_LOGOS.org2.icon
-  if (folded.includes("ifood")) return ORG_LOGOS.org3.icon
-  return null
 }
 
 function monthSlot(date: string) {

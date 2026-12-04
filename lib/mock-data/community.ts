@@ -105,7 +105,8 @@ function brand(orgId: keyof typeof ORG_LOGOS, name: string, avatar: string): Com
 
 function author(id: string): CommunityAuthor {
   const creator = CREATORS.find((item) => item.id === id)
-  if (!creator) throw new Error(`Creator ${id} não encontrado`)
+  // The demo creators are gone; the community feed is emptied separately.
+  if (!creator) return { id, name: "", avatar: "", handle: "" }
   return {
     id: creator.id,
     name: creator.name,

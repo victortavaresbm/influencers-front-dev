@@ -1,13 +1,9 @@
-import { Suspense } from "react"
-import { DiscoveryRoute } from "@/components/discovery/discovery-route"
-import { Skeleton } from "@/components/ui/skeleton"
+import { redirect } from "next/navigation"
+import { DISCOVERY_HREF } from "@/lib/discovery/routes"
 
 export const instant = false
 
-export default function DiscoveryPlatformPage({ params }: { params: Promise<{ platform: string }> }) {
-  return (
-    <Suspense fallback={<Skeleton className="m-6 h-40" />}>
-      <DiscoveryRoute params={params} />
-    </Suspense>
-  )
+// The demo search per platform is gone: every platform goes to the real one.
+export default function DiscoveryPlatformPage() {
+  redirect(DISCOVERY_HREF)
 }
