@@ -40,10 +40,7 @@ import {
   type CommunityMedia,
   type CommunityPost,
 } from "@/lib/mock-data/community"
-import { CreditCost } from "@/components/credits/credit-cost"
-import { PUSH_CREDIT_COST } from "@/lib/credits"
 import { useAuthStore } from "@/lib/stores/auth"
-import { organizationBalance, useCreditsStore } from "@/lib/stores/credits"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { usePartnerCommunity } from "@/lib/stores/partner-community"
 import { useCommunityStore } from "@/lib/stores/community"
@@ -133,7 +130,7 @@ export function CommunityFeed({ canModerate }: { canModerate: boolean }) {
   const { t, locale } = useI18n()
   const user = useAuthStore((state) => state.user)
   const campaigns = useCampaignStore((state) => state.campaigns)
-  const { selectedId: partnerId, selected } = usePartnerCommunity()
+  const { selectedId: partnerId } = usePartnerCommunity()
   const posts = useCommunityStore((state) => state.posts)
   const comments = useCommunityStore((state) => state.comments)
   const createPost = useCommunityStore((state) => state.createPost)
@@ -292,23 +289,7 @@ export function CommunityFeed({ canModerate }: { canModerate: boolean }) {
         onOpenChange={setComposing}
         privateChannel={channel !== null}
         onPublish={(title, body, nextCategoryId, sendPush) => {
-          const organizationId = user?.role === "brand" ? user.organizationId : selected?.id
-          if (sendPush) {
-            if (!organizationId || !useCreditsStore.getState().spend(organizationId, PUSH_CREDIT_COST)) {
-              toast.add({
-                type: "error",
-                title: t("credits.insufficient"),
-                description: t("credits.insufficientBody", { count: PUSH_CREDIT_COST }),
-              })
-              return false
-            }
-            const left = organizationBalance(useCreditsStore.getState().balances, organizationId)
-            toast.add({
-              type: "success",
-              title: t("community.pushSent"),
-              description: t("credits.spent", { count: PUSH_CREDIT_COST, left }),
-            })
-          }
+          if (sendPush) toast.add({ type: "success", title: t("community.pushSent") })
           createPost({ title, body, categoryId: nextCategoryId, author: me, campaignId: channel?.id })
           setComposing(false)
           return true
@@ -503,10 +484,9 @@ function ComposerDialog({
           </div>
 
           <div className="mx-4 mt-3 mb-4 flex items-center gap-3 rounded-xl bg-muted px-3 py-3">
-            <CreditCost amount={PUSH_CREDIT_COST} />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">{t("community.push")}</p>
-              <p className="text-xs text-muted-foreground">{t("community.pushHelp", { count: PUSH_CREDIT_COST })}</p>
+              <p className="text-xs text-muted-foreground">{t("community.pushHelp")}</p>
             </div>
             <Button
               type="button"
@@ -556,7 +536,6 @@ function ComposerDialog({
             </Select>
             <div className="flex items-center gap-2">
               <DialogClose render={<Button variant="outline" />}>{t("community.cancel")}</DialogClose>
-              {push && <CreditCost amount={PUSH_CREDIT_COST} />}
               <Button type="submit" disabled={!canPublish}>
                 {t("community.publish")}
               </Button>

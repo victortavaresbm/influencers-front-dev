@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ArrowRight, Baby, Banknote, Briefcase, Car, Clapperboard, Coins, Cpu, Dumbbell, Eye, Gamepad2, Gift, Globe, GraduationCap, HeartPulse, Home, Link2, Lock, Megaphone, MessageCircle, PawPrint, Percent, Plane, Radio, RotateCcw, Shirt, ShoppingBag, Sparkles, Sun, Ticket, Users, UtensilsCrossed, X } from "lucide-react"
+import { ArrowRight, Baby, Banknote, Briefcase, Car, Clapperboard, Cpu, Dumbbell, Eye, Gamepad2, Gift, Globe, GraduationCap, HeartPulse, Home, Link2, Lock, Megaphone, MessageCircle, PawPrint, Percent, Plane, Radio, RotateCcw, Shirt, ShoppingBag, Sparkles, Sun, Ticket, Users, UtensilsCrossed, X } from "lucide-react"
 import { SiInstagram, SiTiktok, SiYoutube } from "react-icons/si"
 import { CampaignSuccessTargets } from "@/components/campaigns/campaign-success-targets"
 import { GuidelineLists } from "@/components/campaigns/guideline-list"
@@ -9,7 +9,6 @@ import { AgePills, Choice, ChoiceCards, MultiChoice, MultiChoiceCards, QuestionT
 import { BannerCoverField } from "@/components/campaigns/wizard/banner-cover-field"
 import { LocationSuggest } from "@/components/campaigns/wizard/location-suggest"
 import { StoreProductPicker } from "@/components/campaigns/wizard/store-product-picker"
-import { AI_ACCOMPANIMENT_CREDIT_COST } from "@/lib/credits"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -162,15 +161,11 @@ export function WizardQuestion({
           >
             <Sparkles className="size-3.5" />
             Acompanhamento com IA
-            <span className="inline-flex items-center gap-1 tabular-nums opacity-80" aria-label={`${AI_ACCOMPANIMENT_CREDIT_COST} créditos`}>
-              <Coins className="size-3.5" aria-hidden />
-              {AI_ACCOMPANIMENT_CREDIT_COST}
-            </span>
           </Token>
           <p className="text-xs text-zinc-500">
             {draft.aiAccompaniment
-              ? `No Próximo, a IA lê o site e começa a preencher. Usa ${AI_ACCOMPANIMENT_CREDIT_COST} créditos.`
-              : `Opcional. Selecione para a IA acompanhar o preenchimento (${AI_ACCOMPANIMENT_CREDIT_COST} créditos).`}
+              ? "No Próximo, a IA lê o site e começa a preencher."
+              : "Opcional. Selecione para a IA acompanhar o preenchimento."}
           </p>
         </div>
       </div>

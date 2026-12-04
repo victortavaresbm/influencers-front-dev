@@ -12,15 +12,12 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
-import { CreditCost } from "@/components/credits/credit-cost"
-import { PUSH_CREDIT_COST } from "@/lib/credits"
 import { campaignAudience } from "@/lib/mock-data/community"
 import { CREATORS } from "@/lib/mock-data/creators"
 import { ORG_LOGOS } from "@/lib/mock-data/users"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
-import { organizationBalance, useCreditsStore } from "@/lib/stores/credits"
 import { cn } from "@/lib/utils"
 
 const LIMITS = {
@@ -255,21 +252,11 @@ export function PushStudio() {
     if (!title.trim() || !organizationId || selectedIds.length === 0) return
     const recipients = selectedIds.filter((id) => memberIds.has(id))
     if (recipients.length === 0) return
-    const spent = useCreditsStore.getState().spend(organizationId, PUSH_CREDIT_COST)
-    if (!spent) {
-      toast.add({
-        type: "error",
-        title: t("credits.insufficient"),
-        description: t("credits.insufficientBody", { count: PUSH_CREDIT_COST }),
-      })
-      return
-    }
     setArrival((value) => value + 1)
-    const left = organizationBalance(useCreditsStore.getState().balances, organizationId)
     toast.add({
       type: "success",
       title: t("push.created"),
-      description: t("push.sentTo", { count: recipients.length, credits: PUSH_CREDIT_COST, left }),
+      description: t("push.sentTo", { count: recipients.length }),
     })
   }
 
@@ -392,7 +379,6 @@ export function PushStudio() {
             )}
           </div>
           <div className="flex items-center gap-3 self-start">
-            <CreditCost amount={PUSH_CREDIT_COST} />
             <Button type="button" disabled={!title.trim() || selectedIds.length === 0} onClick={create}>
               {t("push.create")}
             </Button>

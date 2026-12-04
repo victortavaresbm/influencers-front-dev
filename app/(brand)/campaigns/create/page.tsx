@@ -15,13 +15,13 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Progress } from "@/components/ui/progress"
 import { toast } from "@/components/ui/toast"
-import { completeCampaignPlan, websiteKey, type AutofillSuggestion, type CompanyProfile } from "@/lib/campaigns/autofill"
+import { completeCampaignPlan, websiteKey, type CompanyProfile } from "@/lib/campaigns/autofill"
+import { researchCompany } from "@/lib/campaigns/research"
 import { buildPublishedCampaign, communityPath, snapMinEngagement } from "@/lib/campaigns/shape"
 import { stepSummary } from "@/lib/campaigns/step-summary"
 import { guidelineById } from "@/lib/campaigns/wizard-guidelines"
 import { WIZARD_GROUPS, WIZARD_STEPS, type WizardGroupId } from "@/lib/campaigns/wizard-steps"
 import { budgetReady, canOpen, continueHint, groupPercent, isBudgetNotApplicable, nextStepIndex, patchEntries, stepByIndex, stepCanContinue, stepDone, stepIndex, stepVisible } from "@/lib/campaigns/wizard-flow"
-import { AI_ACCOMPANIMENT_CREDIT_COST } from "@/lib/credits"
 import { getCampaign } from "@/lib/api/campaigns"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
@@ -39,7 +39,6 @@ import type { ContentFormat } from "@/lib/mock-data/campaigns"
 import { CREATORS } from "@/lib/mock-data/creators"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
-import { organizationBalance, useCreditsStore } from "@/lib/stores/credits"
 import { useFormStore } from "@/lib/stores/forms"
 import { useSeedingStore } from "@/lib/stores/seeding"
 import { cn } from "@/lib/utils"
@@ -177,60 +176,30 @@ export default function CreateCampaignPage() {
       setNote(saved.company.summary)
       return true
     }
-    const spent = useCreditsStore.getState().spend(organizationId, AI_ACCOMPANIMENT_CREDIT_COST)
-    if (!spent) {
-      setError(`O acompanhamento com IA usa ${AI_ACCOMPANIMENT_CREDIT_COST} créditos. Compre créditos no saldo da marca.`)
-      toast.add({
-        type: "error",
-        title: "Créditos insuficientes",
-        description: `O acompanhamento com IA usa ${AI_ACCOMPANIMENT_CREDIT_COST} créditos.`,
-      })
-      return false
-    }
-    const refund = () => useCreditsStore.getState().add(organizationId, AI_ACCOMPANIMENT_CREDIT_COST)
     setReading(true)
     setResearchDone(false)
     setNote("Abrindo o site e lendo a empresa…")
     const started = Date.now()
     try {
-      const response = await fetch("/api/campaigns/autofill", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          website: current.brandWebsite ?? "",
-          organizationName: user?.organizationName ?? "",
-        }),
+      const result = await researchCompany(fetch, {
+        website: current.brandWebsite ?? "",
+        organizationName: user?.organizationName ?? "",
       })
-      const body = await response.json()
-      if (!response.ok) {
-        refund()
-        setError(typeof body.error === "string" ? body.error : "Não foi possível ler a empresa.")
+      if (result.status === "error") {
+        setError(result.message)
         return false
       }
-      const profile = body.company as CompanyProfile | null
-      let suggestion = body.draft as AutofillSuggestion
-      if (!profile || !suggestion) {
-        refund()
-        setError("A pesquisa da empresa veio incompleta.")
-        return false
-      }
-      suggestion = completeCampaignPlan(suggestion, profile, current.brandWebsite ?? "")
+      const profile = result.company
+      const suggestion = completeCampaignPlan(result.suggestion, profile, current.brandWebsite ?? "")
       updateWizardDraft({ research: { website: key, company: profile, suggestion } })
       setCompany(profile)
-      const left = organizationBalance(useCreditsStore.getState().balances, organizationId)
       setNote(profile.summary)
-      toast.add({
-        type: "success",
-        title: "Acompanhamento com IA",
-        description: `${AI_ACCOMPANIMENT_CREDIT_COST} créditos usados. Saldo: ${left}.`,
-      })
       const elapsed = Date.now() - started
       if (elapsed < 7200) await wait(7200 - elapsed)
       setResearchDone(true)
       await wait(700)
       return true
     } catch {
-      refund()
       setError("Não foi possível ler a empresa.")
       return false
     } finally {
