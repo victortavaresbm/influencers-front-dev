@@ -1,7 +1,6 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError, buildRequest, type HttpMethod } from "../api/client"
-import type { CampaignView } from "../api/campaigns"
 import type { WizardDraft } from "../stores/campaigns"
 import { saveCover } from "./save-cover"
 
@@ -22,10 +21,6 @@ function fakeRequest(answers: Array<unknown | ApiError>) {
   return { calls, request }
 }
 
-function view(version: number): CampaignView {
-  return { id: ID, status: "DRAFT", updatedAt: "2026-12-03T12:00:00Z", version, name: "Black Friday" }
-}
-
 describe("uploadCover", () => {
   it("sends the cropped JPEG as binary and stores the returned coverUrl", async () => {
     const { calls, request } = fakeRequest([{ coverUrl: "https://cdn.example/c1.jpg", version: 4 }])
@@ -43,15 +38,13 @@ describe("uploadCover", () => {
     assert.equal(init.body, image)
   })
 
-  it("saves the draft first when the campaign has no id yet", async () => {
-    const { calls, request } = fakeRequest([view(1), { coverUrl: "https://cdn.example/c1.jpg", version: 2 }])
+  it("waits for the first save when the campaign has no id yet", async () => {
+    const { calls, request } = fakeRequest([])
 
     const result = await saveCover(request, draft, image)
 
-    assert.deepEqual(result, { status: "saved", id: ID, version: 2, coverUrl: "https://cdn.example/c1.jpg" })
-    assert.equal(calls[0].method, "POST")
-    assert.equal(calls[0].path, "/v1/gamification/marca/campaigns")
-    assert.equal(calls[1].path, `/v1/gamification/marca/campaigns/${ID}/cover?version=1`)
+    assert.deepEqual(result, { status: "pending" })
+    assert.equal(calls.length, 0)
   })
 
   it("keeps the draft and shows the error on cover_storage_unavailable", async () => {
@@ -62,20 +55,10 @@ describe("uploadCover", () => {
 
     assert.equal(result.status, "cover_failed")
     if (result.status !== "cover_failed") return
-    assert.equal(result.version, 3)
     assert.match(result.message, /capa/)
     assert.doesNotMatch(result.message, /cover_storage_unavailable/)
     assert.equal(before.coverImage, undefined)
     assert.deepEqual(before, { ...draft, campaignId: ID, version: 3 })
-  })
-
-  it("does not upload when the first save is refused", async () => {
-    const { calls, request } = fakeRequest([new ApiError(422, "campaign_invalid", undefined, { field: "name" })])
-
-    const result = await saveCover(request, draft, image)
-
-    assert.equal(result.status, "invalid")
-    assert.equal(calls.length, 1)
   })
 
   it("reports a stale version as a conflict", async () => {
