@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { ApiError, meContext } from "@/lib/api/client"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
+import { SOCIAL_RETURN_KEY, startConnect } from "@/lib/api/social-accounts"
 import {
   CREATOR_FORMATS,
   CREATOR_GENDERS,
@@ -118,6 +119,7 @@ export default function CreatorProfilePage() {
   const [crop, setCrop] = useState({ x: 0, y: 0 })
   const [zoom, setZoom] = useState(1)
   const [area, setArea] = useState<Area | null>(null)
+  const [connecting, setConnecting] = useState(false)
 
   const errorText = useCallback((err: unknown) => {
     const code = err instanceof ApiError ? err.code : ""
@@ -182,6 +184,19 @@ export default function CreatorProfilePage() {
       fail(err)
     } finally {
       setSaving(null)
+    }
+  }
+
+  // Real OAuth on social-listening; the return page brings the Creator back here.
+  const connectInstagram = async () => {
+    setConnecting(true)
+    try {
+      const url = await startConnect(await meContext(getToken), "instagram")
+      window.sessionStorage.setItem(SOCIAL_RETURN_KEY, "/creator/profile")
+      window.location.assign(url)
+    } catch (err) {
+      setConnecting(false)
+      toast.add({ type: "error", title: "Não foi possível conectar o Instagram", description: errorText(err) })
     }
   }
 
@@ -381,8 +396,15 @@ export default function CreatorProfilePage() {
                 </div>
               </>
             ) : (
-              <Card className="p-4 text-sm text-zinc-500">
-                {metricsError ? errorText(metricsError) : "Conecte seu Instagram para ver suas métricas."}
+              <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-zinc-500">
+                  {metricsError ? errorText(metricsError) : "Conecte seu Instagram para ver suas métricas."}
+                </p>
+                {(!metricsError || (metricsError instanceof ApiError && metricsError.code === "instagram_reconnect_required")) && (
+                  <Button size="sm" disabled={connecting} onClick={connectInstagram}>
+                    {connecting ? "Abrindo…" : "Conectar Instagram"}
+                  </Button>
+                )}
               </Card>
             )}
           </TabsContent>

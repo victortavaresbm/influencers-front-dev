@@ -2,13 +2,14 @@ import type { CreatorRegistration, RegistrationStep } from "../api/creator-regis
 
 export const REGISTER_HOME = "/creator/register"
 export const CONSENTS_PATH = `${REGISTER_HOME}/consents`
+export const SOCIAL_PATH = `${REGISTER_HOME}/social`
 export const CREATOR_APP_HOME = "/creator/dashboard"
 
 // Personal and legal data share one screen.
 const STEP_PATHS: Record<RegistrationStep, string> = {
   personal: `${REGISTER_HOME}/personal`,
   legalData: `${REGISTER_HOME}/personal`,
-  socialAccount: `${REGISTER_HOME}/social`,
+  socialAccount: SOCIAL_PATH,
 }
 
 export function isRegisterPath(pathname: string) {

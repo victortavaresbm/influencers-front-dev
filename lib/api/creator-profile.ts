@@ -4,7 +4,7 @@
 // and the metrics come with the Creator's token, never on a Brand screen
 // (Meta Platform Terms 5.b.ii). Pure functions, so they run under `node --test`.
 import { ApiError, apiFetch, type ApiContext } from "./client"
-import type { CreatorRegistration } from "./creator-registration"
+import { CREATOR_LEGAL_DATA, REGISTRATION_PERSONAL, type CreatorRegistration } from "./creator-registration"
 
 export const CREATOR_NICHES = [
   "beauty", "education", "entertainment", "fashion", "finance", "fitness", "food", "gaming", "health",
@@ -98,8 +98,7 @@ export interface CreatorMetrics {
 
 export const CREATOR_PROFILE = "/v1/identity/me/creator/profile"
 export const CREATOR_PROFILE_PHOTO = `${CREATOR_PROFILE}/photo`
-export const REGISTRATION_PERSONAL = "/v1/identity/me/creator/registration/personal"
-export const CREATOR_LEGAL_DATA = "/v1/finance/me/creator/legal-data"
+export { CREATOR_LEGAL_DATA, REGISTRATION_PERSONAL }
 export const CREATOR_METRICS = "/v1/social-listening/me/creator/metrics"
 
 const me = (ctx: ApiContext): ApiContext => ({ ...ctx, marcaId: null })
