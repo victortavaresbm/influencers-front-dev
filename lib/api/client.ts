@@ -77,6 +77,23 @@ export async function parseError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, `http_${res.status}`)
 }
 
+// A Creator who has not accepted the terms in force gets 403 with this code on
+// the Creator routes. The app registers a gate that asks for the acceptance
+// and resolves true once it is recorded; the call is then sent once more.
+export const TERMS_ACCEPTANCE_REQUIRED = "terms_acceptance_required"
+
+export type TermsGate = () => Promise<boolean>
+
+let termsGate: TermsGate | null = null
+
+// Returns the unregister function, which leaves a newer gate in place.
+export function setTermsGate(gate: TermsGate | null) {
+  termsGate = gate
+  return () => {
+    if (termsGate === gate) termsGate = null
+  }
+}
+
 export async function apiFetch<T>(
   ctx: ApiContext,
   method: HttpMethod,
@@ -85,13 +102,21 @@ export async function apiFetch<T>(
   fetchImpl: typeof fetch = fetch
 ): Promise<T> {
   const { url, init } = buildRequest(ctx, method, path, body)
-  let res: Response
-  try {
-    res = await fetchImpl(url, init)
-  } catch {
-    throw new ApiError(0, "network_error")
+  const send = async () => {
+    try {
+      return await fetchImpl(url, init)
+    } catch {
+      throw new ApiError(0, "network_error")
+    }
   }
-  if (!res.ok) throw await parseError(res)
+  let res = await send()
+  if (!res.ok) {
+    const err = await parseError(res)
+    const gate = termsGate
+    if (err.code !== TERMS_ACCEPTANCE_REQUIRED || !gate || !(await gate())) throw err
+    res = await send()
+    if (!res.ok) throw await parseError(res)
+  }
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T
 }
