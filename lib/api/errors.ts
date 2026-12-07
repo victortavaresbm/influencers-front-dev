@@ -14,6 +14,10 @@ const KNOWN: Record<string, MessageKey> = {
   hotmart_credentials_rejected: "api.error.hotmartCredentialsRejected",
   store_already_connected: "api.error.storeAlreadyConnected",
   hotmart_unavailable: "api.error.hotmartUnavailable",
+  terms_version_outdated: "api.error.termsOutdated",
+  terms_not_published: "api.error.termsNotPublished",
+  birth_date_required: "creatorRegister.consents.birthDateRequired",
+  birth_date_invalid: "creatorRegister.consents.birthDateRequired",
 }
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
