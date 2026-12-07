@@ -16,6 +16,7 @@ const KNOWN: Record<string, MessageKey> = {
   hotmart_unavailable: "api.error.hotmartUnavailable",
   terms_version_outdated: "api.error.termsOutdated",
   terms_not_published: "api.error.termsNotPublished",
+  terms_acceptance_required: "api.error.termsAcceptanceRequired",
   birth_date_required: "creatorRegister.consents.birthDateRequired",
   birth_date_invalid: "creatorRegister.consents.birthDateRequired",
 }

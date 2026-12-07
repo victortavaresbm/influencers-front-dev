@@ -4,6 +4,8 @@ import { usePathname, useRouter } from "next/navigation"
 import { useAuthStore } from "@/lib/stores/auth"
 import { CreatorSidebar } from "@/components/layout/creator-sidebar"
 import { CreatorSaleTicker } from "@/components/creator/sale-ticker"
+import { OptInBanner } from "@/components/creator/opt-in-banner"
+import { TermsAcceptance } from "@/components/creator/terms-acceptance"
 import { REGISTER_HOME, isRegisterPath } from "@/lib/auth/creator-routing"
 
 // The pathname is known only in the browser; the shell renders nothing
@@ -41,7 +43,11 @@ function CreatorShell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-screen bg-zinc-50">
       <CreatorSidebar />
       <CreatorSaleTicker />
-      <main className="ml-14 flex min-h-screen min-w-0 flex-1 flex-col">{children}</main>
+      <main className="ml-14 flex min-h-screen min-w-0 flex-1 flex-col">
+        <OptInBanner />
+        {children}
+      </main>
+      <TermsAcceptance />
     </div>
   )
 }
