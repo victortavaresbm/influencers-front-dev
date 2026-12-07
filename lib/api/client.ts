@@ -33,6 +33,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // not: admin/* is global and the gateway ignores X-Marca-Id there.
 const MARCA_SCOPED = /^\/v1\/[a-z-]+\/(marca|creator)(\/|$)/
 
+// The me class needs only the token: it never sends X-Marca-Id.
+export async function meContext(getToken: () => Promise<string | null>): Promise<ApiContext> {
+  return { baseUrl: process.env.NEXT_PUBLIC_API_URL ?? "", token: await getToken(), marcaId: null }
+}
+
 export function isMarcaId(value: string | null | undefined): value is string {
   return typeof value === "string" && UUID.test(value)
 }

@@ -1,22 +1,26 @@
 "use client"
 import { useEffect } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useI18n } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 import { RealSignIn } from "@/components/auth/real-sign-in"
 import { isRealUser } from "@/components/auth/clerk-bridge"
 import { clerkEnabled } from "@/lib/api/clerk"
+import { REGISTER_HOME } from "@/lib/auth/creator-routing"
 
 export default function LoginPage() {
   const router = useRouter()
   const { t } = useI18n()
 
-  // The Clerk modal signs in outside this page; ClerkBridge then sets the user.
+  // The Clerk modal signs in outside this page; ClerkBridge then sets the user
+  // and picks its app. A Creator resumes the registration where it stopped.
   const realUser = useAuthStore((s) => (isRealUser(s.user) ? s.user : null))
   useEffect(() => {
     if (!realUser) return
     const returnTo = new URLSearchParams(window.location.search).get("return")
-    router.push(returnTo?.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/dashboard")
+    const home = realUser.role === "creator" ? REGISTER_HOME : "/dashboard"
+    router.push(returnTo?.startsWith("/") && !returnTo.startsWith("//") ? returnTo : home)
   }, [realUser, router])
 
   return (
@@ -44,7 +48,19 @@ export default function LoginPage() {
             <p className="mt-1 text-sm text-zinc-500">{t("login.subtitle")}</p>
           </div>
 
-          {clerkEnabled ? <RealSignIn /> : <p className="text-sm text-zinc-500">{t("login.unavailable")}</p>}
+          {clerkEnabled ? (
+            <>
+              <RealSignIn />
+              <p className="text-sm text-zinc-500">
+                {t("login.noAccount")}{" "}
+                <Link href="/signup" className="font-medium text-zinc-900 underline">
+                  {t("login.signUp")}
+                </Link>
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-zinc-500">{t("login.unavailable")}</p>
+          )}
         </div>
       </div>
     </div>

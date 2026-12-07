@@ -39,3 +39,8 @@ export function withBrand(user: MockUser, brand: MyBrand | null): MockUser {
 export function isRealUser(user: MockUser | null | undefined) {
   return Boolean(user?.id.startsWith(REAL_USER_PREFIX))
 }
+
+// The same account in the Creator app: a Creator acts outside any Marca.
+export function toCreatorUser(user: MockUser): MockUser {
+  return { ...user, role: "creator", organizationId: "", organizationName: "", orgLogo: undefined, plan: undefined }
+}

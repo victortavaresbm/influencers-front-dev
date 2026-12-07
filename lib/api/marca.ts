@@ -1,7 +1,7 @@
 "use client"
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import { ApiError } from "@/lib/api/client"
+import { ApiError, meContext } from "@/lib/api/client"
 import { loadMemberships, pickMarca, type MyBrand, type MyInvitation } from "@/lib/api/me"
 
 // The real account's Marcas, loaded from the identity after login. Only the
@@ -61,8 +61,7 @@ export async function refreshMemberships(getToken: () => Promise<string | null>)
   const store = useMarcaStore.getState()
   store.loading()
   try {
-    const ctx = { baseUrl: process.env.NEXT_PUBLIC_API_URL ?? "", token: await getToken(), marcaId: null }
-    const { brands, invitations } = await loadMemberships(ctx)
+    const { brands, invitations } = await loadMemberships(await meContext(getToken))
     useMarcaStore.getState().loaded(brands, invitations)
   } catch (err) {
     console.error("[marca] could not load the account's Marcas", err)
