@@ -4,6 +4,10 @@ import { TopBar } from "@/components/layout/top-bar"
 import { useAuthStore } from "@/lib/stores/auth"
 import { CREATORS, type Network } from "@/lib/mock-data/creators"
 import { toast } from "@/components/ui/toast"
+import { meContext } from "@/lib/api/client"
+import { apiErrorMessage } from "@/lib/api/errors"
+import { SOCIAL_RETURN_KEY, startConnect } from "@/lib/api/social-accounts"
+import { useApi } from "@/lib/api/use-api"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -44,18 +48,21 @@ export default function CreatorProfilePage() {
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
   const creator = CREATORS.find((c) => c.email === user?.email) ?? CREATORS[0]
-  const [linked, setLinked] = useState<Network[]>([])
-  const missing = NETWORK_ORDER.filter(
-    (id) => !creator.networks.some((n) => n.network === id) && !linked.includes(id)
-  )
+  const { getToken } = useApi()
+  const [opening, setOpening] = useState<Network | null>(null)
+  const missing = NETWORK_ORDER.filter((id) => !creator.networks.some((n) => n.network === id))
 
-  const connectNetwork = (id: Network) => {
-    setLinked((current) => (current.includes(id) ? current : [...current, id]))
-    toast.add({
-      type: "success",
-      title: `${NETWORK_LABEL[id]} conectado`,
-      description: "Seus pontos passam a considerar essa rede.",
-    })
+  // Real OAuth on social-listening; the return page brings the Creator back here.
+  const connectNetwork = async (id: Network) => {
+    setOpening(id)
+    try {
+      const url = await startConnect(await meContext(getToken), id)
+      window.sessionStorage.setItem(SOCIAL_RETURN_KEY, "/creator/profile")
+      window.location.assign(url)
+    } catch (err) {
+      setOpening(null)
+      toast.add({ type: "error", title: `Não foi possível conectar ${NETWORK_LABEL[id]}`, description: apiErrorMessage(t, err) })
+    }
   }
 
   return (
@@ -157,7 +164,6 @@ export default function CreatorProfilePage() {
             {NETWORK_ORDER.map((id) => {
               const connected = creator.networks.find((n) => n.network === id)
               if (!connected) {
-                const pendingSync = linked.includes(id)
                 return (
                   <Card key={id} className="p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -167,18 +173,12 @@ export default function CreatorProfilePage() {
                         </div>
                         <div>
                           <p className="text-sm font-semibold text-zinc-900">{NETWORK_LABEL[id]}</p>
-                          <p className="text-xs text-zinc-400">
-                            {pendingSync ? "Sincronizando dados" : "Não conectado"}
-                          </p>
+                          <p className="text-xs text-zinc-400">Não conectado</p>
                         </div>
                       </div>
-                      {pendingSync ? (
-                        <Badge variant="outline" className="text-xs text-green-700 border-green-200">Conectado</Badge>
-                      ) : (
-                        <Button size="sm" onClick={() => connectNetwork(id)}>
-                          Conectar {NETWORK_LABEL[id]}
-                        </Button>
-                      )}
+                      <Button size="sm" disabled={opening !== null} onClick={() => connectNetwork(id)}>
+                        {opening === id ? "Abrindo…" : `Conectar ${NETWORK_LABEL[id]}`}
+                      </Button>
                     </div>
                   </Card>
                 )
