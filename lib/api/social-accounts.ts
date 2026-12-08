@@ -72,6 +72,23 @@ export async function listSocialAccounts(ctx: ApiContext, fetchImpl: typeof fetc
   return res.socialAccounts ?? []
 }
 
+// Where Settings sends the Creator after the OAuth login: back on Integrations.
+export const SETTINGS_SOCIAL_RETURN = "/creator/settings?section=integrations"
+
+const STATUS_RANK: Record<CreatorSocialAccount["status"], number> = { connected: 0, lost: 1, disconnected: 2 }
+
+// One account per network for the Settings cards: the connected one first,
+// then a lost one (to reconnect); a network with none is null.
+export function accountsByNetwork(accounts: CreatorSocialAccount[]) {
+  const picked = Object.fromEntries(NETWORKS.map((network) => [network, null])) as Record<SocialNetwork, CreatorSocialAccount | null>
+  for (const account of accounts) {
+    if (!isSocialNetwork(account.network)) continue
+    const current = picked[account.network]
+    if (!current || STATUS_RANK[account.status] < STATUS_RANK[current.status]) picked[account.network] = account
+  }
+  return picked
+}
+
 // Guidance for the network codes the step explains; null falls back to the
 // generic API message.
 export function socialConnectError(err: unknown): MessageKey | null {
