@@ -1,5 +1,6 @@
 "use client"
 import { useState } from "react"
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { toast } from "@/components/ui/toast"
@@ -10,6 +11,7 @@ import { acceptInvitationPath } from "@/lib/api/me"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
+import { ADMIN_HOME } from "@/lib/auth/admin-routing"
 
 // Shown instead of the panel while the real account has no active Marca:
 // loading, no Marca yet (with its pending invitations) or the Marca picker.
@@ -22,6 +24,7 @@ export function MarcaGate() {
   const invitations = useMarcaStore((state) => state.invitations)
   const select = useMarcaStore((state) => state.select)
   const logout = useAuthStore((state) => state.logout)
+  const isAdmin = useAuthStore((state) => state.adminAccess === "admin")
   const [accepting, setAccepting] = useState<string | null>(null)
 
   const accept = async (id: string, marcaId: string) => {
@@ -107,9 +110,16 @@ export function MarcaGate() {
       <Card className="w-full max-w-md p-6">
         {body}
         {/* Always a way out: the login page sends a real session back here. */}
-        <Button className="mt-6" variant="ghost" size="sm" onClick={logout}>
-          {t("nav.logout")}
-        </Button>
+        <div className="mt-6 flex gap-2">
+          {isAdmin && (
+            <Button variant="outline" size="sm" render={<Link href={ADMIN_HOME} />}>
+              {t("nav.admin")}
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={logout}>
+            {t("nav.logout")}
+          </Button>
+        </div>
       </Card>
     </div>
   )

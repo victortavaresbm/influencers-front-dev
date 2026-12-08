@@ -8,6 +8,7 @@ import { RealSignIn } from "@/components/auth/real-sign-in"
 import { isRealUser } from "@/components/auth/clerk-bridge"
 import { clerkEnabled } from "@/lib/api/clerk"
 import { REGISTER_HOME } from "@/lib/auth/creator-routing"
+import { ADMIN_HOME } from "@/lib/auth/admin-routing"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -15,13 +16,15 @@ export default function LoginPage() {
 
   // The Clerk modal signs in outside this page; ClerkBridge then sets the user
   // and picks its app. A Creator resumes the registration where it stopped.
+  // A Platform Admin opens the admin panel.
   const realUser = useAuthStore((s) => (isRealUser(s.user) ? s.user : null))
+  const isAdmin = useAuthStore((s) => s.adminAccess === "admin")
   useEffect(() => {
     if (!realUser) return
     const returnTo = new URLSearchParams(window.location.search).get("return")
-    const home = realUser.role === "creator" ? REGISTER_HOME : "/dashboard"
+    const home = isAdmin ? ADMIN_HOME : realUser.role === "creator" ? REGISTER_HOME : "/dashboard"
     router.push(returnTo?.startsWith("/") && !returnTo.startsWith("//") ? returnTo : home)
-  }, [realUser, router])
+  }, [realUser, isAdmin, router])
 
   return (
     <div className="min-h-screen flex">

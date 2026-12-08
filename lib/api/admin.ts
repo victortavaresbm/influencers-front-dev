@@ -1,0 +1,287 @@
+// The admin class of the gateway: global routes for the Platform Admin, who
+// creates Marcas, publishes the terms and sets up the coin offers. Pure
+// functions, so they run under `node --test` without Next.
+//
+// The gateway lists nothing for the Admin (no GET of Marcas or offers), so
+// the panel keeps what it created in the browser (lib/stores/admin.ts).
+import { ApiError, apiFetch, type ApiContext } from "./client"
+import type { Branding } from "./me"
+
+export const MODULE_KEYS = ["finance", "gamification", "materials", "sales", "social_listening"] as const
+export type ModuleKey = (typeof MODULE_KEYS)[number]
+
+export const SUSPENSION_REASONS = ["fraud", "contract", "other"] as const
+export type SuspensionReason = (typeof SUSPENSION_REASONS)[number]
+
+export type MemberRole = "owner" | "manager"
+
+export interface CreateBrandInput {
+  name: string
+  address: string
+  primaryColor: string
+  ownerEmail: string
+  plan?: string
+}
+
+export interface AdminBrand {
+  id: string
+  name: string
+  address: string
+  branding: Branding
+  plan: string
+  modules: ModuleKey[]
+  ownerInvitationId: string
+}
+
+export interface BrandModules {
+  plan: string
+  modules: { key: ModuleKey; enabled: boolean; source: "plan" | "manual" }[]
+}
+
+export interface PlanPreview {
+  plan: string
+  turnOn: ModuleKey[]
+  turnOff: ModuleKey[]
+  manualOverridesLost: ModuleKey[]
+}
+
+export interface BrandSuspension {
+  suspended: boolean
+  activeLocks: ("financial" | "manual")[]
+}
+
+export interface Agency {
+  id: string
+  name: string
+  memberInvitationId: string
+}
+
+export interface TermsVersionInput {
+  version: string
+  termsUrl: string
+  privacyUrl: string
+}
+
+export interface TermsVersion extends TermsVersionInput {
+  publishedAt: string
+}
+
+export interface MemberInvitation {
+  id: string
+  email: string
+  role: MemberRole
+}
+
+// A coin plan (monthly) or pack (one-off). The offerId stays across versions.
+export type CoinOfferKind = "plan" | "pack"
+
+export interface CoinOfferInput {
+  name: string
+  priceCents: number
+  coins: number
+}
+
+export interface CoinOffer extends CoinOfferInput {
+  id: string
+  offerId: string
+  version: number
+  active: boolean
+}
+
+export interface CoinPrice {
+  action: string
+  priceCoins: number
+}
+
+export interface CoinAdjustmentInput {
+  amountCoins: number
+  reason: string
+  // Required on a credit, absent on a debit.
+  expiresAt?: string
+}
+
+export interface CoinEntryResult {
+  entryId: string
+  amountCoins: number
+  balanceCoins: number
+  walletVersion: number
+}
+
+const IDENTITY = "/v1/identity/admin"
+const FINANCE = "/v1/finance/admin"
+const enc = encodeURIComponent
+
+export const adminPaths = {
+  brands: `${IDENTITY}/brands`,
+  brandAddress: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/address`,
+  planPreview: (brandId: string, plan: string) => `${IDENTITY}/brands/${enc(brandId)}/plan/preview?plan=${enc(plan)}`,
+  plan: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/plan`,
+  module: (brandId: string, module: ModuleKey) => `${IDENTITY}/brands/${enc(brandId)}/modules/${enc(module)}`,
+  suspension: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/suspension`,
+  agencies: `${IDENTITY}/agencies`,
+  agencyMember: (agencyId: string, memberId: string) => `${IDENTITY}/agencies/${enc(agencyId)}/members/${enc(memberId)}`,
+  termsVersions: `${IDENTITY}/terms-versions`,
+  discoveryLimit: (brandId: string) => `/v1/social-listening/admin/marcas/${enc(brandId)}/discovery-limit`,
+  coinPrice: (action: string) => `${FINANCE}/coin-prices/${enc(action)}`,
+  coinOffers: (kind: CoinOfferKind) => `${FINANCE}/coin-${kind}s`,
+  coinOffer: (kind: CoinOfferKind, offerId: string) => `${FINANCE}/coin-${kind}s/${enc(offerId)}`,
+  coinAdjustments: (brandId: string) => `${FINANCE}/brands/${enc(brandId)}/coin-adjustments`,
+  creatorCpf: (creatorId: string) => `${FINANCE}/creators/${enc(creatorId)}/cpf`,
+}
+
+// Member invitations are a marca route: the Admin acts there with the Owner's
+// powers, inside the Marca named by X-Marca-Id.
+export const MEMBER_INVITATIONS = "/v1/identity/marca/members/invitations"
+
+// The admin class is global: it never sends X-Marca-Id.
+function global(ctx: ApiContext): ApiContext {
+  return { ...ctx, marcaId: null }
+}
+
+type Fetch = typeof fetch
+
+export const adminApi = {
+  createBrand: (ctx: ApiContext, input: CreateBrandInput, f: Fetch = fetch) =>
+    apiFetch<AdminBrand>(global(ctx), "POST", adminPaths.brands, withoutBlankPlan(input), f),
+  changeAddress: (ctx: ApiContext, brandId: string, address: string, f: Fetch = fetch) =>
+    apiFetch<{ id: string; address: string }>(global(ctx), "PUT", adminPaths.brandAddress(brandId), { address }, f),
+  previewPlan: (ctx: ApiContext, brandId: string, plan: string, f: Fetch = fetch) =>
+    apiFetch<PlanPreview>(global(ctx), "GET", adminPaths.planPreview(brandId, plan), undefined, f),
+  changePlan: (ctx: ApiContext, brandId: string, plan: string, confirmOverrides: boolean, f: Fetch = fetch) =>
+    apiFetch<BrandModules>(global(ctx), "PUT", adminPaths.plan(brandId), { plan, confirmOverrides }, f),
+  setModule: (ctx: ApiContext, brandId: string, module: ModuleKey, enabled: boolean, f: Fetch = fetch) =>
+    apiFetch<BrandModules>(global(ctx), "PUT", adminPaths.module(brandId, module), { enabled }, f),
+  suspend: (ctx: ApiContext, brandId: string, reason: SuspensionReason, f: Fetch = fetch) =>
+    apiFetch<BrandSuspension>(global(ctx), "POST", adminPaths.suspension(brandId), { reason }, f),
+  liftSuspension: (ctx: ApiContext, brandId: string, f: Fetch = fetch) =>
+    apiFetch<BrandSuspension>(global(ctx), "DELETE", adminPaths.suspension(brandId), undefined, f),
+  createAgency: (ctx: ApiContext, input: { name: string; memberEmail: string }, f: Fetch = fetch) =>
+    apiFetch<Agency>(global(ctx), "POST", adminPaths.agencies, input, f),
+  removeAgencyMember: (ctx: ApiContext, agencyId: string, memberId: string, f: Fetch = fetch) =>
+    apiFetch<void>(global(ctx), "DELETE", adminPaths.agencyMember(agencyId, memberId), undefined, f),
+  publishTerms: (ctx: ApiContext, input: TermsVersionInput, f: Fetch = fetch) =>
+    apiFetch<TermsVersion>(global(ctx), "POST", adminPaths.termsVersions, input, f),
+  inviteMember: (ctx: ApiContext, brandId: string, input: { email: string; role: MemberRole }, f: Fetch = fetch) =>
+    apiFetch<MemberInvitation>({ ...ctx, marcaId: brandId }, "POST", MEMBER_INVITATIONS, input, f),
+  setDiscoveryLimit: (ctx: ApiContext, brandId: string, hourlyLimit: number, f: Fetch = fetch) =>
+    apiFetch<unknown>(global(ctx), "PUT", adminPaths.discoveryLimit(brandId), { hourlyLimit }, f),
+  setCoinPrice: (ctx: ApiContext, price: CoinPrice, f: Fetch = fetch) =>
+    apiFetch<CoinPrice>(global(ctx), "PUT", adminPaths.coinPrice(price.action), { priceCoins: price.priceCoins }, f),
+  createOffer: (ctx: ApiContext, kind: CoinOfferKind, input: CoinOfferInput, f: Fetch = fetch) =>
+    apiFetch<CoinOffer>(global(ctx), "POST", adminPaths.coinOffers(kind), input, f),
+  editOffer: (ctx: ApiContext, kind: CoinOfferKind, offerId: string, input: CoinOfferInput, f: Fetch = fetch) =>
+    apiFetch<CoinOffer>(global(ctx), "PUT", adminPaths.coinOffer(kind, offerId), input, f),
+  deactivateOffer: (ctx: ApiContext, kind: CoinOfferKind, offerId: string, f: Fetch = fetch) =>
+    apiFetch<CoinOffer>(global(ctx), "DELETE", adminPaths.coinOffer(kind, offerId), undefined, f),
+  adjustCoins: (ctx: ApiContext, brandId: string, input: CoinAdjustmentInput, f: Fetch = fetch) =>
+    apiFetch<CoinEntryResult>(global(ctx), "POST", adminPaths.coinAdjustments(brandId), input, f),
+  correctCpf: (ctx: ApiContext, creatorId: string, cpf: string, f: Fetch = fetch) =>
+    apiFetch<void>(global(ctx), "PUT", adminPaths.creatorCpf(creatorId), { cpf }, f),
+}
+
+function withoutBlankPlan(input: CreateBrandInput): CreateBrandInput {
+  const plan = input.plan?.trim()
+  return plan ? { ...input, plan } : { name: input.name, address: input.address, primaryColor: input.primaryColor, ownerEmail: input.ownerEmail }
+}
+
+// --- Who is an Admin
+
+// "second_factor_required": the gateway asks a verified second factor before
+// telling whether the account is an Admin. "unknown": the check itself failed.
+export type AdminAccess = "admin" | "not_admin" | "second_factor_required" | "unknown"
+
+// No route answers "am I an Admin?" yet, so the panel asks a harmless admin
+// read: the plan preview of a Marca that cannot exist. Only an Admin gets past
+// the gateway and reaches the identity, which answers brand_not_found.
+export const ADMIN_PROBE_BRAND = "00000000-0000-0000-0000-000000000000"
+const PROBE_PLAN = "admin-probe"
+const ADMIN_ONLY_ANSWERS = new Set(["brand_not_found", "unknown_plan"])
+
+export async function probeAdmin(ctx: ApiContext, f: Fetch = fetch): Promise<AdminAccess> {
+  try {
+    await adminApi.previewPlan(ctx, ADMIN_PROBE_BRAND, PROBE_PLAN, f)
+    return "admin"
+  } catch (err) {
+    if (!(err instanceof ApiError)) return "unknown"
+    if (err.code === "admin_required") return "not_admin"
+    if (err.code === "second_factor_required") return "second_factor_required"
+    return ADMIN_ONLY_ANSWERS.has(err.code) ? "admin" : "unknown"
+  }
+}
+
+// --- Validation shared by the forms and the base data
+
+const ADDRESS = /^[a-zA-Z0-9]+(-[a-zA-Z0-9]+)*$/
+const COLOR = /^#[0-9A-Fa-f]{6}$/
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const COIN_ACTION = /^[a-z][a-z0-9_]{0,63}$/
+
+export function isBrandAddress(value: string) {
+  return value.length >= 3 && value.length <= 63 && ADDRESS.test(value)
+}
+
+export function isColor(value: string) {
+  return COLOR.test(value)
+}
+
+export function isEmail(value: string) {
+  return value.length <= 254 && EMAIL.test(value)
+}
+
+export function isHttpsUrl(value: string) {
+  try {
+    return new URL(value).protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
+export function isCoinAction(value: string) {
+  return COIN_ACTION.test(value)
+}
+
+// "Marca Demo Ltda." → "marca-demo-ltda"
+export function toBrandAddress(name: string) {
+  return name
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 63)
+    .replace(/-+$/, "")
+}
+
+export function brandProblems(input: CreateBrandInput) {
+  const problems: string[] = []
+  if (!input.name.trim()) problems.push("name")
+  if (!isBrandAddress(input.address)) problems.push("address")
+  if (!isColor(input.primaryColor)) problems.push("primaryColor")
+  if (!isEmail(input.ownerEmail.trim())) problems.push("ownerEmail")
+  return problems
+}
+
+export function termsProblems(input: TermsVersionInput) {
+  const problems: string[] = []
+  if (!input.version.trim() || input.version.length > 50) problems.push("version")
+  if (!isHttpsUrl(input.termsUrl)) problems.push("termsUrl")
+  if (!isHttpsUrl(input.privacyUrl)) problems.push("privacyUrl")
+  return problems
+}
+
+export function offerProblems(input: CoinOfferInput) {
+  const problems: string[] = []
+  const name = input.name.trim()
+  if (!name || name.length > 80) problems.push("name")
+  if (!Number.isInteger(input.priceCents) || input.priceCents < 1) problems.push("priceCents")
+  if (!Number.isInteger(input.coins) || input.coins < 1) problems.push("coins")
+  return problems
+}
+
+// Turns "1.299,90", "99,90" or "99.90" into cents; NaN when it is not a price.
+export function reaisToCents(value: string) {
+  const text = value.trim()
+  const normalized = text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text
+  const amount = Number(normalized)
+  return text && Number.isFinite(amount) ? Math.round(amount * 100) : NaN
+}

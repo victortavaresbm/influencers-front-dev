@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { LogOut, Settings, UserRound } from "lucide-react"
+import { LogOut, Settings, ShieldCheck, UserRound } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
   DropdownMenu,
@@ -14,12 +14,14 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { useI18n } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
+import { ADMIN_HOME } from "@/lib/auth/admin-routing"
 
 export function UserMenu() {
   const router = useRouter()
   const { t } = useI18n()
   const user = useAuthStore((state) => state.user)
   const logout = useAuthStore((state) => state.logout)
+  const isAdmin = useAuthStore((state) => state.adminAccess === "admin")
   const profileHref = user?.role === "creator" ? "/creator/account" : "/profile"
   const settingsHref = user?.role === "creator" ? "/creator/settings" : "/settings"
 
@@ -52,6 +54,12 @@ export function UserMenu() {
               <Settings />
               {t("nav.settings")}
             </DropdownMenuItem>
+            {isAdmin && (
+              <DropdownMenuItem onClick={() => router.push(ADMIN_HOME)}>
+                <ShieldCheck />
+                {t("nav.admin")}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
