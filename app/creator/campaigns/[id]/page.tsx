@@ -2,7 +2,7 @@
 import { use, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { TopBar } from "@/components/layout/top-bar"
-import { CREATORS } from "@/lib/mock-data/creators"
+import { creatorFor } from "@/lib/mock-data/creators"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { useFormStore } from "@/lib/stores/forms"
@@ -32,7 +32,7 @@ export default function CreatorCampaignDetailPage({ params }: { params: Promise<
   const router = useRouter()
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
-  const creator = CREATORS.find((c) => c.email === user?.email) ?? CREATORS[0]
+  const creator = creatorFor(user)
   const roles = useMembershipStore((state) => state.roles)
   const role = membershipRoleOf(creator.id, roles)
   const affiliate = role === "affiliate"

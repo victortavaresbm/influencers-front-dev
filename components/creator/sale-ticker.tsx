@@ -2,7 +2,7 @@
 
 import { useEffect } from "react"
 import { useAuthStore } from "@/lib/stores/auth"
-import { CREATORS } from "@/lib/mock-data/creators"
+import { CREATORS, creatorFor } from "@/lib/mock-data/creators"
 import { buildLiveSale } from "@/lib/creator-live-sales"
 import { useCreatorSalesStore } from "@/lib/stores/creator-sales"
 import { toast } from "@/components/ui/toast"
@@ -37,7 +37,7 @@ function publishSale(creatorId: string) {
 
 export function CreatorSaleTicker() {
   const user = useAuthStore((state) => state.user)
-  const creator = CREATORS.find((item) => item.email === user?.email) ?? CREATORS[0]
+  const creator = creatorFor(user)
 
   useEffect(() => {
     if (user?.role !== "creator") return

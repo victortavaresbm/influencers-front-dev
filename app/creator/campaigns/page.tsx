@@ -2,7 +2,7 @@
 import { TopBar } from "@/components/layout/top-bar"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { useAuthStore } from "@/lib/stores/auth"
-import { CREATORS } from "@/lib/mock-data/creators"
+import { creatorFor } from "@/lib/mock-data/creators"
 import Link from "next/link"
 import { ArrowUpRight, Calendar, DollarSign } from "lucide-react"
 import { useI18n } from "@/lib/i18n"
@@ -27,7 +27,7 @@ export default function CreatorCampaignsPage() {
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
   const campaigns = useCampaignStore((s) => s.campaigns)
-  const creator = CREATORS.find((c) => c.email === user?.email) ?? CREATORS[0]
+  const creator = creatorFor(user)
   const myCampaigns = campaigns.filter((c) => c.participants.some((p) => p.creatorId === creator.id))
 
   return (

@@ -3,7 +3,7 @@ import { useState } from "react"
 import { TopBar } from "@/components/layout/top-bar"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { useAuthStore } from "@/lib/stores/auth"
-import { CREATORS } from "@/lib/mock-data/creators"
+import { creatorFor } from "@/lib/mock-data/creators"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -28,7 +28,7 @@ export default function CreatorOpportunitiesPage() {
   const campaigns = useCampaignStore((s) => s.campaigns)
   const forms = useFormStore((s) => s.forms)
   const responses = useFormStore((s) => s.responses)
-  const creator = CREATORS.find((c) => c.email === user?.email) ?? CREATORS[0]
+  const creator = creatorFor(user)
   const [search, setSearch] = useState("")
 
   const openCampaigns = campaigns.filter((c) => {

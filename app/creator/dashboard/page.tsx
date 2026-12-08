@@ -5,7 +5,7 @@ import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { creatorCanApply } from "@/lib/campaign-access"
 import { CAMPAIGNS } from "@/lib/mock-data/campaigns"
-import { CREATORS, type Network } from "@/lib/mock-data/creators"
+import { creatorFor, type Network } from "@/lib/mock-data/creators"
 import { MembershipBadge } from "@/components/members/membership-badge"
 import { MEMBERSHIP_ROLE_HELP } from "@/lib/membership"
 import { CouponTicket } from "@/components/ui/coupon-ticket"
@@ -157,7 +157,7 @@ export default function CreatorDashboardPage() {
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
   const campaigns = useCampaignStore((s) => s.campaigns)
-  const creator = CREATORS.find((c) => c.email === user?.email) ?? CREATORS[0]
+  const creator = creatorFor(user)
   const roles = useMembershipStore((state) => state.roles)
   const role = membershipRoleOf(creator.id, roles)
   const affiliate = role === "affiliate"
