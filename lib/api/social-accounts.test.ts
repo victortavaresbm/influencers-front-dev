@@ -4,6 +4,7 @@ import { ApiError, type ApiContext } from "./client"
 import type { CreatorRegistration } from "./creator-registration"
 import {
   CREATOR_SOCIAL_ACCOUNTS,
+  accountsByNetwork,
   callbackBody,
   finishConnect,
   socialConnectError,
@@ -100,5 +101,21 @@ describe("social accounts api", () => {
     assert.equal(calls[0].url, "https://api.example.com/v1/social-listening/me/creator/tiktok/callback")
     assert.equal(calls[0].init.body, JSON.stringify({ code: "c", state: "s" }))
     assert.equal(CREATOR_SOCIAL_ACCOUNTS, "/v1/social-listening/me/creator/social-accounts")
+  })
+})
+
+describe("accountsByNetwork", () => {
+  it("keeps one account per network, connected before lost before disconnected", () => {
+    const lost: CreatorSocialAccount = { ...tiktok, id: "a-2", status: "lost" }
+    const gone: CreatorSocialAccount = { ...tiktok, id: "a-3", network: "youtube", status: "disconnected" }
+    const picked = accountsByNetwork([lost, gone, tiktok])
+    assert.equal(picked.tiktok?.id, "a-1")
+    assert.equal(picked.youtube?.id, "a-3")
+    assert.equal(picked.instagram, null)
+  })
+
+  it("ignores networks the cards do not know", () => {
+    const facebook = { ...tiktok, network: "facebook" } as unknown as CreatorSocialAccount
+    assert.deepEqual(accountsByNetwork([facebook]), { instagram: null, tiktok: null, youtube: null })
   })
 })

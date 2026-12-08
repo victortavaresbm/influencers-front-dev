@@ -11,6 +11,7 @@ import { startCircleThemeTransition } from "@/components/lightswind/toggle-theme
 import { usePreferencesStore, type Locale, type Theme } from "@/lib/stores/preferences"
 import { CreatorLevelsPanel } from "@/components/settings/creator-levels-panel"
 import { StoreIntegrations } from "@/components/settings/store-integrations"
+import { CreatorSocialAccounts } from "@/components/settings/creator-social-accounts"
 import { InstagramIntegration } from "@/components/meta-discovery/instagram-integration"
 import { useAuthStore } from "@/lib/stores/auth"
 import { Check, Medal, Moon, Plug, SlidersHorizontal, Sun, type LucideIcon } from "lucide-react"
@@ -41,14 +42,17 @@ export default function SettingsPage() {
   const theme = usePreferencesStore((state) => state.theme)
   const setLocale = usePreferencesStore((state) => state.setLocale)
   const role = useAuthStore((state) => state.user?.role)
-  // Coming back from a store's authorization page lands on Integrations.
-  const returningFromStore = useSyncExternalStore(
+  // Coming back from a store's or a network's authorization page lands on Integrations.
+  const returningToIntegrations = useSyncExternalStore(
     noSubscription,
-    () => new URLSearchParams(window.location.search).has("status"),
+    () => {
+      const params = new URLSearchParams(window.location.search)
+      return params.has("status") || params.get("section") === "integrations"
+    },
     () => false
   )
   const [picked, setSection] = useState<Section | null>(null)
-  const section: Section = picked ?? (returningFromStore ? "integrations" : "preferences")
+  const section: Section = picked ?? (returningToIntegrations ? "integrations" : "preferences")
   const [connected, setConnected] = useState<IntegrationId[]>([])
   const sections: { id: Section; label: string; icon: LucideIcon }[] = [
     { id: "integrations", label: t("settings.integrations"), icon: Plug },
@@ -163,6 +167,9 @@ export default function SettingsPage() {
             <>
             {role === "brand" && <InstagramIntegration />}
             {role === "brand" && <StoreIntegrations />}
+            {role !== "brand" ? (
+              <CreatorSocialAccounts />
+            ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               {INTEGRATIONS.map((item) => {
                 const Icon = item.icon
@@ -200,6 +207,7 @@ export default function SettingsPage() {
                 )
               })}
             </div>
+            )}
             </>
           )}
         </div>
