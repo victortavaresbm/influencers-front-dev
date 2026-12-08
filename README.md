@@ -35,6 +35,20 @@ NEXT_PUBLIC_API_URL=https://api-dev.<domínio>   # gateway, sem barra no fim
 - Depois do login real, o painel carrega as Marcas da conta (`GET /v1/identity/me/brands`) e os convites pendentes para o e-mail dela (`GET /v1/identity/me/members/invitations`). Com uma Marca, entra direto; com mais de uma, abre na última usada ou no seletor, e a troca fica no topo da barra lateral. O `X-Marca-Id` sai da Marca escolhida.
 - Primeira Marca: o Admin da plataforma cria a Marca (`POST /v1/identity/admin/brands`) com o e-mail do Dono. O Dono entra com esse e-mail, vê o convite na tela "Você ainda não faz parte de nenhuma Marca" e aceita.
 
+## Painel de Admin
+
+Uma conta Admin da plataforma entra direto em `/admin` (e acha o atalho no menu do avatar). O painel cria e ajusta os dados globais pelas rotas `admin` do gateway:
+
+- **Dados de base**: num clique, publica os termos, define preço de ação, cria planos e pacotes de moedas e uma Marca de desenvolvimento com todos os Módulos e moedas de cortesia. Rodar de novo não quebra: o que já existe aparece como "Já existia".
+- **Contas**: cria usuários no Clerk (e-mail verificado, com senha) por `POST /api/admin/accounts`. Exige `CLERK_SECRET_KEY`.
+- **Marcas**, **Permissões** (Plano, Módulos, convite de Dono/Gestor, suspensão, teto de descoberta), **Termos**, **Planos e moedas**, **Assessorias e Creators** (correção de CPF).
+
+Como o app sabe quem é Admin: não existe rota "sou Admin?". Após o login, o app pede a prévia de Plano de uma Marca inexistente (`GET /v1/identity/admin/brands/0000…/plan/preview`). O gateway só deixa um Admin chegar ao identity, que responde `404 brand_not_found`; os demais recebem `403 admin_required`. Rotas `admin` exigem segundo fator: sem autenticador, o painel avisa.
+
+O gateway não lista Marcas nem ofertas para o Admin. O painel guarda no navegador (`wesell-admin-registry`) o que criou, para reaproveitar ids. Marca criada em outro lugar entra por "Adicionar por id".
+
+Tornar alguém Admin não passa pela API: `infra/scripts/dev-services.sh admin <clerk_user_id>` no repo de arquitetura.
+
 Testes unitários: `npm test`.
 
 ## Learn More

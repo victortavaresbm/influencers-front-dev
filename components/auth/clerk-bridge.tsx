@@ -5,6 +5,7 @@ import { ApiAuthProvider, type ApiAuth } from "@/lib/api/use-api"
 import { GATEWAY_TOKEN_TEMPLATE } from "@/lib/api/clerk"
 import { meContext } from "@/lib/api/client"
 import { loadCreatorRegistration } from "@/lib/api/creator-registration"
+import { probeAdmin } from "@/lib/api/admin"
 import { refreshMemberships, useActiveBrand, useMarcaStore } from "@/lib/api/marca"
 import { useAuthStore } from "@/lib/stores/auth"
 import { isRealUser, toBrandUser, toCreatorUser, withBrand, type ClerkAccount } from "@/lib/auth/brand-user"
@@ -16,7 +17,7 @@ export { isRealUser }
 // failed load keeps the Brand app, whose gate shows the error and a retry.
 // On the registration pages the account is a Creator, a Member included.
 async function openAccount(account: ClerkAccount, getToken: () => Promise<string | null>) {
-  const [, registration] = await Promise.all([
+  const [, registration, adminAccess] = await Promise.all([
     refreshMemberships(getToken),
     meContext(getToken)
       .then((ctx) => loadCreatorRegistration(ctx))
@@ -24,6 +25,7 @@ async function openAccount(account: ClerkAccount, getToken: () => Promise<string
         console.error("[creator] could not load the Creator registration", err)
         return undefined
       }),
+    meContext(getToken).then((ctx) => probeAdmin(ctx)),
   ])
   const marca = useMarcaStore.getState()
   const brandUser = toBrandUser(account, marca.marcaId)
@@ -33,9 +35,9 @@ async function openAccount(account: ClerkAccount, getToken: () => Promise<string
       : isRegisterPath(window.location.pathname)
         ? "creator"
         : accountSide({ registration, brands: marca.brands.length, invitations: marca.invitations.length })
-  if (side === "creator") return { user: toCreatorUser(brandUser), creatorRegistration: registration }
+  if (side === "creator") return { user: toCreatorUser(brandUser), creatorRegistration: registration, adminAccess }
   const active = marca.brands.find((brand) => brand.id.toLowerCase() === marca.marcaId) ?? null
-  return { user: active ? withBrand(brandUser, active) : brandUser, creatorRegistration: registration }
+  return { user: active ? withBrand(brandUser, active) : brandUser, creatorRegistration: registration, adminAccess }
 }
 
 // Mirrors the Clerk session into the auth store, so the layouts accept the
