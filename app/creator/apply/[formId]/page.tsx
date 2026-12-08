@@ -7,7 +7,7 @@ import { ArrowLeft } from "lucide-react"
 import { TopBar } from "@/components/layout/top-bar"
 import { Button } from "@/components/ui/button"
 import { SitePlayer } from "@/components/forms/site-player"
-import { CREATORS } from "@/lib/mock-data/creators"
+import { creatorFor } from "@/lib/mock-data/creators"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { useFormStore } from "@/lib/stores/forms"
@@ -29,7 +29,7 @@ function ApplyForm({ params }: { params: Promise<{ formId: string }> }) {
   const searchParams = useSearchParams()
   const returnTo = searchParams.get("return") || "/creator/opportunities"
   const user = useAuthStore((state) => state.user)
-  const creator = CREATORS.find((item) => item.email === user?.email) ?? CREATORS[0]
+  const creator = creatorFor(user)
   const forms = useFormStore((state) => state.forms)
   const responses = useFormStore((state) => state.responses)
   const campaigns = useCampaignStore((state) => state.campaigns)

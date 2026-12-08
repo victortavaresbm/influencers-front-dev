@@ -74,3 +74,49 @@ export interface Creator {
 
 // Creators come from the backend; there are no demo creators.
 export const CREATORS: Creator[] = []
+
+interface SignedInUser {
+  id: string
+  name: string
+  email: string
+  avatar: string
+}
+
+// The signed-in user's creator, or an empty one built from their account so
+// creator pages render instead of crashing on an empty CREATORS list.
+export function creatorFor(user: SignedInUser | null | undefined): Creator {
+  const match = user && CREATORS.find((creator) => creator.email === user.email)
+  if (match) return match
+  return {
+    id: user?.id ?? "",
+    name: user?.name ?? "",
+    handle: "",
+    avatar: user?.avatar ?? "",
+    photo: "",
+    bio: "",
+    location: "",
+    niche: [],
+    networks: [],
+    totalFollowers: 0,
+    avgEngagement: 0,
+    audienceAge: [],
+    audienceGender: [],
+    audienceLocation: [],
+    score: 0,
+    tier: "nano",
+    tags: [],
+    status: "available",
+    approvalStatus: "approved",
+    mediaValue: 0,
+    email: user?.email ?? "",
+    phone: "",
+    joined: "",
+    lastActivity: "",
+    lastPost: "",
+    fraudScore: 0,
+    pastCampaigns: 0,
+    memberType: "standard",
+    level: "bronze",
+    origin: "organic",
+  }
+}

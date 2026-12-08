@@ -1,7 +1,7 @@
 "use client"
 import { TopBar } from "@/components/layout/top-bar"
 import { CAMPAIGNS } from "@/lib/mock-data/campaigns"
-import { CREATORS } from "@/lib/mock-data/creators"
+import { creatorFor } from "@/lib/mock-data/creators"
 import { useAuthStore } from "@/lib/stores/auth"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -31,7 +31,7 @@ const PARTICIPANT_STATUS_COLORS: Record<string, string> = {
 export default function ApplicationsPage() {
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
-  const creator = CREATORS.find((c) => c.email === user?.email) ?? CREATORS[0]
+  const creator = creatorFor(user)
 
   const applications = CAMPAIGNS.flatMap((c) =>
     c.participants

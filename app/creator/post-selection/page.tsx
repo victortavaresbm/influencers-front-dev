@@ -1,7 +1,7 @@
 "use client"
 import { TopBar } from "@/components/layout/top-bar"
 import { CAMPAIGNS } from "@/lib/mock-data/campaigns"
-import { CREATORS } from "@/lib/mock-data/creators"
+import { creatorFor } from "@/lib/mock-data/creators"
 import { useAuthStore } from "@/lib/stores/auth"
 import { Card } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -25,7 +25,7 @@ const CHECKLIST_ITEMS = [
 export default function PostSelectionPage() {
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
-  const creator = CREATORS.find((c) => c.email === user?.email) ?? CREATORS[0]
+  const creator = creatorFor(user)
 
   const activeCampaigns = CAMPAIGNS.filter((c) =>
     c.participants.some((p) => p.creatorId === creator.id && (p.status === "selecionado" || p.status === "entregue"))

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import { TopBar } from "@/components/layout/top-bar"
 import { useAuthStore } from "@/lib/stores/auth"
-import { CREATORS } from "@/lib/mock-data/creators"
+import { creatorFor } from "@/lib/mock-data/creators"
 import { MEMBERSHIP_ROLE_HELP } from "@/lib/membership"
 import { membershipRoleOf, useMembershipStore } from "@/lib/stores/membership"
 import { CAMPAIGNS } from "@/lib/mock-data/campaigns"
@@ -136,7 +136,7 @@ function emptyDraft(holder: string): PayoutAccount {
 export default function CreatorFinancialPage() {
   const { t } = useI18n()
   const user = useAuthStore((state) => state.user)
-  const creator = CREATORS.find((item) => item.email === user?.email) ?? CREATORS[0]
+  const creator = creatorFor(user)
   const roles = useMembershipStore((state) => state.roles)
   const affiliate = membershipRoleOf(creator.id, roles) === "affiliate"
   const account = useCreatorPayoutStore((state) => state.accounts[creator.id])
