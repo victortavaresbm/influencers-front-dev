@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { toast } from "@/components/ui/toast"
 import { useApi } from "@/lib/api/use-api"
+import { SOCIAL_RETURN_KEY } from "@/lib/api/social-accounts"
 import { safeAuthorizeUrl } from "@/lib/integrations/stores"
 import { SL, describeError, formatDateTime, type InstagramConnection } from "@/lib/meta-discovery/api"
 
@@ -57,6 +58,8 @@ export function InstagramIntegration() {
       const start = await request<{ authorizeUrl?: string }>("POST", `${SL}/instagram/connect`)
       const url = safeAuthorizeUrl(start?.authorizeUrl)
       if (!url) throw new Error("authorizeUrl inválida na resposta")
+      // A Creator login left unfinished in this tab must not take this one.
+      window.sessionStorage.removeItem(SOCIAL_RETURN_KEY)
       window.location.assign(url)
     } catch (err) {
       const e = describeError(err)
