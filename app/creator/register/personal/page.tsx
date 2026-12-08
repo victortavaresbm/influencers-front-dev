@@ -89,11 +89,8 @@ export default function CreatorPersonalPage() {
     setSubmitError(null)
     try {
       const registration = await savePersonalStep(await meContext(getToken), form)
-      // Finance tells identity the legal data is complete by event, so the
-      // answer may still list legalData: it is done from this screen.
-      const next = { ...registration, pendingSteps: registration.pendingSteps.filter((step) => step !== "legalData") }
       useAuthStore.setState({ creatorRegistration: registration })
-      router.replace(registrationPath(next))
+      router.replace(registrationPath(registration))
     } catch (err) {
       const mapped = personalStepError(err)
       if (mapped) setErrors({ [mapped.field]: mapped.key })
