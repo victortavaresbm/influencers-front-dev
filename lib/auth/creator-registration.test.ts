@@ -56,9 +56,15 @@ describe("creator registration routing", () => {
   })
 
   it("resumes at the first pending step", () => {
-    assert.equal(registrationPath(registration({ pendingSteps: ["legalData", "socialAccount"] })), "/creator/register/personal")
     assert.equal(registrationPath(registration({ pendingSteps: ["personal", "legalData", "socialAccount"] })), "/creator/register/personal")
     assert.equal(registrationPath(registration({ pendingSteps: ["socialAccount"] })), "/creator/register/social")
+  })
+
+  // The personal step saves finance first: legalData without personal is the
+  // event still on its way, never a form to fill in again.
+  it("never sends the Creator back to the personal step once it is saved", () => {
+    assert.equal(registrationPath(registration({ pendingSteps: ["legalData", "socialAccount"] })), "/creator/register/social")
+    assert.equal(registrationPath(registration({ pendingSteps: ["legalData"] })), "/creator/register/social")
   })
 
   it("sends an active creator to the creator app", async () => {

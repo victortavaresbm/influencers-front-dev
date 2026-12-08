@@ -16,13 +16,20 @@ export function isRegisterPath(pathname: string) {
   return pathname === REGISTER_HOME || pathname.startsWith(`${REGISTER_HOME}/`)
 }
 
+// The personal step saves the legal data in finance before identity records
+// name and phone. So legalData without personal only means finance's fact is
+// still on its way to identity: nothing left for the Creator to fill in.
+function stepsLeft({ pendingSteps }: CreatorRegistration) {
+  return pendingSteps.includes("personal") ? pendingSteps : pendingSteps.filter((step) => step !== "legalData")
+}
+
 // Where the Creator goes next: the consents step without a registration, the
 // first pending step while incomplete, the Creator app once active. An
-// incomplete one with no step left waits on the opt-in being confirmed.
+// incomplete one with no step left waits on the social step for activation.
 export function registrationPath(registration: CreatorRegistration | null) {
   if (!registration) return CONSENTS_PATH
   if (registration.status === "active") return CREATOR_APP_HOME
-  return STEP_PATHS[registration.pendingSteps[0] ?? "socialAccount"]
+  return STEP_PATHS[stepsLeft(registration)[0] ?? "socialAccount"]
 }
 
 // Which app a real account opens after login. A Member (or an invited one)
