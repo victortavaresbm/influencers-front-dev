@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactElement } from "react"
-import type { LucideIcon } from "lucide-react"
+import { Lock, type LucideIcon } from "lucide-react"
 import UseAnimations, {
   type Animation,
   type AnimationProps,
@@ -51,6 +51,14 @@ function StatusDot({ health }: { health?: DayHealth | null }) {
   return <span className={cn("absolute top-1 right-1 size-1.5 rounded-full ring-2 ring-white", HEALTH_DOT[health])} />
 }
 
+function LockBadge() {
+  return (
+    <span className="absolute -right-0.5 -bottom-0.5 flex size-3.5 items-center justify-center rounded-full bg-white ring-1 ring-zinc-200">
+      <Lock className="size-2.5 text-zinc-500" strokeWidth={2.5} />
+    </span>
+  )
+}
+
 function AlertDot() {
   return <span className={cn("absolute top-1 right-1 size-1.5 rounded-full ring-2 ring-white", HEALTH_DOT.atraso)} />
 }
@@ -63,14 +71,17 @@ export function SidebarIconLink({
   active,
   health,
   alert,
+  locked,
 }: {
   href: string
   label: string
   active?: boolean
   health?: DayHealth | null
   alert?: boolean
+  // Outside the Marca lead's Módulos: the route opens the demo invitation.
+  locked?: boolean
 } & ({ animation: Animation; icon?: never } | { icon: LucideIcon; animation?: never })) {
-  const marker = alert ? <AlertDot /> : <StatusDot health={health} />
+  const marker = locked ? <LockBadge /> : alert ? <AlertDot /> : <StatusDot health={health} />
   if (Icon) {
     return (
       <Tooltip>

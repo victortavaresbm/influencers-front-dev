@@ -4,16 +4,20 @@ import { useRouter } from "next/navigation"
 import { useAuthStore } from "@/lib/stores/auth"
 import { BrandSidebar } from "@/components/layout/brand-sidebar"
 import { isRealUser } from "@/components/auth/clerk-bridge"
+import { LeadRouteGate } from "@/components/brand/lead-access"
 import { MarcaGate } from "@/components/marca/marca-gate"
-import { useMarcaStore } from "@/lib/api/marca"
+import { refreshLeadStatus, useMarcaLeadPending, useMarcaStore } from "@/lib/api/marca"
+import { useApi } from "@/lib/api/use-api"
 import { SOCIAL_RETURN_KEY } from "@/lib/api/social-accounts"
 import { SOCIAL_PATH } from "@/lib/auth/creator-routing"
 import { INSTAGRAM_CALLBACK_PATH } from "@/lib/meta-discovery/api"
 
 export default function BrandLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter()
+  const { getToken } = useApi()
   const user = useAuthStore((s) => s.user)
   const marcaId = useMarcaStore((s) => s.marcaId)
+  const leadPending = useMarcaLeadPending()
 
   useEffect(() => {
     // Meta returns every Instagram login to the one redirect URI of the app,
@@ -27,14 +31,22 @@ export default function BrandLayout({ children }: { children: React.ReactNode })
     else if (user.role !== "brand") router.replace("/creator/dashboard")
   }, [user, router])
 
+  // A Marca lead sees only its Módulos: load where the active Marca stands.
+  useEffect(() => {
+    if (marcaId && leadPending) void refreshLeadStatus(getToken, marcaId)
+  }, [marcaId, leadPending, getToken])
+
   if (!user || user.role !== "brand") return null
   // A real account acts only inside one of its Marcas; demo logins skip this.
   if (isRealUser(user) && !marcaId) return <MarcaGate />
+  if (isRealUser(user) && leadPending) return null
 
   return (
     <div className="flex min-h-screen bg-zinc-50">
       <BrandSidebar />
-      <main className="ml-14 flex min-h-screen min-w-0 flex-1 flex-col">{children}</main>
+      <main className="ml-14 flex min-h-screen min-w-0 flex-1 flex-col">
+        <LeadRouteGate>{children}</LeadRouteGate>
+      </main>
     </div>
   )
 }
