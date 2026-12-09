@@ -23,6 +23,8 @@ import { useI18n, type MessageKey } from "@/lib/i18n"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { SidebarIconLink } from "@/components/layout/sidebar-icon"
 import { MarcaSwitcher } from "@/components/marca/marca-switcher"
+import { useBrandAccess } from "@/lib/api/marca"
+import { routeLocked } from "@/lib/brand-access"
 import { pendingApprovalCount } from "@/lib/discovery/scope"
 import { DISCOVERY_HREF } from "@/lib/discovery/routes"
 import { useAuthStore } from "@/lib/stores/auth"
@@ -55,6 +57,7 @@ export function BrandSidebar() {
   const campaigns = useCampaignStore((s) => s.campaigns)
   const creators = useCreatorStore((s) => s.creators)
   const lists = useListStore((s) => s.lists)
+  const access = useBrandAccess()
   const [today, setToday] = useState<string | null>(null)
   useEffect(() => {
     startTransition(() => setToday(todayIso()))
@@ -95,6 +98,7 @@ export function BrandSidebar() {
               active={pathname === href || pathname.startsWith(href + "/")}
               health={href === "/calendar" ? todayHealth : undefined}
               alert={href === "/crm" && pendingApprovals > 0}
+              locked={routeLocked(href, access)}
             />
           ))}
         </nav>

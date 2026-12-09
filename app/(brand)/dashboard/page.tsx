@@ -5,14 +5,21 @@ import { Plus, Presentation } from "lucide-react"
 import { AddCardSheet } from "@/components/dashboard/add-card-sheet"
 import { DashboardCanvas } from "@/components/dashboard/dashboard-canvas"
 import { DashboardDataProvider } from "@/components/dashboard/dashboard-data"
+import { LeadHome } from "@/components/brand/lead-access"
 import { TopBar } from "@/components/layout/top-bar"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useBrandAccess } from "@/lib/api/marca"
 import { useI18n } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useDashboardStore } from "@/lib/stores/dashboard"
 
+// A Marca lead lands on its own home; a released Marca on the dashboard.
 export default function DashboardPage() {
+  return useBrandAccess().lead ? <LeadHome /> : <BrandDashboard />
+}
+
+function BrandDashboard() {
   const { t } = useI18n()
   const user = useAuthStore((state) => state.user)
   const rootRef = useRef<HTMLDivElement>(null)
