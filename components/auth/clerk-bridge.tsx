@@ -9,13 +9,12 @@ import { probeAdmin } from "@/lib/api/admin"
 import { refreshMemberships, useActiveBrand, useMarcaStore } from "@/lib/api/marca"
 import { useAuthStore } from "@/lib/stores/auth"
 import { isRealUser, toBrandUser, toCreatorUser, withBrand, type ClerkAccount } from "@/lib/auth/brand-user"
-import { accountSide, isRegisterPath } from "@/lib/auth/creator-routing"
+import { accountSide } from "@/lib/auth/creator-routing"
 
 export { isRealUser }
 
 // Loads the account's Marcas and Creator registration and picks its app. A
 // failed load keeps the Brand app, whose gate shows the error and a retry.
-// On the registration pages the account is a Creator, a Member included.
 async function openAccount(account: ClerkAccount, getToken: () => Promise<string | null>) {
   const [, registration, adminAccess] = await Promise.all([
     refreshMemberships(getToken),
@@ -32,9 +31,12 @@ async function openAccount(account: ClerkAccount, getToken: () => Promise<string
   const side =
     registration === undefined || marca.status !== "ready"
       ? "brand"
-      : isRegisterPath(window.location.pathname)
-        ? "creator"
-        : accountSide({ registration, brands: marca.brands.length, invitations: marca.invitations.length })
+      : accountSide({
+          registration,
+          brands: marca.brands.length,
+          invitations: marca.invitations.length,
+          pathname: window.location.pathname,
+        })
   if (side === "creator") return { user: toCreatorUser(brandUser), creatorRegistration: registration, adminAccess }
   const active = marca.brands.find((brand) => brand.id.toLowerCase() === marca.marcaId) ?? null
   return { user: active ? withBrand(brandUser, active) : brandUser, creatorRegistration: registration, adminAccess }

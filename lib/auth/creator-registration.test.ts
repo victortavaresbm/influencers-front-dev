@@ -74,11 +74,11 @@ describe("creator registration routing", () => {
 
   it("keeps a member of a brand on the same login", () => {
     const brandUser = toBrandUser(account, MARCA)
-    assert.equal(accountSide({ registration: null, brands: 1, invitations: 0 }), "brand")
-    assert.equal(accountSide({ registration: null, brands: 0, invitations: 1 }), "brand")
-    assert.equal(accountSide({ registration: registration({}), brands: 1, invitations: 0 }), "brand")
-    assert.equal(accountSide({ registration: null, brands: 0, invitations: 0 }), "creator")
-    assert.equal(accountSide({ registration: registration({}), brands: 0, invitations: 1 }), "creator")
+    assert.equal(accountSide({ registration: null, brands: 1, invitations: 0, pathname: "/dashboard" }), "brand")
+    assert.equal(accountSide({ registration: null, brands: 0, invitations: 1, pathname: "/dashboard" }), "brand")
+    assert.equal(accountSide({ registration: registration({}), brands: 1, invitations: 0, pathname: "/dashboard" }), "brand")
+    assert.equal(accountSide({ registration: null, brands: 0, invitations: 0, pathname: "/dashboard" }), "creator")
+    assert.equal(accountSide({ registration: registration({}), brands: 0, invitations: 1, pathname: "/dashboard" }), "creator")
 
     const creator = toCreatorUser(brandUser)
     assert.equal(creator.id, brandUser.id)

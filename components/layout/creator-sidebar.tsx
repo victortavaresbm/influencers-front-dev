@@ -2,7 +2,7 @@
 import { startTransition, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { CalendarDays, CircleDollarSign, LayoutDashboard, Megaphone, Search, type LucideIcon } from "lucide-react"
+import { CalendarDays, CircleDollarSign, LayoutDashboard, Megaphone, Search, Store, type LucideIcon } from "lucide-react"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Separator } from "@/components/ui/separator"
@@ -10,6 +10,8 @@ import { SidebarIconLink } from "@/components/layout/sidebar-icon"
 import { PartnerCommunitySwitcher } from "@/components/community/partner-community-switcher"
 import { usePartnerCommunity } from "@/lib/stores/partner-community"
 import { useAuthStore } from "@/lib/stores/auth"
+import { isRealUser } from "@/lib/auth/brand-user"
+import { BRAND_REGISTER_HOME } from "@/lib/auth/creator-routing"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { CREATORS } from "@/lib/mock-data/creators"
 import { DAY_HEALTH_LABEL, buildSchedule, scheduleAttention, todayIso } from "@/lib/schedule"
@@ -69,6 +71,9 @@ export function CreatorSidebar() {
             </>
           )}
         </nav>
+
+        {/* The same login creates a Marca and keeps the Creator app. */}
+        {isRealUser(user) && <SidebarIconLink href={BRAND_REGISTER_HOME} icon={Store} label={t("nav.createBrand")} />}
       </aside>
     </TooltipProvider>
   )
