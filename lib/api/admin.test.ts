@@ -1,7 +1,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError, type ApiContext } from "./client"
-import { ADMIN_PROBE_BRAND, MEMBER_INVITATIONS, REFUSAL_REASON_MAX, adminApi, brandProblems, decideBrandLead, isRefusalReason, joinFreeQuotas, leadSeals, probeAdmin, reaisToCents, toBrandAddress, type BrandLead } from "./admin"
+import { ADMIN_PROBE_BRAND, MEMBER_INVITATIONS, REFUSAL_REASON_MAX, adminApi, brandProblems, decideBrandLead, isRefusalReason, joinFreeQuotas, leadSeals, listAdminBrands, probeAdmin, reaisToCents, toBrandAddress, type BrandLead } from "./admin"
 import { defaultSeed, runSeed } from "../admin/seed"
 import { ADMIN_ERRORS, adminErrorMessage } from "../admin/errors"
 
@@ -138,6 +138,18 @@ describe("brand leads", () => {
     assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["GET /v1/identity/admin/brand-leads", "GET /v1/identity/admin/brand-leads?cursor=c1"])
     assert.deepEqual([...first.leads, ...second.leads].map((l) => l.id), [LEAD_A, LEAD_B])
     assert.equal(calls[0].headers["X-Marca-Id"], undefined)
+  })
+
+  it("o seletor de Marca lê todas as páginas de leads pela rota admin, sem PII", async () => {
+    const { calls, impl } = gateway([
+      [/brand-leads\?cursor=c1$/, 200, { leads: [lead(LEAD_B, { name: "B", status: "released" })] }],
+      [/brand-leads$/, 200, { leads: [lead(LEAD_A, { name: "A" })], nextCursor: "c1" }],
+    ])
+    assert.deepEqual(await listAdminBrands(ctx, impl), [
+      { id: LEAD_A, name: "A", status: "lead" },
+      { id: LEAD_B, name: "B", status: "released" },
+    ])
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["GET /v1/identity/admin/brand-leads", "GET /v1/identity/admin/brand-leads?cursor=c1"])
   })
 
   it("filtro de status manda ?status=", async () => {

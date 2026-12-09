@@ -310,6 +310,20 @@ export function joinFreeQuotas(leads: BrandLead[], quotas: MarcaFreeQuota[]) {
   return leads.map((lead) => ({ ...lead, freeQuota: byMarca.get(lead.id) }))
 }
 
+// Every Marca the gateway lists for the Admin, as the Marca picker needs them:
+// all the lead pages, any status. A Marca the Admin created is not a lead, so
+// the picker adds the registry's own.
+export async function listAdminBrands(ctx: ApiContext, f: Fetch = fetch) {
+  const brands: { id: string; name: string; status: LeadStatus }[] = []
+  let cursor: string | undefined
+  do {
+    const page = await adminApi.listBrandLeads(ctx, { cursor }, f)
+    brands.push(...page.leads.map(({ id, name, status }) => ({ id, name, status })))
+    cursor = page.nextCursor
+  } while (cursor)
+  return brands
+}
+
 // Releases or turns the lead down, then reads it again so the detail shows
 // the new status and decision. A failed action reads nothing.
 export async function decideBrandLead(ctx: ApiContext, brandId: string, decision: LeadDecisionInput, f: Fetch = fetch) {

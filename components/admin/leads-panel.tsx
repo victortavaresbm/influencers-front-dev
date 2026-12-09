@@ -10,7 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
-import { Field, Section, formatDate, useAdminAction, useAdminError } from "@/components/admin/admin-ui"
+import { Field, LEAD_STATUS_LABELS, Section, formatDate, useAdminAction, useAdminError } from "@/components/admin/admin-ui"
 import { MODULE_LABEL } from "@/components/admin/permissions-panel"
 import {
   LEAD_STATUSES,
@@ -32,13 +32,6 @@ import {
 import { ApiError, meContext } from "@/lib/api/client"
 import type { DemoRequest } from "@/lib/api/demo-request"
 import { useI18n, type MessageKey } from "@/lib/i18n"
-
-const STATUS_LABELS: Record<LeadStatus, string> = {
-  lead: "Lead",
-  demo_requested: "Demo pedida",
-  released: "Liberada",
-  not_released: "Não liberada",
-}
 
 const SEAL_LABELS: Record<LeadSeal, string> = {
   free_email: "E-mail gratuito",
@@ -164,13 +157,13 @@ export function LeadsPanel() {
       <div className="flex flex-wrap items-center gap-2">
         <Select value={filter} onValueChange={(next) => changeFilter((next as Filter | null) ?? ALL)}>
           <SelectTrigger className="w-48">
-            <SelectValue>{(value: Filter) => (value === ALL ? "Todas as situações" : STATUS_LABELS[value])}</SelectValue>
+            <SelectValue>{(value: Filter) => (value === ALL ? "Todas as situações" : LEAD_STATUS_LABELS[value])}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL}>Todas as situações</SelectItem>
             {LEAD_STATUSES.map((status) => (
               <SelectItem key={status} value={status}>
-                {STATUS_LABELS[status]}
+                {LEAD_STATUS_LABELS[status]}
               </SelectItem>
             ))}
           </SelectContent>
@@ -203,7 +196,7 @@ export function LeadsPanel() {
                   <div className="text-xs text-zinc-500">{formatCnpj(row.cnpj)}</div>
                 </TableCell>
                 <TableCell>
-                  <Badge variant={statusVariant(row.status)}>{STATUS_LABELS[row.status]}</Badge>
+                  <Badge variant={statusVariant(row.status)}>{LEAD_STATUS_LABELS[row.status]}</Badge>
                 </TableCell>
                 <TableCell>
                   <div>{row.owner.name}</div>
@@ -275,7 +268,7 @@ function LeadDetail({ lead, onDecided }: { lead: BrandLeadDetail; onDecided: (le
       <SheetHeader>
         <SheetTitle>{lead.name}</SheetTitle>
         <SheetDescription>
-          {STATUS_LABELS[lead.status]} · cadastro em {formatDate(lead.createdAt)}
+          {LEAD_STATUS_LABELS[lead.status]} · cadastro em {formatDate(lead.createdAt)}
         </SheetDescription>
       </SheetHeader>
       <div className="space-y-6 px-4 pb-6">
@@ -348,7 +341,7 @@ function LeadDetail({ lead, onDecided }: { lead: BrandLeadDetail; onDecided: (le
             <ul className="space-y-1.5 text-sm">
               {lead.decisions.map((decision) => (
                 <li key={`${decision.decidedAt}-${decision.action}`}>
-                  {formatDate(decision.decidedAt)}: {STATUS_LABELS[decision.action]}
+                  {formatDate(decision.decidedAt)}: {LEAD_STATUS_LABELS[decision.action]}
                   {decision.reason && ` (${decision.reason})`}
                 </li>
               ))}

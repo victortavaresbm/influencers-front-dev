@@ -1,11 +1,12 @@
 "use client"
-import { useCallback, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "@/components/ui/toast"
 import { adminErrorMessage } from "@/lib/admin/errors"
+import { listAdminBrands, type LeadStatus } from "@/lib/api/admin"
 import type { ApiContext } from "@/lib/api/client"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
@@ -73,32 +74,69 @@ export function Field({
   )
 }
 
-// Picks a Marca the panel knows. A Marca created elsewhere enters through
-// "Adicionar por id" on the Marcas tab.
+type BrandOption = { id: string; label: string }
+
+// Picks a Marca: the leads the gateway lists for the Admin plus the ones the
+// registry holds (created here or added by id; those are not leads). A lead
+// picked enters the registry with its id and name only, so the panels can
+// patch it after each action.
 export function BrandSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
-  const brands = useAdminRegistry((s) => s.brands)
+  const registry = useAdminRegistry((s) => s.brands)
+  const saveBrand = useAdminRegistry((s) => s.saveBrand)
+  const { run } = useAdminAction()
+  const [leads, setLeads] = useState<Awaited<ReturnType<typeof listAdminBrands>>>([])
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let current = true
+    void run("brands", (ctx) => listAdminBrands(ctx)).then((list) => {
+      if (!current) return
+      if (list) setLeads(list)
+      setLoading(false)
+    })
+    return () => {
+      current = false
+    }
+  }, [run])
+
+  const known = new Set(registry.map((b) => b.id))
+  const options: BrandOption[] = [
+    ...registry.map((b) => ({ id: b.id, label: b.address ? `${b.name} (${b.address})` : b.name })),
+    ...leads.filter((l) => !known.has(l.id)).map((l) => ({ id: l.id, label: `${l.name} (${LEAD_STATUS_LABELS[l.status]})` })),
+  ]
+
+  const pick = (id: string) => {
+    const lead = leads.find((l) => l.id === id)
+    if (lead && !known.has(id)) saveBrand({ id, name: lead.name, address: "", ownerEmail: "", plan: "", modules: [], suspended: false })
+    onChange(id)
+  }
+
+  const placeholder = loading ? "Carregando Marcas…" : options.length ? "Escolha a Marca" : "Nenhuma Marca encontrada"
+
   return (
     <div className="space-y-1.5">
       <Label>Marca</Label>
-      <Select value={value} onValueChange={(next) => onChange(typeof next === "string" ? next : "")}>
+      <Select value={value} onValueChange={(next) => pick(typeof next === "string" ? next : "")}>
         <SelectTrigger className="w-full">
-          <SelectValue placeholder={brands.length ? "Escolha a Marca" : "Nenhuma Marca no registro"}>
-            {(id) => {
-              const brand = brands.find((b) => b.id === id)
-              return brand ? `${brand.name} (${brand.address})` : "Escolha a Marca"
-            }}
-          </SelectValue>
+          <SelectValue placeholder={placeholder}>{(id) => options.find((o) => o.id === id)?.label ?? placeholder}</SelectValue>
         </SelectTrigger>
         <SelectContent>
-          {brands.map((brand) => (
-            <SelectItem key={brand.id} value={brand.id}>
-              {brand.name} ({brand.address})
+          {options.map((option) => (
+            <SelectItem key={option.id} value={option.id}>
+              {option.label}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
     </div>
   )
+}
+
+export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
+  lead: "Lead",
+  demo_requested: "Demo pedida",
+  released: "Liberada",
+  not_released: "Não liberada",
 }
 
 export function formatDate(iso: string) {
