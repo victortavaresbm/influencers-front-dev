@@ -2,9 +2,11 @@
 // creates Marcas, publishes the terms and sets up the coin offers. Pure
 // functions, so they run under `node --test` without Next.
 //
-// The gateway lists nothing for the Admin (no GET of Marcas or offers), so
-// the panel keeps what it created in the browser (lib/stores/admin.ts).
+// The gateway lists nothing for the Admin but the Marca leads (no GET of
+// Marcas or offers), so the panel keeps what it created in the browser
+// (lib/stores/admin.ts).
 import { ApiError, apiFetch, type ApiContext } from "./client"
+import type { DemoRequest } from "./demo-request"
 import type { Branding } from "./me"
 import { cnpjCharacters, isBrandCnpj } from "../validation/cnpj"
 
@@ -110,6 +112,71 @@ export interface CoinEntryResult {
   walletVersion: number
 }
 
+// --- Marca leads: the Marcas that signed themselves up. Brands the Admin
+// created are not leads. The lead holds CNPJ, WhatsApp and e-mail: it stays in
+// the panel's memory, never in the registry nor localStorage.
+
+export const LEAD_STATUSES = ["lead", "demo_requested", "released", "not_released"] as const
+export type LeadStatus = (typeof LEAD_STATUSES)[number]
+
+export interface BrandLead {
+  id: string
+  name: string
+  // 14 digits, unmasked.
+  cnpj: string
+  status: LeadStatus
+  whatsapp: string
+  website: string
+  kind: "brand" | "agency"
+  source: string
+  utm: { source: string; medium: string; campaign: string; term: string; content: string }
+  landingPage: string
+  createdAt: string
+  owner: { name: string; email: string }
+  // A flag only: nothing is blocked.
+  freeEmail: boolean
+  termsVersion: string
+  termsAcceptedAt?: string
+  marketingOptIn: boolean
+  // The demo request; absent until the lead asks.
+  answers?: DemoRequest & { requestedAt: string }
+}
+
+export interface LeadDecision {
+  action: "released" | "not_released"
+  // Empty on a release.
+  reason: string
+  decidedBy: string
+  decidedAt: string
+}
+
+export interface BrandLeadDetail extends BrandLead {
+  // Oldest first.
+  decisions: LeadDecision[]
+}
+
+export interface BrandLeadPage {
+  leads: BrandLead[]
+  // Absent on the last page.
+  nextCursor?: string
+}
+
+export interface BrandLeadQuery {
+  status?: LeadStatus
+  cursor?: string
+}
+
+export interface MarcaFreeQuota {
+  marcaId: string
+  searchesUsed: number
+  profilesUsed: number
+  searchesLeft: number
+  profilesLeft: number
+}
+
+// The social-listening reads at most this many Marcas per call.
+export const FREE_QUOTA_BATCH = 200
+
 const IDENTITY = "/v1/identity/admin"
 const FINANCE = "/v1/finance/admin"
 const enc = encodeURIComponent
@@ -125,6 +192,15 @@ export const adminPaths = {
   agencies: `${IDENTITY}/agencies`,
   agencyMember: (agencyId: string, memberId: string) => `${IDENTITY}/agencies/${enc(agencyId)}/members/${enc(memberId)}`,
   termsVersions: `${IDENTITY}/terms-versions`,
+  brandLeads: ({ status, cursor }: BrandLeadQuery) => {
+    const query = new URLSearchParams()
+    if (status) query.set("status", status)
+    if (cursor) query.set("cursor", cursor)
+    const search = query.toString()
+    return search ? `${IDENTITY}/brand-leads?${search}` : `${IDENTITY}/brand-leads`
+  },
+  brandLead: (brandId: string) => `${IDENTITY}/brand-leads/${enc(brandId)}`,
+  freeQuotas: (marcaIds: string[]) => `/v1/social-listening/admin/free-quotas?marcaIds=${marcaIds.map(enc).join(",")}`,
   discoveryLimit: (brandId: string) => `/v1/social-listening/admin/marcas/${enc(brandId)}/discovery-limit`,
   coinPrice: (action: string) => `${FINANCE}/coin-prices/${enc(action)}`,
   coinOffers: (kind: CoinOfferKind) => `${FINANCE}/coin-${kind}s`,
@@ -181,6 +257,36 @@ export const adminApi = {
     apiFetch<CoinEntryResult>(global(ctx), "POST", adminPaths.coinAdjustments(brandId), input, f),
   correctCpf: (ctx: ApiContext, creatorId: string, cpf: string, f: Fetch = fetch) =>
     apiFetch<void>(global(ctx), "PUT", adminPaths.creatorCpf(creatorId), { cpf }, f),
+  listBrandLeads: (ctx: ApiContext, query: BrandLeadQuery, f: Fetch = fetch) =>
+    apiFetch<BrandLeadPage>(global(ctx), "GET", adminPaths.brandLeads(query), undefined, f),
+  getBrandLead: (ctx: ApiContext, brandId: string, f: Fetch = fetch) =>
+    apiFetch<BrandLeadDetail>(global(ctx), "GET", adminPaths.brandLead(brandId), undefined, f),
+  listFreeQuotas: async (ctx: ApiContext, marcaIds: string[], f: Fetch = fetch) => {
+    const quotas: MarcaFreeQuota[] = []
+    for (let i = 0; i < marcaIds.length; i += FREE_QUOTA_BATCH) {
+      const path = adminPaths.freeQuotas(marcaIds.slice(i, i + FREE_QUOTA_BATCH))
+      const page = await apiFetch<{ freeQuotas: MarcaFreeQuota[] }>(global(ctx), "GET", path, undefined, f)
+      quotas.push(...page.freeQuotas)
+    }
+    return quotas
+  },
+}
+
+// The quota usage lives in the social-listening, the lead in the identity:
+// the list joins them by the Marca id. A lead without an answer has none.
+export function joinFreeQuotas(leads: BrandLead[], quotas: MarcaFreeQuota[]) {
+  const byMarca = new Map(quotas.map((quota) => [quota.marcaId, quota]))
+  return leads.map((lead) => ({ ...lead, freeQuota: byMarca.get(lead.id) }))
+}
+
+export type LeadSeal = "free_email" | "agency"
+
+// What the list flags on a lead. Flags only: nothing is blocked.
+export function leadSeals(lead: BrandLead) {
+  const seals: LeadSeal[] = []
+  if (lead.freeEmail) seals.push("free_email")
+  if (lead.kind === "agency") seals.push("agency")
+  return seals
 }
 
 // The CNPJ goes without punctuation; a blank plan is left out.
