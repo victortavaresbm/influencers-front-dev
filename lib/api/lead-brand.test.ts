@@ -4,6 +4,7 @@ import { ApiError, type ApiContext } from "./client"
 import { apiErrorMessage } from "./errors"
 import { ME_BRANDS, type LeadBrand } from "./me"
 import {
+  emailVerificationPrompt,
   emptyLeadBrandForm,
   leadBrandFieldError,
   leadBrandMissing,
@@ -196,10 +197,51 @@ describe("cadastro da Marca lead", () => {
   })
 
   it("erro diferente não recarrega nem seleciona", async () => {
-    const { impl } = gateway([[403, { code: "email_not_verified" }]])
+    const { calls, impl } = gateway([[403, { code: "email_not_verified" }]])
     const { events, deps: d } = deps(impl)
     const err = await registerLeadBrand(ctx, toSignUpLeadBrand(filled, "v1", null), d).catch((e: unknown) => e)
     assert.equal(apiErrorMessage(recordKey, err), "api.error.emailNotVerified")
+    assert.equal(calls.length, 1)
     assert.deepEqual(events, [])
+  })
+})
+
+describe("cadastro com e-mail não confirmado", () => {
+  const notVerified = new ApiError(403, "email_not_verified")
+
+  it("403 email_not_verified mostra o pedido de confirmação com reenvio", () => {
+    assert.equal(apiErrorMessage(recordKey, notVerified), "api.error.emailNotVerified")
+    assert.equal(emailVerificationPrompt(notVerified, "unverified"), "confirm")
+    assert.equal(emailVerificationPrompt(notVerified, undefined), "confirm")
+  })
+
+  it("e-mail já confirmado no Clerk, mas não na identity, pede para tentar de novo depois", () => {
+    assert.equal(emailVerificationPrompt(notVerified, "verified"), "wait")
+  })
+
+  it("outros erros não pedem confirmação", () => {
+    assert.equal(emailVerificationPrompt(new ApiError(422, "invalid_cnpj"), "unverified"), null)
+    assert.equal(emailVerificationPrompt(null, "unverified"), null)
+  })
+
+  it("depois de confirmar, tentar de novo reenvia o cadastro", async () => {
+    // The identity learns of the confirmation from Clerk's webhook: the first retry may still be refused.
+    const { calls, impl } = gateway([[403, { code: "email_not_verified" }]])
+    const { events, deps: d } = deps(impl)
+    const body = toSignUpLeadBrand(filled, "v1", null)
+    const brand = await registerLeadBrand(ctx, body, { ...d, emailJustVerified: true })
+    assert.equal(brand.id, NEW_BRAND.toUpperCase())
+    assert.equal(calls.length, 2)
+    assert.deepEqual(calls[1].body, calls[0].body)
+    assert.deepEqual(events, ["wait", "refresh", `select ${NEW_BRAND}`])
+  })
+
+  it("e-mail ainda não confirmado na identity desiste depois de algumas tentativas", async () => {
+    const { calls, impl } = gateway(Array.from({ length: 10 }, () => [403, { code: "email_not_verified" }] as [number, unknown]))
+    const err = await registerLeadBrand(ctx, toSignUpLeadBrand(filled, "v1", null), { ...deps(impl).deps, emailJustVerified: true }).catch(
+      (e: unknown) => e
+    )
+    assert.equal((err as ApiError).code, "email_not_verified")
+    assert.equal(calls.length, 3)
   })
 })
