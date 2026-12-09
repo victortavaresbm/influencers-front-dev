@@ -5,40 +5,16 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "@/components/ui/toast"
-import { ApiError, type ApiContext } from "@/lib/api/client"
+import { adminErrorMessage } from "@/lib/admin/errors"
+import type { ApiContext } from "@/lib/api/client"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n } from "@/lib/i18n"
 import { useAdminRegistry } from "@/lib/stores/admin"
 
-// The panel is an internal tool: its copy is pt-BR only.
-const ADMIN_ERRORS: Record<string, string> = {
-  admin_required: "Sua conta não é Admin da plataforma.",
-  second_factor_required: "Rotas de Admin exigem segundo fator. Ative um autenticador na sua conta e entre de novo.",
-  brand_address_taken: "Esse endereço já é ou já foi de uma Marca.",
-  invalid_brand_name: "Nome da Marca inválido.",
-  invalid_brand_address: "Endereço inválido: 3 a 63 letras, números e hífens.",
-  brand_not_found: "Marca não encontrada.",
-  unknown_plan: "Esse Plano não existe no identity.",
-  unknown_module: "Módulo fora do catálogo.",
-  plan_change_requires_confirmation: "A troca de Plano apaga ajustes manuais. Confirme para seguir.",
-  unknown_reason: "Motivo de suspensão inválido.",
-  terms_version_exists: "Essa versão dos termos já foi publicada. Publique outra.",
-  invalid_terms_version: "Versão vazia ou URL que não é https absoluta.",
-  invalid_coin_offer: "Nome (1 a 80), preço e moedas (mínimo 1) obrigatórios.",
-  invalid_coin_price: "O preço mínimo é 1 moeda.",
-  invalid_coin_adjustment: "Ajuste inválido: crédito exige validade futura; débito não leva validade.",
-  reason_required: "Informe o motivo.",
-  invalid_cpf: "CPF inválido.",
-  route_not_found: "O gateway não conhece essa rota neste ambiente.",
-}
-
 export function useAdminError() {
   const { t } = useI18n()
-  return useCallback((err: unknown) => {
-    const code = err instanceof ApiError ? err.code : ""
-    return ADMIN_ERRORS[code] ?? apiErrorMessage(t, err)
-  }, [t])
+  return useCallback((err: unknown) => adminErrorMessage(err) ?? apiErrorMessage(t, err), [t])
 }
 
 // Runs one admin call with a busy flag and a toast for the outcome. The call

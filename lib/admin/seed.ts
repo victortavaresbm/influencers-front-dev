@@ -49,7 +49,7 @@ export interface SeedCreated {
 }
 
 // Answers that mean "already there": the step is not an error.
-const ALREADY_THERE = new Set(["terms_version_exists", "brand_address_taken"])
+const ALREADY_THERE = new Set(["terms_version_exists", "brand_address_taken", "cnpj_taken"])
 
 export function defaultSeed(ownerEmail: string, today = new Date()): SeedInput {
   const month = today.toISOString().slice(0, 7)
@@ -64,7 +64,8 @@ export function defaultSeed(ownerEmail: string, today = new Date()): SeedInput {
       { name: "Pacote 100", priceCents: 2900, coins: 100 },
       { name: "Pacote 500", priceCents: 11900, coins: 500 },
     ],
-    brand: { name: "Marca Demo", address: "marca-demo", primaryColor: "#111111", ownerEmail },
+    // Synthetic CNPJ with valid check digits.
+    brand: { name: "Marca Demo", address: "marca-demo", primaryColor: "#111111", ownerEmail, cnpj: "11.222.333/0001-81" },
     enableAllModules: true,
     brandCoins: 1000,
     members: [],
