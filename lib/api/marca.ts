@@ -4,7 +4,7 @@ import { persist } from "zustand/middleware"
 import { ApiError, meContext } from "@/lib/api/client"
 import { loadLeadStatus, type BrandLeadStatus } from "@/lib/api/lead-status"
 import { loadMemberships, pickMarca, type MyBrand, type MyInvitation } from "@/lib/api/me"
-import { isLeadStatus, type BrandAccess } from "@/lib/brand-access"
+import { brandAccess, type BrandAccess } from "@/lib/brand-access"
 
 // The real account's Marcas, loaded from the identity after login. Only the
 // last used Marca is kept in the browser, as a preference: the active one is
@@ -81,7 +81,7 @@ export function useMarcaLeadPending() {
 export function useBrandAccess(): BrandAccess {
   const brand = useActiveBrand()
   const lead = useMarcaLead()
-  return { lead: isLeadStatus(lead?.status), modules: brand?.modules ?? [] }
+  return brandAccess(lead?.status, brand?.modules ?? [])
 }
 
 // refreshMemberships reloads the real account's Marcas and invitations. The

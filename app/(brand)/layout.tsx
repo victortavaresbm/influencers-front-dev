@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { useAuthStore } from "@/lib/stores/auth"
 import { BrandSidebar } from "@/components/layout/brand-sidebar"
 import { isRealUser } from "@/components/auth/clerk-bridge"
-import { LeadRouteGate } from "@/components/brand/lead-access"
+import { LeadRouteGate, ReleaseNotice } from "@/components/brand/lead-access"
 import { MarcaGate } from "@/components/marca/marca-gate"
 import { refreshLeadStatus, useMarcaLeadPending, useMarcaStore } from "@/lib/api/marca"
 import { useApi } from "@/lib/api/use-api"
@@ -47,6 +47,7 @@ export default function BrandLayout({ children }: { children: React.ReactNode })
       <main className="ml-14 flex min-h-screen min-w-0 flex-1 flex-col">
         <LeadRouteGate>{children}</LeadRouteGate>
       </main>
+      <ReleaseNotice />
     </div>
   )
 }

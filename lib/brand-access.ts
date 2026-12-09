@@ -34,6 +34,12 @@ export function isLeadStatus(status: LeadStatus | null | undefined) {
   return status === "lead" || status === "demo_requested" || status === "not_released"
 }
 
+// What the active Marca may open, from its lead status and Módulos. A status
+// not loaded yet locks nothing: the gateway still refuses.
+export function brandAccess(status: LeadStatus | null | undefined, modules: readonly string[]): BrandAccess {
+  return { lead: isLeadStatus(status), modules }
+}
+
 function under(pathname: string, href: string) {
   return pathname === href || pathname.startsWith(href + "/")
 }
@@ -53,4 +59,18 @@ export function demoCall(lead: BrandLeadStatus | null): "request" | "sent" | nul
   if (lead?.canRequestDemo) return "request"
   if (lead?.status === "demo_requested") return "sent"
   return null
+}
+
+// The last lead status seen in this browser, one key per Marca. Only the
+// status is kept: nothing about the Owner or the Marca.
+export const SEEN_LEAD_STATUS_KEY = "wesell-lead-status"
+
+// releaseNoticeDue records the status seen and tells whether the Marca was
+// just released: released now, lead before. A Marca seen released first (one
+// the Admin created) gets no notice, and a notice shows once.
+export function releaseNoticeDue(storage: Pick<Storage, "getItem" | "setItem">, marcaId: string, status: LeadStatus) {
+  const key = `${SEEN_LEAD_STATUS_KEY}:${marcaId}`
+  const seen = storage.getItem(key) as LeadStatus | null
+  if (seen !== status) storage.setItem(key, status)
+  return status === "released" && isLeadStatus(seen)
 }

@@ -2,7 +2,17 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import type { ApiContext } from "./api/client"
 import { BRAND_LEAD_PATH, loadLeadStatus } from "./api/lead-status"
-import { DEMO_REQUEST_HREF, LEAD_HOME_HREF, demoCall, isLeadStatus, routeLocked, type BrandAccess } from "./brand-access"
+import {
+  DEMO_REQUEST_HREF,
+  LEAD_HOME_HREF,
+  SEEN_LEAD_STATUS_KEY,
+  brandAccess,
+  demoCall,
+  isLeadStatus,
+  releaseNoticeDue,
+  routeLocked,
+  type BrandAccess,
+} from "./brand-access"
 import { DISCOVERY_HREF } from "./discovery/routes"
 
 const MARCA = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
@@ -83,5 +93,59 @@ describe("brand access", () => {
     assert.equal(demoCall({ status: "not_released", canRequestDemo: false }), null)
     assert.equal(demoCall({ status: "released", canRequestDemo: false }), null)
     assert.equal(demoCall(null), null)
+  })
+})
+
+// localStorage stand-in: only what releaseNoticeDue touches.
+function memoryStorage() {
+  const items = new Map<string, string>()
+  return {
+    items,
+    getItem: (key: string) => items.get(key) ?? null,
+    setItem: (key: string, value: string) => void items.set(key, value),
+  }
+}
+
+describe("release notice", () => {
+  it("status released depois de lead ou demo_requested mostra o aviso uma vez", () => {
+    for (const before of ["lead", "demo_requested"] as const) {
+      const storage = memoryStorage()
+      assert.equal(releaseNoticeDue(storage, MARCA, before), false)
+      assert.equal(releaseNoticeDue(storage, MARCA, "released"), true, before)
+      // The next entry already saw released: no notice again.
+      assert.equal(releaseNoticeDue(storage, MARCA, "released"), false, before)
+      // Only the status is kept, one key per Marca.
+      assert.deepEqual([...storage.items], [[`${SEEN_LEAD_STATUS_KEY}:${MARCA}`, "released"]])
+    }
+  })
+
+  it("Marca criada pelo Admin (sempre released) não mostra o aviso", () => {
+    const storage = memoryStorage()
+    assert.equal(releaseNoticeDue(storage, MARCA, "released"), false)
+    assert.equal(releaseNoticeDue(storage, MARCA, "released"), false)
+  })
+
+  it("o status visto é de cada Marca", () => {
+    const storage = memoryStorage()
+    const other = "0193a1b2-c3d4-7e5f-8a9b-ffffffffffff"
+    releaseNoticeDue(storage, MARCA, "lead")
+    assert.equal(releaseNoticeDue(storage, other, "released"), false)
+    assert.equal(releaseNoticeDue(storage, MARCA, "released"), true)
+  })
+
+  it("liberada depois de recusada também mostra o aviso", () => {
+    const storage = memoryStorage()
+    releaseNoticeDue(storage, MARCA, "not_released")
+    assert.equal(releaseNoticeDue(storage, MARCA, "released"), true)
+  })
+
+  it("depois da liberação a sidebar usa os Módulos novos", () => {
+    const before = brandAccess("demo_requested", ["social_listening"])
+    const after = brandAccess("released", ["social_listening", "gamification", "sales"])
+    assert.equal(routeLocked("/campaigns", before), true)
+    assert.deepEqual(after, { lead: false, modules: ["social_listening", "gamification", "sales"] })
+    for (const path of ["/campaigns", "/sales", "/crm", DISCOVERY_HREF]) assert.equal(routeLocked(path, after), false, path)
+    // Status not loaded yet: nothing locked, the gateway still refuses.
+    assert.equal(brandAccess(undefined, []).lead, false)
   })
 })
