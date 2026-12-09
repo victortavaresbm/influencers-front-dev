@@ -18,3 +18,10 @@ export function isValidCnpj(value: string) {
   }
   return check(12) === nums[12] && check(13) === nums[13]
 }
+
+// What a Marca's CNPJ must be today: the identity takes 14 digits only
+// (invalid_cnpj otherwise), so the 2026 alphanumeric CNPJ waits until it
+// accepts the new format.
+export function isBrandCnpj(value: string) {
+  return /^\d{14}$/.test(cnpjCharacters(value)) && isValidCnpj(value)
+}

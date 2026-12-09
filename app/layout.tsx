@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import { Inter } from "next/font/google"
 import { ClerkProvider } from "@clerk/nextjs"
 import { ClerkBridge } from "@/components/auth/clerk-bridge"
+import { VisitOriginCapture } from "@/components/auth/visit-origin-capture"
 import { clerkEnabled } from "@/lib/api/clerk"
 import { PreferencesSync } from "@/components/preferences-sync"
 import { Toaster } from "@/components/ui/toast"
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   const content = (
     <>
       <PreferencesSync />
+      <VisitOriginCapture />
       {children}
       <Toaster />
     </>

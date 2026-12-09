@@ -1,6 +1,6 @@
 "use client"
-import { ApiError } from "@/lib/api/client"
-import type { MessageKey } from "@/lib/i18n"
+import { ApiError } from "./client"
+import type { MessageKey } from "../i18n"
 
 const KNOWN: Record<string, MessageKey> = {
   module_disabled: "api.error.moduleDisabled",
@@ -19,6 +19,13 @@ const KNOWN: Record<string, MessageKey> = {
   terms_acceptance_required: "api.error.termsAcceptanceRequired",
   birth_date_required: "creatorRegister.consents.birthDateRequired",
   birth_date_invalid: "creatorRegister.consents.birthDateRequired",
+  invalid_cnpj: "api.error.invalidCnpj",
+  // Never names the other Marca nor its Owner: points to asking the Owner.
+  cnpj_taken: "api.error.cnpjTaken",
+  email_not_verified: "api.error.emailNotVerified",
+  user_not_registered: "api.error.userNotRegistered",
+  brand_address_taken: "api.error.brandAddressTaken",
+  invalid_brand_name: "api.error.invalidBrandName",
 }
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
