@@ -1,14 +1,15 @@
 "use client"
-import { useEffect, useState } from "react"
+import { startTransition, useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { CalendarCheck, CheckCircle2, Lock, Search } from "lucide-react"
+import { CalendarCheck, CheckCircle2, Lock, Search, Sparkles } from "lucide-react"
 import { TopBar } from "@/components/layout/top-bar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { useActiveBrand, useBrandAccess, useMarcaLead } from "@/lib/api/marca"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { refreshMemberships, useActiveBrand, useBrandAccess, useMarcaLead, useMarcaStore } from "@/lib/api/marca"
 import { useApi } from "@/lib/api/use-api"
-import { DEMO_REQUEST_HREF, demoCall, routeLocked } from "@/lib/brand-access"
+import { DEMO_REQUEST_HREF, demoCall, releaseNoticeDue, routeLocked } from "@/lib/brand-access"
 import { DISCOVERY_HREF } from "@/lib/discovery/routes"
 import { useI18n } from "@/lib/i18n"
 import { balanceLabel, fetchFreeQuota, type Balance } from "@/lib/meta-discovery/api"
@@ -100,5 +101,47 @@ export function LeadHome() {
         </Card>
       </div>
     </>
+  )
+}
+
+// Shown once when the Marca enters released after being a lead. The Marcas
+// reload with it, so the sidebar and home use the Módulos of the new Plano.
+export function ReleaseNotice() {
+  const { t } = useI18n()
+  const { getToken } = useApi()
+  const brand = useActiveBrand()
+  const marcaId = useMarcaStore((state) => state.marcaId)
+  const status = useMarcaLead()?.status
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    if (!marcaId || !status) return
+    let due = false
+    try {
+      due = releaseNoticeDue(window.localStorage, marcaId, status)
+    } catch {
+      // Storage blocked: no way to show it only once, so it stays hidden.
+      return
+    }
+    if (!due) return
+    startTransition(() => setOpen(true))
+    void refreshMemberships(getToken)
+  }, [marcaId, status, getToken])
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Sparkles className="size-4" /> {t("lead.released.title")}
+          </DialogTitle>
+          <DialogDescription>{t("lead.released.description", { brand: brand?.name ?? "" })}</DialogDescription>
+          <p className="text-sm text-muted-foreground">{t("lead.released.coins")}</p>
+        </DialogHeader>
+        <DialogFooter>
+          <Button onClick={() => setOpen(false)}>{t("lead.released.start")}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
