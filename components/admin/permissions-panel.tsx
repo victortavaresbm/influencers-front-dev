@@ -56,7 +56,7 @@ export function PermissionsPanel() {
           <DiscoverySection brandId={brand.id} />
         </div>
       ) : (
-        <p className="text-sm text-zinc-500">Escolha uma Marca. Crie ou adicione Marcas na aba Marcas.</p>
+        <p className="text-sm text-zinc-500">Busque e escolha uma Marca.</p>
       )}
     </div>
   )

@@ -3,9 +3,9 @@ import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import type { CoinOffer, CoinOfferKind, CoinPrice, ModuleKey, TermsVersion } from "@/lib/api/admin"
 
-// What the Admin created from this browser. The gateway lists nothing for the
-// Admin, so this registry is how the panel remembers ids (Marca, offer) for
-// the next action. It is a convenience, never the source of truth: a Marca
+// What the Admin created or picked from this browser. The gateway lists the
+// Marcas but not the offers, so this registry is how the panel remembers ids
+// (Marca, offer) for the next action. It is a convenience, never the source of truth: a Marca
 // created elsewhere is added by id.
 export interface RegistryBrand {
   id: string
