@@ -23,6 +23,8 @@ export const ADMIN_ERRORS: Record<string, string> = {
   invalid_coin_price: "O preço mínimo é 1 moeda.",
   invalid_coin_adjustment: "Ajuste inválido: crédito exige validade futura; débito não leva validade.",
   reason_required: "Informe o motivo.",
+  brand_already_released: "Essa Marca já está liberada. Recarregue o detalhe.",
+  brand_already_not_released: "Essa Marca já foi recusada; o primeiro motivo fica. Só a liberação desfaz a recusa.",
   invalid_cpf: "CPF inválido.",
   invalid_cursor: "A lista de leads mudou de página. Recarregue a lista.",
   invalid_query: "Filtro inválido na lista de leads.",

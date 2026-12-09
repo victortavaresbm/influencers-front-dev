@@ -2,22 +2,34 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
-import { Section, formatDate, useAdminAction, useAdminError } from "@/components/admin/admin-ui"
+import { Field, Section, formatDate, useAdminAction, useAdminError } from "@/components/admin/admin-ui"
+import { MODULE_LABEL } from "@/components/admin/permissions-panel"
 import {
   LEAD_STATUSES,
+  MODULE_KEYS,
+  REFUSAL_REASON_MAX,
   adminApi,
+  decideBrandLead,
+  isRefusalReason,
   joinFreeQuotas,
   leadSeals,
   type BrandLead,
   type BrandLeadDetail,
+  type LeadDecision,
+  type LeadDecisionInput,
   type LeadSeal,
   type LeadStatus,
+  type ModuleKey,
 } from "@/lib/api/admin"
-import { meContext } from "@/lib/api/client"
+import { ApiError, meContext } from "@/lib/api/client"
 import type { DemoRequest } from "@/lib/api/demo-request"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 
@@ -138,6 +150,12 @@ export function LeadsPanel() {
     if (lead) setDetail(lead)
   }
 
+  // The reloaded lead replaces the detail and its row's status.
+  const decided = (lead: BrandLeadDetail) => {
+    setDetail(lead)
+    setRows((current) => current.map((row) => (row.id === lead.id ? { ...row, status: lead.status } : row)))
+  }
+
   return (
     <Section
       title="Marcas lead"
@@ -228,7 +246,7 @@ export function LeadsPanel() {
       )}
 
       <Sheet open={detail !== null} onOpenChange={(isOpen) => !isOpen && setDetail(null)}>
-        <SheetContent className="overflow-y-auto">{detail && <LeadDetail lead={detail} />}</SheetContent>
+        <SheetContent className="overflow-y-auto">{detail && <LeadDetail lead={detail} onDecided={decided} />}</SheetContent>
       </Sheet>
     </Section>
   )
@@ -243,8 +261,9 @@ function Item({ label, children }: { label: string; children: React.ReactNode })
   )
 }
 
-function LeadDetail({ lead }: { lead: BrandLeadDetail }) {
+function LeadDetail({ lead, onDecided }: { lead: BrandLeadDetail; onDecided: (lead: BrandLeadDetail) => void }) {
   const { t } = useI18n()
+  const [deciding, setDeciding] = useState<LeadDecision["action"] | null>(null)
   const answer = (value: string, kind: "text" | "option" | "range") => {
     if (kind === "text" || !value) return value
     if (kind === "range" && value !== "undisclosed") return value.replace("-", "–")
@@ -260,6 +279,16 @@ function LeadDetail({ lead }: { lead: BrandLeadDetail }) {
         </SheetDescription>
       </SheetHeader>
       <div className="space-y-6 px-4 pb-6">
+        {/* Release frees a lead, a demo request or a refusal; only a lead not yet decided can be turned down. */}
+        <div className="flex gap-2">
+          {lead.status !== "released" && <Button onClick={() => setDeciding("released")}>Liberar</Button>}
+          {(lead.status === "lead" || lead.status === "demo_requested") && (
+            <Button variant="destructive" onClick={() => setDeciding("not_released")}>
+              Recusar
+            </Button>
+          )}
+        </div>
+
         <section className="space-y-2">
           <h3 className="font-medium">Cadastro</h3>
           <dl className="space-y-1.5">
@@ -327,6 +356,140 @@ function LeadDetail({ lead }: { lead: BrandLeadDetail }) {
           )}
         </section>
       </div>
+      {deciding && (
+        <DecisionDialog
+          lead={lead}
+          action={deciding}
+          onClose={() => setDeciding(null)}
+          onDecided={(next) => {
+            setDeciding(null)
+            onDecided(next)
+          }}
+        />
+      )}
     </>
+  )
+}
+
+// Flows 5 and 6: release with the Plan and Modules in one action, or turn
+// down with a reason. Either way the detail reloads with the new decision.
+function DecisionDialog({
+  lead,
+  action,
+  onClose,
+  onDecided,
+}: {
+  lead: BrandLeadDetail
+  action: LeadDecision["action"]
+  onClose: () => void
+  onDecided: (lead: BrandLeadDetail) => void
+}) {
+  const { getToken } = useAdminAction()
+  const errorMessage = useAdminError()
+  const [busy, setBusy] = useState(false)
+  const [plan, setPlan] = useState("")
+  // null: the Plan's Modules. A list, even empty: exactly these.
+  const [modules, setModules] = useState<ModuleKey[] | null>(null)
+  const [reason, setReason] = useState("")
+  const [reasonRejected, setReasonRejected] = useState(false)
+
+  const releasing = action === "released"
+  const reasonInvalid = reasonRejected || (reason !== "" && !isRefusalReason(reason))
+  const ready = releasing || isRefusalReason(reason)
+
+  const toggle = (module: ModuleKey, on: boolean) =>
+    setModules((current) => (on ? [...(current ?? []), module] : (current ?? []).filter((m) => m !== module)))
+
+  const modulesHint =
+    modules === null
+      ? plan.trim()
+        ? `Liga os Módulos do Plano ${plan.trim()}.`
+        : "Sem Plano: nenhum Módulo é ligado."
+      : modules.length === 0
+        ? "Nenhum Módulo é ligado."
+        : "Liga só os Módulos marcados, como ajuste manual."
+
+  const submit = async () => {
+    const decision: LeadDecisionInput = releasing
+      ? { action, plan, ...(modules ? { modules } : {}) }
+      : { action, reason }
+    setBusy(true)
+    setReasonRejected(false)
+    try {
+      const next = await decideBrandLead(await meContext(getToken), lead.id, decision)
+      toast.add({ type: "success", title: releasing ? `${lead.name} liberada.` : `${lead.name} recusada.` })
+      onDecided(next)
+    } catch (err) {
+      toast.add({ type: "error", title: errorMessage(err) })
+      if (err instanceof ApiError && err.field === "reason") setReasonRejected(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {releasing ? "Liberar" : "Recusar"} {lead.name}
+          </DialogTitle>
+          <DialogDescription>
+            {releasing
+              ? "Define o Plano e os Módulos e libera o acesso de todos os Membros."
+              : "A Marca fica não liberada, mantém o login e a cota restante e não pode pedir outra demonstração. Só a liberação desfaz."}
+          </DialogDescription>
+        </DialogHeader>
+
+        {releasing ? (
+          <div className="space-y-3">
+            <Field label="Chave do Plano" hint="Vazio para nenhum Plano." value={plan} maxLength={100} onChange={(e) => setPlan(e.target.value)} />
+            <Label className="flex items-center gap-2">
+              <Checkbox checked={modules !== null} onCheckedChange={(on) => setModules(on === true ? [] : null)} />
+              Escolher os Módulos à mão
+            </Label>
+            {modules !== null && (
+              <ul className="space-y-2 pl-6">
+                {MODULE_KEYS.map((module) => (
+                  <li key={module}>
+                    <Label className="flex items-center gap-2">
+                      <Checkbox checked={modules.includes(module)} onCheckedChange={(on) => toggle(module, on === true)} />
+                      {MODULE_LABEL[module]}
+                    </Label>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-xs text-zinc-500">{modulesHint}</p>
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <Label htmlFor="refusal-reason">Motivo</Label>
+            <Textarea
+              id="refusal-reason"
+              value={reason}
+              maxLength={REFUSAL_REASON_MAX}
+              aria-invalid={reasonInvalid || undefined}
+              onChange={(e) => {
+                setReason(e.target.value)
+                setReasonRejected(false)
+              }}
+            />
+            <p className="text-xs text-zinc-500">
+              Só o Admin vê o motivo. {reason.trim().length}/{REFUSAL_REASON_MAX} caracteres.
+            </p>
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Cancelar
+          </Button>
+          <Button variant={releasing ? "default" : "destructive"} disabled={!ready || busy} onClick={() => void submit()}>
+            {releasing ? "Liberar" : "Recusar"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

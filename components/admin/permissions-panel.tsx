@@ -19,7 +19,7 @@ import {
 } from "@/lib/api/admin"
 import { useAdminRegistry } from "@/lib/stores/admin"
 
-const MODULE_LABEL: Record<ModuleKey, string> = {
+export const MODULE_LABEL: Record<ModuleKey, string> = {
   finance: "Comissões e financeiro",
   gamification: "Gamificação",
   materials: "Materiais",

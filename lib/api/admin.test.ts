@@ -1,7 +1,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import type { ApiContext } from "./client"
-import { ADMIN_PROBE_BRAND, MEMBER_INVITATIONS, adminApi, brandProblems, joinFreeQuotas, leadSeals, probeAdmin, reaisToCents, toBrandAddress, type BrandLead } from "./admin"
+import { ApiError, type ApiContext } from "./client"
+import { ADMIN_PROBE_BRAND, MEMBER_INVITATIONS, REFUSAL_REASON_MAX, adminApi, brandProblems, decideBrandLead, isRefusalReason, joinFreeQuotas, leadSeals, probeAdmin, reaisToCents, toBrandAddress, type BrandLead } from "./admin"
 import { defaultSeed, runSeed } from "../admin/seed"
 import { ADMIN_ERRORS, adminErrorMessage } from "../admin/errors"
 
@@ -197,6 +197,88 @@ describe("brand leads", () => {
       assert.equal(adminErrorMessage(err), ADMIN_ERRORS[code], code)
       assert.ok(ADMIN_ERRORS[code])
     }
+  })
+})
+
+describe("lead decisions", () => {
+  const LEAD = "01930000-0000-7000-8000-00000000000c"
+
+  it("liberar chama POST /v1/identity/admin/brands/{id}/release com plan e modules", async () => {
+    const { calls, impl } = gateway([[/./, 200, { id: LEAD, status: "released", plan: "pro", modules: ["finance", "sales"] }]])
+    const released = await adminApi.releaseBrand(ctx, LEAD, { plan: " pro ", modules: ["sales", "finance"] }, impl)
+    assert.equal(`${calls[0].method} ${calls[0].path}`, `POST /v1/identity/admin/brands/${LEAD}/release`)
+    assert.deepEqual(calls[0].body, { plan: "pro", modules: ["sales", "finance"] })
+    assert.equal(calls[0].headers["X-Marca-Id"], undefined)
+    assert.deepEqual(released, { id: LEAD, status: "released", plan: "pro", modules: ["finance", "sales"] })
+  })
+
+  it("liberar sem modules leva os do Plano; [] não liga nenhum", async () => {
+    const { calls, impl } = gateway([[/./, 200, { id: LEAD, status: "released", plan: "pro", modules: [] }]])
+    await adminApi.releaseBrand(ctx, LEAD, { plan: "pro" }, impl)
+    await adminApi.releaseBrand(ctx, LEAD, { plan: "pro", modules: [] }, impl)
+    assert.deepEqual(calls.map((c) => c.body), [{ plan: "pro" }, { plan: "pro", modules: [] }])
+  })
+
+  it("Plano vazio com Módulos manuais é aceito", async () => {
+    const { calls, impl } = gateway([[/./, 200, { id: LEAD, status: "released", plan: "", modules: ["materials"] }]])
+    const released = await adminApi.releaseBrand(ctx, LEAD, { plan: "  ", modules: ["materials"] }, impl)
+    assert.deepEqual(calls[0].body, { plan: "", modules: ["materials"] })
+    assert.equal(released.plan, "")
+  })
+
+  it("recusar chama POST .../refuse com reason", async () => {
+    const { calls, impl } = gateway([[/./, 200, { id: LEAD, status: "not_released" }]])
+    const refused = await adminApi.refuseBrand(ctx, LEAD, "  concorrente  ", impl)
+    assert.equal(`${calls[0].method} ${calls[0].path}`, `POST /v1/identity/admin/brands/${LEAD}/refuse`)
+    assert.deepEqual(calls[0].body, { reason: "concorrente" })
+    assert.equal(calls[0].headers["X-Marca-Id"], undefined)
+    assert.equal(refused.status, "not_released")
+  })
+
+  it("o motivo tem de 1 a 500 caracteres", () => {
+    assert.ok(isRefusalReason("concorrente"))
+    assert.ok(isRefusalReason("a".repeat(REFUSAL_REASON_MAX)))
+    assert.ok(!isRefusalReason("   "))
+    assert.ok(!isRefusalReason("a".repeat(REFUSAL_REASON_MAX + 1)))
+  })
+
+  it("400 reason_required marca o motivo", async () => {
+    const { impl } = gateway([[/./, 400, { code: "reason_required", field: "reason" }]])
+    const err = await adminApi.refuseBrand(ctx, LEAD, "x", impl).catch((e: unknown) => e)
+    assert.ok(err instanceof ApiError)
+    assert.equal(err.field, "reason")
+    assert.equal(adminErrorMessage(err), ADMIN_ERRORS.reason_required)
+  })
+
+  it("409 brand_already_released e brand_already_not_released mostram a mensagem", async () => {
+    const cases: [string, (f: typeof fetch) => Promise<unknown>][] = [
+      ["brand_already_released", (f) => adminApi.releaseBrand(ctx, LEAD, { plan: "pro" }, f)],
+      ["brand_already_released", (f) => adminApi.refuseBrand(ctx, LEAD, "concorrente", f)],
+      ["brand_already_not_released", (f) => adminApi.refuseBrand(ctx, LEAD, "concorrente", f)],
+    ]
+    for (const [code, call] of cases) {
+      const { impl } = gateway([[/./, 409, { code }]])
+      const err = await call(impl).catch((e: unknown) => e)
+      assert.ok(ADMIN_ERRORS[code], code)
+      assert.equal(adminErrorMessage(err), ADMIN_ERRORS[code], code)
+    }
+  })
+
+  it("depois da ação o detalhe recarrega as decisions", async () => {
+    const decision = { action: "not_released", reason: "concorrente", decidedBy: "user_admin", decidedAt: "2026-12-08T10:00:00Z" }
+    const { calls, impl } = gateway([
+      [/^POST .*\/refuse$/, 200, { id: LEAD, status: "not_released" }],
+      [/^GET .*\/brand-leads\//, 200, { id: LEAD, status: "not_released", decisions: [decision] }],
+    ])
+    const detail = await decideBrandLead(ctx, LEAD, { action: "not_released", reason: "concorrente" }, impl)
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), [`POST /v1/identity/admin/brands/${LEAD}/refuse`, `GET /v1/identity/admin/brand-leads/${LEAD}`])
+    assert.deepEqual(detail.decisions, [decision])
+  })
+
+  it("uma ação recusada não recarrega o detalhe", async () => {
+    const { calls, impl } = gateway([[/./, 409, { code: "brand_already_released" }]])
+    await assert.rejects(decideBrandLead(ctx, LEAD, { action: "released", plan: "pro" }, impl))
+    assert.equal(calls.length, 1)
   })
 })
 
