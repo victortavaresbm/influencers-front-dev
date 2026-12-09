@@ -174,6 +174,31 @@ export interface MarcaFreeQuota {
   profilesLeft: number
 }
 
+// The Admin's decision on a lead. A release sets the Plan ("" for none) and
+// the Modules: absent takes the Plan's, [] enables none. A refusal carries a
+// reason only the Admin ever sees.
+export interface ReleaseBrandInput {
+  plan: string
+  modules?: ModuleKey[]
+}
+
+export interface BrandRelease {
+  id: string
+  status: "released"
+  plan: string
+  // Enabled Modules, sorted.
+  modules: ModuleKey[]
+}
+
+export interface BrandRefusal {
+  id: string
+  status: "not_released"
+}
+
+export type LeadDecisionInput = ({ action: "released" } & ReleaseBrandInput) | { action: "not_released"; reason: string }
+
+export const REFUSAL_REASON_MAX = 500
+
 // The social-listening reads at most this many Marcas per call.
 export const FREE_QUOTA_BATCH = 200
 
@@ -184,6 +209,8 @@ const enc = encodeURIComponent
 export const adminPaths = {
   // v2 asks the CNPJ; v1 leaves the identity once the panel moves off it.
   brands: "/v2/identity/admin/brands",
+  release: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/release`,
+  refuse: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/refuse`,
   brandAddress: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/address`,
   planPreview: (brandId: string, plan: string) => `${IDENTITY}/brands/${enc(brandId)}/plan/preview?plan=${enc(plan)}`,
   plan: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/plan`,
@@ -261,6 +288,10 @@ export const adminApi = {
     apiFetch<BrandLeadPage>(global(ctx), "GET", adminPaths.brandLeads(query), undefined, f),
   getBrandLead: (ctx: ApiContext, brandId: string, f: Fetch = fetch) =>
     apiFetch<BrandLeadDetail>(global(ctx), "GET", adminPaths.brandLead(brandId), undefined, f),
+  releaseBrand: (ctx: ApiContext, brandId: string, { plan, modules }: ReleaseBrandInput, f: Fetch = fetch) =>
+    apiFetch<BrandRelease>(global(ctx), "POST", adminPaths.release(brandId), modules ? { plan: plan.trim(), modules } : { plan: plan.trim() }, f),
+  refuseBrand: (ctx: ApiContext, brandId: string, reason: string, f: Fetch = fetch) =>
+    apiFetch<BrandRefusal>(global(ctx), "POST", adminPaths.refuse(brandId), { reason: reason.trim() }, f),
   listFreeQuotas: async (ctx: ApiContext, marcaIds: string[], f: Fetch = fetch) => {
     const quotas: MarcaFreeQuota[] = []
     for (let i = 0; i < marcaIds.length; i += FREE_QUOTA_BATCH) {
@@ -277,6 +308,19 @@ export const adminApi = {
 export function joinFreeQuotas(leads: BrandLead[], quotas: MarcaFreeQuota[]) {
   const byMarca = new Map(quotas.map((quota) => [quota.marcaId, quota]))
   return leads.map((lead) => ({ ...lead, freeQuota: byMarca.get(lead.id) }))
+}
+
+// Releases or turns the lead down, then reads it again so the detail shows
+// the new status and decision. A failed action reads nothing.
+export async function decideBrandLead(ctx: ApiContext, brandId: string, decision: LeadDecisionInput, f: Fetch = fetch) {
+  if (decision.action === "released") await adminApi.releaseBrand(ctx, brandId, decision, f)
+  else await adminApi.refuseBrand(ctx, brandId, decision.reason, f)
+  return adminApi.getBrandLead(ctx, brandId, f)
+}
+
+export function isRefusalReason(reason: string) {
+  const text = reason.trim()
+  return text.length > 0 && text.length <= REFUSAL_REASON_MAX
 }
 
 export type LeadSeal = "free_email" | "agency"
