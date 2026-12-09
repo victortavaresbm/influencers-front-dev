@@ -56,11 +56,15 @@ export interface RegisterDeps {
   select: (id: string) => boolean
   wait?: (ms: number) => Promise<void>
   fetchImpl?: typeof fetch
+  // The User just confirmed the e-mail in Clerk: the identity may still say
+  // email_not_verified until Clerk's webhook arrives, so the call goes again.
+  emailJustVerified?: boolean
 }
 
 // The identity stores the User from Clerk's webhook: right after the sign-up
 // it may not be there yet (user_not_registered), so the call goes again.
 const USER_NOT_REGISTERED = "user_not_registered"
+const EMAIL_NOT_VERIFIED = "email_not_verified"
 const ATTEMPTS = 3
 const RETRY_DELAY_MS = 1500
 
@@ -68,13 +72,14 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 // Creates the lead Marca, then reloads the Marcas and makes it the active one.
 export async function registerLeadBrand(ctx: ApiContext, body: SignUpLeadBrand, deps: RegisterDeps) {
-  const { wait = sleep, fetchImpl = fetch } = deps
+  const { wait = sleep, fetchImpl = fetch, emailJustVerified = false } = deps
+  const transient = (code: string) => code === USER_NOT_REGISTERED || (emailJustVerified && code === EMAIL_NOT_VERIFIED)
   let brand: LeadBrand | undefined
   for (let attempt = 1; !brand; attempt++) {
     try {
       brand = await signUpLeadBrand(ctx, body, fetchImpl)
     } catch (err) {
-      if (!(err instanceof ApiError) || err.code !== USER_NOT_REGISTERED || attempt >= ATTEMPTS) throw err
+      if (!(err instanceof ApiError) || !transient(err.code) || attempt >= ATTEMPTS) throw err
       await wait(RETRY_DELAY_MS * attempt)
     }
   }
@@ -98,4 +103,15 @@ export function leadBrandFieldError(err: unknown) {
 // The terms changed while the form was open: load the current ones and ask again.
 export function termsChanged(err: unknown) {
   return err instanceof ApiError && err.code === "terms_version_outdated"
+}
+
+// What the sign-up asks after 403 email_not_verified, from the e-mail's
+// status in Clerk: "confirm" sends a code and asks for it; "wait" means Clerk
+// already has it confirmed but the identity has not heard yet (it learns from
+// Clerk's user.updated webhook), so only trying again later helps.
+export type EmailVerificationPrompt = "confirm" | "wait"
+
+export function emailVerificationPrompt(err: unknown, clerkStatus: string | null | undefined): EmailVerificationPrompt | null {
+  if (!(err instanceof ApiError) || err.code !== EMAIL_NOT_VERIFIED) return null
+  return clerkStatus === "verified" ? "wait" : "confirm"
 }

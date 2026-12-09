@@ -8,6 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { EmailConfirmation } from "@/components/auth/email-confirmation"
+import { clerkEnabled } from "@/lib/api/clerk"
 import { meContext } from "@/lib/api/client"
 import { loadCurrentTerms, type TermsVersion } from "@/lib/api/creator-registration"
 import { apiErrorMessage } from "@/lib/api/errors"
@@ -95,8 +97,9 @@ export default function BrandRegisterPage() {
     setTermsLoad((n) => n + 1)
   }
 
-  const submit = async (event: React.FormEvent) => {
-    event.preventDefault()
+  // emailJustVerified: the User confirmed the e-mail after email_not_verified,
+  // and the same form goes again.
+  const send = async (emailJustVerified: boolean) => {
     const missing = leadBrandMissing(form)
     setInvalid(missing)
     setSubmitError(null)
@@ -106,6 +109,7 @@ export default function BrandRegisterPage() {
       await registerLeadBrand(await meContext(getToken), toSignUpLeadBrand(form, terms.version, readVisitOrigin()), {
         refresh: () => refreshMemberships(getToken),
         select: (id) => useMarcaStore.getState().select(id),
+        emailJustVerified,
       })
       try {
         forgetVisitOrigin(window.sessionStorage)
@@ -129,6 +133,11 @@ export default function BrandRegisterPage() {
       setSubmitError(err)
       setSaving(false)
     }
+  }
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault()
+    void send(false)
   }
 
   // A sign-up error about a field shows under it; the rest under the form.
@@ -217,6 +226,7 @@ export default function BrandRegisterPage() {
             </Label>
 
             {submitError && !submitField ? <p className="text-xs text-red-600">{apiErrorMessage(t, submitError)}</p> : null}
+            {clerkEnabled ? <EmailConfirmation error={submitError} onConfirmed={() => void send(true)} /> : null}
 
             <Button type="submit" className="w-full" disabled={saving || !terms}>
               {saving ? t("brandRegister.saving") : t("brandRegister.submit")}
