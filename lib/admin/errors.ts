@@ -24,6 +24,8 @@ export const ADMIN_ERRORS: Record<string, string> = {
   invalid_coin_adjustment: "Ajuste inválido: crédito exige validade futura; débito não leva validade.",
   reason_required: "Informe o motivo.",
   invalid_cpf: "CPF inválido.",
+  invalid_cursor: "A lista de leads mudou de página. Recarregue a lista.",
+  invalid_query: "Filtro inválido na lista de leads.",
   route_not_found: "O gateway não conhece essa rota neste ambiente.",
 }
 

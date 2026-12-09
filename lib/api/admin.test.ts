@@ -1,7 +1,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import type { ApiContext } from "./client"
-import { ADMIN_PROBE_BRAND, MEMBER_INVITATIONS, adminApi, brandProblems, probeAdmin, reaisToCents, toBrandAddress } from "./admin"
+import { ADMIN_PROBE_BRAND, MEMBER_INVITATIONS, adminApi, brandProblems, joinFreeQuotas, leadSeals, probeAdmin, reaisToCents, toBrandAddress, type BrandLead } from "./admin"
 import { defaultSeed, runSeed } from "../admin/seed"
 import { ADMIN_ERRORS, adminErrorMessage } from "../admin/errors"
 
@@ -93,6 +93,110 @@ describe("admin routes", () => {
     await adminApi.createOffer(ctx, "plan", { name: "P", priceCents: 100, coins: 1 }, impl)
     await adminApi.deactivateOffer(ctx, "pack", "abc", impl)
     assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["POST /v1/finance/admin/coin-plans", "DELETE /v1/finance/admin/coin-packs/abc"])
+  })
+})
+
+describe("brand leads", () => {
+  const LEAD_A = "01930000-0000-7000-8000-00000000000a"
+  const LEAD_B = "01930000-0000-7000-8000-00000000000b"
+  const lead = (id: string, overrides: Partial<BrandLead> = {}): BrandLead => ({
+    id,
+    name: "Marca Lead",
+    cnpj: "11222333000181",
+    status: "lead",
+    whatsapp: "+5511999990000",
+    website: "https://marca.example.com",
+    kind: "brand",
+    source: "https://google.com/",
+    utm: { source: "google", medium: "cpc", campaign: "lancamento", term: "", content: "" },
+    landingPage: "/cadastro",
+    createdAt: "2026-12-01T12:00:00Z",
+    owner: { name: "Dona", email: "dona@marca.example.com" },
+    freeEmail: false,
+    termsVersion: "2026-12",
+    termsAcceptedAt: "2026-12-01T12:00:00Z",
+    marketingOptIn: false,
+    ...overrides,
+  })
+  const quota = (marcaId: string, searchesUsed: number, profilesUsed: number) => ({
+    marcaId,
+    searchesUsed,
+    profilesUsed,
+    searchesLeft: 10 - searchesUsed,
+    profilesLeft: 10 - profilesUsed,
+  })
+
+  it("lista vem de GET /v1/identity/admin/brand-leads e pagina por nextCursor", async () => {
+    const { calls, impl } = gateway([
+      [/brand-leads\?cursor=c1$/, 200, { leads: [lead(LEAD_B)] }],
+      [/brand-leads$/, 200, { leads: [lead(LEAD_A)], nextCursor: "c1" }],
+    ])
+    const first = await adminApi.listBrandLeads(ctx, {}, impl)
+    assert.equal(first.nextCursor, "c1")
+    const second = await adminApi.listBrandLeads(ctx, { cursor: first.nextCursor }, impl)
+    assert.equal(second.nextCursor, undefined)
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), ["GET /v1/identity/admin/brand-leads", "GET /v1/identity/admin/brand-leads?cursor=c1"])
+    assert.deepEqual([...first.leads, ...second.leads].map((l) => l.id), [LEAD_A, LEAD_B])
+    assert.equal(calls[0].headers["X-Marca-Id"], undefined)
+  })
+
+  it("filtro de status manda ?status=", async () => {
+    const { calls, impl } = gateway([[/./, 200, { leads: [] }]])
+    await adminApi.listBrandLeads(ctx, { status: "demo_requested", cursor: "a+b/c" }, impl)
+    assert.equal(calls[0].path, "/v1/identity/admin/brand-leads?status=demo_requested&cursor=a%2Bb%2Fc")
+  })
+
+  it("uso da cota vem de GET /v1/social-listening/admin/free-quotas?marcaIds= e junta pela id da Marca", async () => {
+    const { calls, impl } = gateway([[/./, 200, { freeQuotas: [quota(LEAD_B, 3, 1), quota(LEAD_A, 0, 0)] }]])
+    const quotas = await adminApi.listFreeQuotas(ctx, [LEAD_A, LEAD_B], impl)
+    assert.equal(`${calls[0].method} ${calls[0].path}`, `GET /v1/social-listening/admin/free-quotas?marcaIds=${LEAD_A},${LEAD_B}`)
+    assert.equal(calls[0].headers["X-Marca-Id"], undefined)
+
+    const rows = joinFreeQuotas([lead(LEAD_A), lead(LEAD_B)], quotas)
+    assert.deepEqual(rows.map((r) => [r.id, r.freeQuota?.searchesUsed, r.freeQuota?.profilesUsed]), [
+      [LEAD_A, 0, 0],
+      [LEAD_B, 3, 1],
+    ])
+    assert.equal(joinFreeQuotas([lead(LEAD_A)], [])[0].freeQuota, undefined)
+  })
+
+  it("asks the free quotas at most 200 ids per call, and nothing without ids", async () => {
+    const { calls, impl } = gateway([[/./, 200, { freeQuotas: [] }]])
+    const ids = Array.from({ length: 201 }, (_, i) => `01930000-0000-7000-8000-${String(i).padStart(12, "0")}`)
+    await adminApi.listFreeQuotas(ctx, ids, impl)
+    assert.deepEqual(calls.map((c) => new URL(`https://x${c.path}`).searchParams.get("marcaIds")?.split(",").length), [200, 1])
+    calls.length = 0
+    assert.deepEqual(await adminApi.listFreeQuotas(ctx, [], impl), [])
+    assert.equal(calls.length, 0)
+  })
+
+  it("freeEmail mostra o selo sem bloquear nada", () => {
+    const free = lead(LEAD_A, { freeEmail: true })
+    assert.ok(leadSeals(free).includes("free_email"))
+    assert.ok(!leadSeals(lead(LEAD_B)).includes("free_email"))
+    const rows = joinFreeQuotas([free], [quota(LEAD_A, 2, 0)])
+    assert.equal(rows.length, 1)
+    assert.equal(rows[0].freeQuota?.searchesUsed, 2)
+  })
+
+  it("detalhe vem de GET /v1/identity/admin/brand-leads/{id} com decisions", async () => {
+    const decisions = [
+      { action: "not_released", reason: "concorrente", decidedBy: "user_admin", decidedAt: "2026-12-02T10:00:00Z" },
+      { action: "released", reason: "", decidedBy: "user_admin", decidedAt: "2026-12-03T10:00:00Z" },
+    ]
+    const { calls, impl } = gateway([[/./, 200, { ...lead(LEAD_A, { status: "released" }), decisions }]])
+    const detail = await adminApi.getBrandLead(ctx, LEAD_A, impl)
+    assert.equal(`${calls[0].method} ${calls[0].path}`, `GET /v1/identity/admin/brand-leads/${LEAD_A}`)
+    assert.deepEqual(detail.decisions, decisions)
+  })
+
+  it("invalid_cursor e invalid_query têm mensagem", async () => {
+    for (const code of ["invalid_cursor", "invalid_query"]) {
+      const { impl } = gateway([[/./, 400, { code }]])
+      const err = await adminApi.listBrandLeads(ctx, { cursor: "x" }, impl).catch((e: unknown) => e)
+      assert.equal(adminErrorMessage(err), ADMIN_ERRORS[code], code)
+      assert.ok(ADMIN_ERRORS[code])
+    }
   })
 })
 

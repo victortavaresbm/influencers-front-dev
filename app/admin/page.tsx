@@ -8,6 +8,7 @@ import { AgenciesPanel } from "@/components/admin/agencies-panel"
 import { BaseDataPanel } from "@/components/admin/base-data-panel"
 import { BrandsPanel } from "@/components/admin/brands-panel"
 import { CoinsPanel } from "@/components/admin/coins-panel"
+import { LeadsPanel } from "@/components/admin/leads-panel"
 import { PermissionsPanel } from "@/components/admin/permissions-panel"
 import { TermsPanel } from "@/components/admin/terms-panel"
 import { useAuthStore } from "@/lib/stores/auth"
@@ -16,6 +17,7 @@ const TABS = [
   { value: "base", label: "Dados de base", panel: BaseDataPanel },
   { value: "accounts", label: "Contas", panel: AccountsPanel },
   { value: "brands", label: "Marcas", panel: BrandsPanel },
+  { value: "leads", label: "Leads", panel: LeadsPanel },
   { value: "permissions", label: "Permissões", panel: PermissionsPanel },
   { value: "terms", label: "Termos", panel: TermsPanel },
   { value: "coins", label: "Planos e moedas", panel: CoinsPanel },
