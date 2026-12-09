@@ -4,6 +4,9 @@ export const REGISTER_HOME = "/creator/register"
 export const CONSENTS_PATH = `${REGISTER_HOME}/consents`
 export const SOCIAL_PATH = `${REGISTER_HOME}/social`
 export const CREATOR_APP_HOME = "/creator/dashboard"
+// The Brand registration: a new login or one the account already has (a
+// Creator's, say) lands here to create its Marca.
+export const BRAND_REGISTER_HOME = "/brand/register"
 
 // Personal and legal data share one screen.
 const STEP_PATHS: Record<RegistrationStep, string> = {
@@ -12,8 +15,16 @@ const STEP_PATHS: Record<RegistrationStep, string> = {
   socialAccount: SOCIAL_PATH,
 }
 
+function isUnder(home: string, pathname: string) {
+  return pathname === home || pathname.startsWith(`${home}/`)
+}
+
 export function isRegisterPath(pathname: string) {
-  return pathname === REGISTER_HOME || pathname.startsWith(`${REGISTER_HOME}/`)
+  return isUnder(REGISTER_HOME, pathname)
+}
+
+export function isBrandSignUpPath(pathname: string) {
+  return isUnder(BRAND_REGISTER_HOME, pathname)
 }
 
 // The personal step saves the legal data in finance before identity records
@@ -32,13 +43,31 @@ export function registrationPath(registration: CreatorRegistration | null) {
   return STEP_PATHS[stepsLeft(registration)[0] ?? "socialAccount"]
 }
 
-// Which app a real account opens after login. A Member (or an invited one)
-// keeps the Brand app on the same login; it reaches the registration through
-// REGISTER_HOME. Anyone else is a Creator, registered or about to be.
-export function accountSide(account: { registration: CreatorRegistration | null; brands: number; invitations: number }) {
+// Which app a real account opens on this page. The registration pages pick
+// their own side: the Brand one is Brand, a Creator included; the Creator one
+// is Creator, a Member included. Elsewhere a Member (or an invited one) keeps
+// the Brand app on the same login, and anyone else is a Creator, registered
+// or about to be.
+export function accountSide(account: {
+  registration: CreatorRegistration | null
+  brands: number
+  invitations: number
+  pathname: string
+}) {
+  if (isBrandSignUpPath(account.pathname)) return "brand"
+  if (isRegisterPath(account.pathname)) return "creator"
   if (account.brands > 0) return "brand"
   if (account.registration || account.invitations === 0) return "creator"
   return "brand"
+}
+
+// The sign-up opens as Creator unless the link asks for the Brand one
+// (/signup?as=brand).
+export type SignUpSide = "creator" | "brand"
+const SIDE_PARAM = "as"
+
+export function signUpSide(search: string): SignUpSide {
+  return new URLSearchParams(search).get(SIDE_PARAM) === "brand" ? "brand" : "creator"
 }
 
 // The invite link (?invite=) crosses the Clerk sign-up in the redirect URL
@@ -54,7 +83,10 @@ export function inviteFrom(search: string) {
   return invite && invite.length <= MAX_INVITE_LENGTH ? invite : null
 }
 
-export function afterSignUpUrl(invite: string | null) {
+// A Brand sign-up goes to the Brand registration; an invite only matters to
+// the Creator one, which joins the inviting Marca.
+export function afterSignUpUrl(invite: string | null, side: SignUpSide = "creator") {
+  if (side === "brand") return BRAND_REGISTER_HOME
   return invite ? `${REGISTER_HOME}?${new URLSearchParams({ [INVITE_PARAM]: invite })}` : REGISTER_HOME
 }
 
