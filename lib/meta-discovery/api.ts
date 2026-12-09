@@ -1,8 +1,9 @@
 // Spike: real calls to social-listening through the gateway (Meta Creator
 // Marketplace). Types mirror social-listening's api/openapi.yaml.
-import { ApiError } from "@/lib/api/client"
+import { ApiError, type HttpMethod } from "../api/client"
 
 export const SL = "/v1/social-listening/marca"
+export const FREE_QUOTA_PATH = `${SL}/free-quota`
 
 export type DiscoveryStatusValue = "available" | "missing_permission" | "brand_not_onboarded" | "unavailable_disconnected"
 
@@ -60,11 +61,54 @@ export interface CreatorSummary {
   onboarded: boolean
 }
 
-export interface SearchResponse {
+// What a paid call leaves: a Marca lead (Plano brand_lead) gets freeQuota and
+// spends it; once released freeQuota is gone and coinBalance counts. The
+// server decides what each call spent, so the screen only shows its numbers.
+export interface FreeQuota {
+  searchesLeft: number
+  profilesLeft: number
+}
+
+export interface Charged {
+  coinBalance: number
+  freeQuota?: FreeQuota
+}
+
+export type Balance = ({ kind: "quota" } & FreeQuota) | { kind: "coins"; coins: number }
+
+export function balanceOf(res: Charged): Balance {
+  return res.freeQuota
+    ? { kind: "quota", searchesLeft: res.freeQuota.searchesLeft, profilesLeft: res.freeQuota.profilesLeft }
+    : { kind: "coins", coins: res.coinBalance }
+}
+
+export function balanceLabel(b: Balance): string {
+  if (b.kind === "coins") return `${b.coins} coins`
+  const searches = `${b.searchesLeft} ${b.searchesLeft === 1 ? "pesquisa" : "pesquisas"}`
+  const profiles = `${b.profilesLeft} ${b.profilesLeft === 1 ? "perfil" : "perfis"}`
+  return `${searches} · ${profiles} grátis`
+}
+
+// The caller's request, as useApi gives it.
+export type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
+
+// Owner or manager only; a released Marca has no free quota to show.
+export async function fetchFreeQuota(request: Request): Promise<Balance> {
+  const q = await request<FreeQuota & { plan: string }>("GET", FREE_QUOTA_PATH)
+  return { kind: "quota", searchesLeft: q.searchesLeft, profilesLeft: q.profilesLeft }
+}
+
+export const FREE_QUOTA_EXHAUSTED = "free_quota_exhausted"
+export const DEMO_INVITE = "A cota grátis acabou. Peça a demonstração para liberar a Creators Search completa."
+
+export function isFreeQuotaExhausted(err: unknown): boolean {
+  return err instanceof ApiError && err.code === FREE_QUOTA_EXHAUSTED
+}
+
+export interface SearchResponse extends Charged {
   creators: CreatorSummary[]
   nextCursor?: string
   fetchedAt: string
-  coinBalance: number
 }
 
 export type InsightsPeriod = "this_week" | "last_14_days" | "this_month"
@@ -113,17 +157,15 @@ export interface CreatorProfile {
   partnerBrands: string[]
 }
 
-export interface ProfileResponse {
+export interface ProfileResponse extends Charged {
   creator: CreatorProfile
   insights: CreatorInsights
   fetchedAt: string
-  coinBalance: number
 }
 
-export interface InsightsResponse {
+export interface InsightsResponse extends Charged {
   insights: CreatorInsights
   fetchedAt: string
-  coinBalance: number
 }
 
 // Where Meta sends the browser back. social-listening's META_REDIRECT_URI
@@ -138,6 +180,7 @@ export function describeError(err: unknown): { code: string; detail: string } {
     const p = err.problem ?? {}
     const parts: string[] = []
     if (typeof p.detail === "string") parts.push(p.detail)
+    if (err.code === FREE_QUOTA_EXHAUSTED) parts.push(KNOWN[FREE_QUOTA_EXHAUSTED])
     if (err.code === "insufficient_coins") parts.push(`Preço: ${String(p.price)} coins · saldo: ${String(p.balance)} coins.`)
     if (!parts.length) parts.push(KNOWN[err.code] ?? (err.message !== err.code ? err.message : "Falha na chamada."))
     return { code: err.code, detail: parts.join(" ") }
@@ -153,6 +196,7 @@ const KNOWN: Record<string, string> = {
   module_disabled: "O módulo social_listening não está habilitado para esta Marca.",
   brand_access_denied: "Seu usuário não tem acesso a esta Marca.",
   forbidden: "Só owner ou manager da Marca podem fazer isso.",
+  [FREE_QUOTA_EXHAUSTED]: DEMO_INVITE,
 }
 
 export function formatNumber(n: number) {

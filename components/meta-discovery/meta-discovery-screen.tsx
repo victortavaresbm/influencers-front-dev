@@ -11,17 +11,24 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { useApi } from "@/lib/api/use-api"
 import {
   AGE_BUCKETS,
+  DEMO_INVITE,
   PERIODS,
   SL,
+  balanceLabel,
+  balanceOf,
   describeError,
+  fetchFreeQuota,
+  isFreeQuotaExhausted,
   formatDateTime,
   formatNumber,
   type AgeBucket,
+  type Balance,
   type CreatorFilters,
   type CreatorInsights,
   type CreatorSummary,
   type InstagramConnection,
   type InsightsPeriod,
+  type InsightsResponse,
   type ProfileResponse,
   type SearchResponse,
   type Share,
@@ -87,7 +94,8 @@ function toFilters(f: Form): CreatorFilters {
 const selectClass = "h-8 w-full rounded-lg border border-input bg-background px-2 text-sm"
 
 // Spike: real search on Meta's Creator Marketplace through social-listening.
-// Every page, profile and period change is a paid action (coins).
+// Every page, profile and period change is a paid action: coins, or the free
+// quota while the Marca is a lead.
 export function MetaDiscoveryScreen() {
   const { signedIn, marcaId, request } = useApi()
   const [conn, setConn] = useState<InstagramConnection | null>(null)
@@ -97,7 +105,7 @@ export function MetaDiscoveryScreen() {
   const [pages, setPages] = useState<SearchResponse[]>([])
   const [searching, setSearching] = useState(false)
   const [err, setErr] = useState<Err>(null)
-  const [balance, setBalance] = useState<number | null>(null)
+  const [balance, setBalance] = useState<Balance | null>(null)
   const [open, setOpen] = useState<CreatorSummary | null>(null)
 
   useEffect(() => {
@@ -109,6 +117,11 @@ export function MetaDiscoveryScreen() {
       },
       (e) => setConnErr(describeError(e))
     )
+    // Only a Marca lead has a free quota; anything else waits for the first paid call.
+    fetchFreeQuota(request).then(
+      (q) => setBalance((b) => b ?? q),
+      () => {}
+    )
   }, [signedIn, marcaId, request])
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }))
@@ -119,15 +132,20 @@ export function MetaDiscoveryScreen() {
     try {
       const page = await request<SearchResponse>("POST", `${SL}/creators/search`, cursor ? { filters, cursor } : { filters })
       setPages((prev) => (cursor ? [...prev, page] : [page]))
-      setBalance(page.coinBalance)
+      setBalance(balanceOf(page))
       setSent(filters)
     } catch (e) {
       setErr(describeError(e))
+      // The server says no searches are left; mirror it so the search locks.
+      if (isFreeQuotaExhausted(e)) setBalance((b) => (b?.kind === "quota" ? { ...b, searchesLeft: 0 } : b))
     } finally {
       setSearching(false)
     }
   }
 
+  const onQuota = balance?.kind === "quota"
+  const quotaOut = onQuota && balance.searchesLeft === 0
+  const cost = onQuota ? "gasta cota grátis" : "cobra coins"
   const creators = pages.flatMap((p) => p.creators)
   const last = pages.at(-1)
   const blocked = !signedIn
@@ -152,13 +170,14 @@ export function MetaDiscoveryScreen() {
         )}
         {balance !== null && (
           <span className="ml-auto flex items-center gap-1 font-medium text-zinc-900">
-            <Coins size={14} /> {balance} coins
+            <Coins size={14} /> {balanceLabel(balance)}
           </span>
         )}
         <Link href="/settings" className="underline">
           Integrações
         </Link>
       </div>
+      {quotaOut && <p className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-800">{DEMO_INVITE}</p>}
       {conn?.discovery.instruction && (
         <p className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-800">{conn.discovery.instruction}</p>
       )}
@@ -230,9 +249,9 @@ export function MetaDiscoveryScreen() {
             Só verificados
           </label>
           <div className="flex gap-2 pt-1">
-            <Button type="submit" className="flex-1" disabled={!!blocked || searching}>
+            <Button type="submit" className="flex-1" disabled={!!blocked || searching || quotaOut}>
               {searching ? <Loader2 className="animate-spin" /> : <Search />}
-              Buscar (cobra coins)
+              Buscar ({cost})
             </Button>
             <Button
               type="button"
@@ -258,7 +277,7 @@ export function MetaDiscoveryScreen() {
             </p>
           )}
           {!pages.length && !err && !searching && (
-            <p className="text-sm text-zinc-500">Preencha os filtros e busque. Cada página entregue cobra coins, mesmo do cache.</p>
+            <p className="text-sm text-zinc-500">Preencha os filtros e busque. Cada página entregue {cost}, mesmo do cache.</p>
           )}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {creators.map((c) => (
@@ -287,9 +306,9 @@ export function MetaDiscoveryScreen() {
             ))}
           </div>
           {last?.nextCursor && sent && (
-            <Button variant="outline" disabled={searching} onClick={() => run(sent, last.nextCursor)}>
+            <Button variant="outline" disabled={searching || quotaOut} onClick={() => run(sent, last.nextCursor)}>
               {searching ? <Loader2 className="animate-spin" /> : <RefreshCw />}
-              Próxima página (cobra coins)
+              Próxima página ({cost})
             </Button>
           )}
         </div>
@@ -297,14 +316,22 @@ export function MetaDiscoveryScreen() {
 
       <Sheet open={!!open} onOpenChange={(v) => !v && setOpen(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-          {open && <CreatorPanel key={open.username} summary={open} onBalance={setBalance} />}
+          {open && <CreatorPanel key={open.username} summary={open} onQuota={onQuota} onBalance={setBalance} />}
         </SheetContent>
       </Sheet>
     </div>
   )
 }
 
-function CreatorPanel({ summary, onBalance }: { summary: CreatorSummary; onBalance: (n: number) => void }) {
+function CreatorPanel({
+  summary,
+  onQuota,
+  onBalance,
+}: {
+  summary: CreatorSummary
+  onQuota: boolean
+  onBalance: (b: Balance) => void
+}) {
   const { request } = useApi()
   const [profile, setProfile] = useState<ProfileResponse | null>(null)
   const [insights, setInsights] = useState<{ data: CreatorInsights; fetchedAt: string } | null>(null)
@@ -319,7 +346,7 @@ function CreatorPanel({ summary, onBalance }: { summary: CreatorSummary; onBalan
       const res = await request<ProfileResponse>("GET", `${SL}/creators/${encodeURIComponent(summary.username)}`)
       setProfile(res)
       setInsights({ data: res.insights, fetchedAt: res.fetchedAt })
-      onBalance(res.coinBalance)
+      onBalance(balanceOf(res))
       setLoaded(true)
     } catch (e) {
       setErr(describeError(e))
@@ -332,12 +359,12 @@ function CreatorPanel({ summary, onBalance }: { summary: CreatorSummary; onBalan
     setLoading(true)
     setErr(null)
     try {
-      const res = await request<{ insights: CreatorInsights; fetchedAt: string; coinBalance: number }>(
+      const res = await request<InsightsResponse>(
         "GET",
         `${SL}/creators/${encodeURIComponent(summary.username)}/insights?period=${period}`
       )
       setInsights({ data: res.insights, fetchedAt: res.fetchedAt })
-      onBalance(res.coinBalance)
+      onBalance(balanceOf(res))
     } catch (e) {
       setErr(describeError(e))
     } finally {
@@ -365,7 +392,7 @@ function CreatorPanel({ summary, onBalance }: { summary: CreatorSummary; onBalan
       {!loaded && (
         <Button onClick={openProfile} disabled={loading}>
           {loading && <Loader2 className="animate-spin" />}
-          Abrir perfil com insights (cobra coins)
+          Abrir perfil com insights ({onQuota ? "gasta 1 perfil grátis" : "cobra coins"})
         </Button>
       )}
       {err && <ErrorBox err={err} />}
@@ -415,7 +442,7 @@ function CreatorPanel({ summary, onBalance }: { summary: CreatorSummary; onBalan
             {loading && <Loader2 size={14} className="animate-spin text-zinc-400" />}
           </div>
           <p className="text-xs text-zinc-500">
-            Trocar período cobra coins · dados gerados pela Meta em {formatDateTime(insights.fetchedAt)}
+            {onQuota ? "Trocar período não gasta cota" : "Trocar período cobra coins"} · dados gerados pela Meta em {formatDateTime(insights.fetchedAt)}
           </p>
           <div className="grid grid-cols-2 gap-2 text-sm">
             <Stat label="Contas engajadas" value={formatNumber(insights.data.engagedAccounts)} />
