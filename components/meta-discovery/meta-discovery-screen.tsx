@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { BadgeCheck, Coins, Loader2, RefreshCw, Search } from "lucide-react"
+import { DemoCall } from "@/components/brand/lead-access"
 import { TopBar } from "@/components/layout/top-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -177,7 +178,12 @@ export function MetaDiscoveryScreen() {
           Integrações
         </Link>
       </div>
-      {quotaOut && <p className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-800">{DEMO_INVITE}</p>}
+      {quotaOut && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-800">
+          <p>{DEMO_INVITE}</p>
+          <DemoCall size="sm" />
+        </div>
+      )}
       {conn?.discovery.instruction && (
         <p className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-800">{conn.discovery.instruction}</p>
       )}

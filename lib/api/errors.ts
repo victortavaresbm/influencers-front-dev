@@ -26,6 +26,7 @@ const KNOWN: Record<string, MessageKey> = {
   user_not_registered: "api.error.userNotRegistered",
   brand_address_taken: "api.error.brandAddressTaken",
   invalid_brand_name: "api.error.invalidBrandName",
+  brand_already_released: "demo.closed",
 }
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string

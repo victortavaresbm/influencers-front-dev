@@ -15,12 +15,12 @@ import { balanceLabel, fetchFreeQuota, type Balance } from "@/lib/meta-discovery
 
 // The demo request button while the lead can still ask, "request sent" once
 // it did, nothing for a turned-down or released Marca.
-export function DemoCall() {
+export function DemoCall({ size }: { size?: React.ComponentProps<typeof Button>["size"] }) {
   const { t } = useI18n()
   const call = demoCall(useMarcaLead())
   if (call === "request") {
     return (
-      <Button render={<Link href={DEMO_REQUEST_HREF} />}>
+      <Button size={size} render={<Link href={DEMO_REQUEST_HREF} />}>
         <CalendarCheck className="size-4" /> {t("lead.demo.request")}
       </Button>
     )

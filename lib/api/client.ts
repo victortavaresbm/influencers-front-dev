@@ -9,6 +9,8 @@ export class ApiError extends Error {
   // The problem+json body, when there was one: detail and extension members
   // such as price/balance of insufficient_coins.
   readonly problem?: Record<string, unknown>
+  // The request field at fault (problem+json `field`), when the gateway names one.
+  readonly field?: string
 
   constructor(status: number, code: string, message?: string, problem?: Record<string, unknown>) {
     super(message ?? code)
@@ -16,6 +18,7 @@ export class ApiError extends Error {
     this.status = status
     this.code = code
     this.problem = problem
+    if (typeof problem?.field === "string" && problem.field) this.field = problem.field
   }
 }
 
