@@ -6,7 +6,7 @@
 // the panel keeps what it created in the browser (lib/stores/admin.ts).
 import { ApiError, apiFetch, type ApiContext } from "./client"
 import type { Branding } from "./me"
-import { cnpjCharacters, isValidCnpj } from "../validation/cnpj"
+import { cnpjCharacters, isBrandCnpj } from "../validation/cnpj"
 
 export const MODULE_KEYS = ["finance", "gamification", "materials", "sales", "social_listening"] as const
 export type ModuleKey = (typeof MODULE_KEYS)[number]
@@ -255,12 +255,6 @@ export function toBrandAddress(name: string) {
     .replace(/^-+|-+$/g, "")
     .slice(0, 63)
     .replace(/-+$/, "")
-}
-
-// The identity takes 14 digits only (invalid_cnpj otherwise): the 2026
-// alphanumeric CNPJ waits until it accepts the new format.
-export function isBrandCnpj(value: string) {
-  return /^\d{14}$/.test(cnpjCharacters(value)) && isValidCnpj(value)
 }
 
 export function brandProblems(input: CreateBrandInput) {

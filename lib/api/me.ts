@@ -43,6 +43,44 @@ export async function loadMemberships(ctx: ApiContext, fetchImpl: typeof fetch =
   return { brands: brands.brands ?? [], invitations: invitations.invitations ?? [] }
 }
 
+export type BrandKind = "brand" | "agency"
+
+export type UtmKey = "source" | "medium" | "campaign" | "term" | "content"
+
+// Where the visit came from, filled by the front, never asked.
+export interface VisitOrigin {
+  source?: string
+  utm?: Partial<Record<UtmKey, string>>
+  landingPage?: string
+}
+
+// The caller's own lead Marca. CNPJ and WhatsApp are sent once and never
+// echoed back; name and e-mail come from the Clerk account.
+export interface SignUpLeadBrand extends VisitOrigin {
+  brandName: string
+  whatsapp: string
+  website: string
+  kind: BrandKind
+  cnpj: string
+  termsVersion: string
+  marketing: boolean
+}
+
+export interface LeadBrand {
+  id: string
+  name: string
+  address: string
+  branding: Branding
+  plan: string
+  modules: string[]
+  leadStatus: "lead"
+}
+
+// The caller becomes the Owner of a new lead Marca (Plano brand_lead).
+export function signUpLeadBrand(ctx: ApiContext, body: SignUpLeadBrand, fetchImpl: typeof fetch = fetch) {
+  return apiFetch<LeadBrand>({ ...ctx, marcaId: null }, "POST", ME_BRANDS, body, fetchImpl)
+}
+
 export function acceptInvitation(ctx: ApiContext, id: string, fetchImpl: typeof fetch = fetch) {
   return apiFetch<unknown>({ ...ctx, marcaId: null }, "POST", acceptInvitationPath(id), undefined, fetchImpl)
 }
