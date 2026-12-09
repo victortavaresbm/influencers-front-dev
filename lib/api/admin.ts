@@ -2,8 +2,8 @@
 // creates Marcas, publishes the terms and sets up the coin offers. Pure
 // functions, so they run under `node --test` without Next.
 //
-// The gateway lists nothing for the Admin but the Marca leads (no GET of
-// Marcas or offers), so the panel keeps what it created in the browser
+// The gateway lists the Marcas and the Marca leads for the Admin, not the
+// offers, so the panel keeps what it created in the browser
 // (lib/stores/admin.ts).
 import { ApiError, apiFetch, type ApiContext } from "./client"
 import type { DemoRequest } from "./demo-request"
@@ -37,6 +37,38 @@ export interface AdminBrand {
   modules: ModuleKey[]
   ownerInvitationId: string
 }
+
+// A Marca in the Admin's picker: any Marca on the platform. No CNPJ,
+// WhatsApp nor Owner e-mail.
+export interface AdminBrandItem {
+  id: string
+  name: string
+  address: string
+  branding: Branding
+  // "" when the Marca has no Plan.
+  plan: string
+  // Enabled Modules, sorted.
+  modules: ModuleKey[]
+  suspended: boolean
+  // Absent when the Admin created the Marca: only a self-registered one has it.
+  leadStatus?: LeadStatus
+  createdAt: string
+}
+
+export interface AdminBrandPage {
+  brands: AdminBrandItem[]
+  // Absent on the last page.
+  nextCursor?: string
+}
+
+export interface AdminBrandQuery {
+  // Matches the name or the current address, case-insensitive.
+  q?: string
+  cursor?: string
+  limit?: number
+}
+
+export const ADMIN_BRAND_SEARCH_MAX = 100
 
 export interface BrandModules {
   plan: string
@@ -209,6 +241,14 @@ const enc = encodeURIComponent
 export const adminPaths = {
   // v2 asks the CNPJ; v1 leaves the identity once the panel moves off it.
   brands: "/v2/identity/admin/brands",
+  brandList: ({ q, cursor, limit }: AdminBrandQuery) => {
+    const query = new URLSearchParams()
+    if (q?.trim()) query.set("q", q.trim())
+    if (cursor) query.set("cursor", cursor)
+    if (limit) query.set("limit", String(limit))
+    const search = query.toString()
+    return search ? `${IDENTITY}/brands?${search}` : `${IDENTITY}/brands`
+  },
   release: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/release`,
   refuse: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/refuse`,
   brandAddress: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/address`,
@@ -284,6 +324,8 @@ export const adminApi = {
     apiFetch<CoinEntryResult>(global(ctx), "POST", adminPaths.coinAdjustments(brandId), input, f),
   correctCpf: (ctx: ApiContext, creatorId: string, cpf: string, f: Fetch = fetch) =>
     apiFetch<void>(global(ctx), "PUT", adminPaths.creatorCpf(creatorId), { cpf }, f),
+  listBrands: (ctx: ApiContext, query: AdminBrandQuery, f: Fetch = fetch) =>
+    apiFetch<AdminBrandPage>(global(ctx), "GET", adminPaths.brandList(query), undefined, f),
   listBrandLeads: (ctx: ApiContext, query: BrandLeadQuery, f: Fetch = fetch) =>
     apiFetch<BrandLeadPage>(global(ctx), "GET", adminPaths.brandLeads(query), undefined, f),
   getBrandLead: (ctx: ApiContext, brandId: string, f: Fetch = fetch) =>
@@ -308,20 +350,6 @@ export const adminApi = {
 export function joinFreeQuotas(leads: BrandLead[], quotas: MarcaFreeQuota[]) {
   const byMarca = new Map(quotas.map((quota) => [quota.marcaId, quota]))
   return leads.map((lead) => ({ ...lead, freeQuota: byMarca.get(lead.id) }))
-}
-
-// Every Marca the gateway lists for the Admin, as the Marca picker needs them:
-// all the lead pages, any status. A Marca the Admin created is not a lead, so
-// the picker adds the registry's own.
-export async function listAdminBrands(ctx: ApiContext, f: Fetch = fetch) {
-  const brands: { id: string; name: string; status: LeadStatus }[] = []
-  let cursor: string | undefined
-  do {
-    const page = await adminApi.listBrandLeads(ctx, { cursor }, f)
-    brands.push(...page.leads.map(({ id, name, status }) => ({ id, name, status })))
-    cursor = page.nextCursor
-  } while (cursor)
-  return brands
 }
 
 // Releases or turns the lead down, then reads it again so the detail shows

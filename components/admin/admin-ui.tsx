@@ -6,8 +6,8 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "@/components/ui/toast"
 import { adminErrorMessage } from "@/lib/admin/errors"
-import { listAdminBrands, type LeadStatus } from "@/lib/api/admin"
-import type { ApiContext } from "@/lib/api/client"
+import { ADMIN_BRAND_SEARCH_MAX, adminApi, type AdminBrandItem, type AdminBrandPage, type LeadStatus } from "@/lib/api/admin"
+import { meContext, type ApiContext } from "@/lib/api/client"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n } from "@/lib/i18n"
@@ -74,60 +74,85 @@ export function Field({
   )
 }
 
-type BrandOption = { id: string; label: string }
+// Waits for the Admin to stop typing before asking the gateway.
+const SEARCH_DELAY_MS = 300
+const BRAND_PAGE = 50
 
-// Picks a Marca: the leads the gateway lists for the Admin plus the ones the
-// registry holds (created here or added by id; those are not leads). A lead
-// picked enters the registry with its id and name only, so the panels can
-// patch it after each action.
+function brandLabel(brand: Pick<AdminBrandItem, "name" | "address" | "leadStatus">) {
+  const details = [brand.address, brand.leadStatus && LEAD_STATUS_LABELS[brand.leadStatus]].filter(Boolean).join(" · ")
+  return details ? `${brand.name} (${details})` : brand.name
+}
+
+// Picks any Marca on the platform: searches GET /v1/identity/admin/brands by
+// name or address. The Marca picked enters the registry with its Plan,
+// Modules and suspension, so the panels act on it and patch it after each
+// action.
 export function BrandSelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const { getToken } = useAdminAction()
+  const errorMessage = useAdminError()
   const registry = useAdminRegistry((s) => s.brands)
   const saveBrand = useAdminRegistry((s) => s.saveBrand)
-  const { run } = useAdminAction()
-  const [leads, setLeads] = useState<Awaited<ReturnType<typeof listAdminBrands>>>([])
+  const [query, setQuery] = useState("")
+  const [page, setPage] = useState<AdminBrandPage>({ brands: [] })
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     let current = true
-    void run("brands", (ctx) => listAdminBrands(ctx)).then((list) => {
-      if (!current) return
-      if (list) setLeads(list)
-      setLoading(false)
-    })
+    const timer = setTimeout(async () => {
+      setLoading(true)
+      try {
+        const ctx = await meContext(getToken)
+        const next = await adminApi.listBrands(ctx, { q: query, limit: BRAND_PAGE })
+        if (current) setPage(next)
+      } catch (err) {
+        if (current) toast.add({ type: "error", title: errorMessage(err) })
+      } finally {
+        if (current) setLoading(false)
+      }
+    }, SEARCH_DELAY_MS)
     return () => {
       current = false
+      clearTimeout(timer)
     }
-  }, [run])
-
-  const known = new Set(registry.map((b) => b.id))
-  const options: BrandOption[] = [
-    ...registry.map((b) => ({ id: b.id, label: b.address ? `${b.name} (${b.address})` : b.name })),
-    ...leads.filter((l) => !known.has(l.id)).map((l) => ({ id: l.id, label: `${l.name} (${LEAD_STATUS_LABELS[l.status]})` })),
-  ]
+  }, [query, getToken, errorMessage])
 
   const pick = (id: string) => {
-    const lead = leads.find((l) => l.id === id)
-    if (lead && !known.has(id)) saveBrand({ id, name: lead.name, address: "", ownerEmail: "", plan: "", modules: [], suspended: false })
+    const brand = page.brands.find((b) => b.id === id)
+    if (brand) {
+      const { name, address, plan, modules, suspended } = brand
+      saveBrand({ id, name, address, plan, modules, suspended, ownerEmail: registry.find((b) => b.id === id)?.ownerEmail ?? "" })
+    }
     onChange(id)
   }
 
-  const placeholder = loading ? "Carregando Marcas…" : options.length ? "Escolha a Marca" : "Nenhuma Marca encontrada"
+  // The Marca picked may fall out of a later search: the registry names it.
+  const selected = page.brands.find((b) => b.id === value) ?? registry.find((b) => b.id === value)
+  const placeholder = loading ? "Buscando Marcas…" : page.brands.length ? "Escolha a Marca" : "Nenhuma Marca encontrada"
 
   return (
     <div className="space-y-1.5">
-      <Label>Marca</Label>
+      <Label htmlFor="brand-search">Marca</Label>
+      <Input
+        id="brand-search"
+        type="search"
+        placeholder="Buscar por nome ou endereço"
+        maxLength={ADMIN_BRAND_SEARCH_MAX}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
       <Select value={value} onValueChange={(next) => pick(typeof next === "string" ? next : "")}>
         <SelectTrigger className="w-full">
-          <SelectValue placeholder={placeholder}>{(id) => options.find((o) => o.id === id)?.label ?? placeholder}</SelectValue>
+          <SelectValue placeholder={placeholder}>{() => (selected ? brandLabel(selected) : placeholder)}</SelectValue>
         </SelectTrigger>
         <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.id} value={option.id}>
-              {option.label}
+          {page.brands.map((brand) => (
+            <SelectItem key={brand.id} value={brand.id}>
+              {brandLabel(brand)}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
+      {page.nextCursor && <p className="text-xs text-zinc-500">Mostrando as {BRAND_PAGE} mais recentes. Refine a busca para achar outras.</p>}
     </div>
   )
 }

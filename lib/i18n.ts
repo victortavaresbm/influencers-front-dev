@@ -1,5 +1,6 @@
 "use client"
 
+import { useCallback } from "react"
 import { usePreferencesStore, type Locale } from "@/lib/stores/preferences"
 
 const pt = {
@@ -4758,6 +4759,8 @@ export function translate(locale: Locale, key: MessageKey, vars?: Record<string,
 
 export function useI18n() {
   const locale = usePreferencesStore((state) => state.locale)
-  const t = (key: MessageKey, vars?: Record<string, string | number>) => translate(locale, key, vars)
+  // Stable per locale: callbacks and effects that depend on t do not rerun
+  // on every render.
+  const t = useCallback((key: MessageKey, vars?: Record<string, string | number>) => translate(locale, key, vars), [locale])
   return { locale, t }
 }

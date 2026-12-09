@@ -89,7 +89,7 @@ export function BrandsPanel() {
         </Section>
       </div>
 
-      <Section title="Marcas" description="As que você criou ou adicionou neste navegador. O gateway ainda não lista Marcas para o Admin.">
+      <Section title="Marcas" description="As que você criou, adicionou ou escolheu neste navegador. Para achar qualquer Marca, use a busca nas abas Permissões e Moedas.">
         {brands.length === 0 ? (
           <p className="text-sm text-zinc-500">Nenhuma Marca no registro.</p>
         ) : (
