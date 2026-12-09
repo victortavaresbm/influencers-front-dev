@@ -6,6 +6,7 @@
 // the panel keeps what it created in the browser (lib/stores/admin.ts).
 import { ApiError, apiFetch, type ApiContext } from "./client"
 import type { Branding } from "./me"
+import { cnpjCharacters, isValidCnpj } from "../validation/cnpj"
 
 export const MODULE_KEYS = ["finance", "gamification", "materials", "sales", "social_listening"] as const
 export type ModuleKey = (typeof MODULE_KEYS)[number]
@@ -20,6 +21,8 @@ export interface CreateBrandInput {
   address: string
   primaryColor: string
   ownerEmail: string
+  // Sent only on creation: the gateway never returns it.
+  cnpj: string
   plan?: string
 }
 
@@ -112,7 +115,8 @@ const FINANCE = "/v1/finance/admin"
 const enc = encodeURIComponent
 
 export const adminPaths = {
-  brands: `${IDENTITY}/brands`,
+  // v2 asks the CNPJ; v1 leaves the identity once the panel moves off it.
+  brands: "/v2/identity/admin/brands",
   brandAddress: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/address`,
   planPreview: (brandId: string, plan: string) => `${IDENTITY}/brands/${enc(brandId)}/plan/preview?plan=${enc(plan)}`,
   plan: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/plan`,
@@ -142,7 +146,7 @@ type Fetch = typeof fetch
 
 export const adminApi = {
   createBrand: (ctx: ApiContext, input: CreateBrandInput, f: Fetch = fetch) =>
-    apiFetch<AdminBrand>(global(ctx), "POST", adminPaths.brands, withoutBlankPlan(input), f),
+    apiFetch<AdminBrand>(global(ctx), "POST", adminPaths.brands, brandBody(input), f),
   changeAddress: (ctx: ApiContext, brandId: string, address: string, f: Fetch = fetch) =>
     apiFetch<{ id: string; address: string }>(global(ctx), "PUT", adminPaths.brandAddress(brandId), { address }, f),
   previewPlan: (ctx: ApiContext, brandId: string, plan: string, f: Fetch = fetch) =>
@@ -179,9 +183,10 @@ export const adminApi = {
     apiFetch<void>(global(ctx), "PUT", adminPaths.creatorCpf(creatorId), { cpf }, f),
 }
 
-function withoutBlankPlan(input: CreateBrandInput): CreateBrandInput {
-  const plan = input.plan?.trim()
-  return plan ? { ...input, plan } : { name: input.name, address: input.address, primaryColor: input.primaryColor, ownerEmail: input.ownerEmail }
+// The CNPJ goes without punctuation; a blank plan is left out.
+function brandBody({ plan, ...input }: CreateBrandInput): CreateBrandInput {
+  const body = { ...input, cnpj: cnpjCharacters(input.cnpj) }
+  return plan?.trim() ? { ...body, plan: plan.trim() } : body
 }
 
 // --- Who is an Admin
@@ -252,12 +257,19 @@ export function toBrandAddress(name: string) {
     .replace(/-+$/, "")
 }
 
+// The identity takes 14 digits only (invalid_cnpj otherwise): the 2026
+// alphanumeric CNPJ waits until it accepts the new format.
+export function isBrandCnpj(value: string) {
+  return /^\d{14}$/.test(cnpjCharacters(value)) && isValidCnpj(value)
+}
+
 export function brandProblems(input: CreateBrandInput) {
   const problems: string[] = []
   if (!input.name.trim()) problems.push("name")
   if (!isBrandAddress(input.address)) problems.push("address")
   if (!isColor(input.primaryColor)) problems.push("primaryColor")
   if (!isEmail(input.ownerEmail.trim())) problems.push("ownerEmail")
+  if (!isBrandCnpj(input.cnpj)) problems.push("cnpj")
   return problems
 }
 

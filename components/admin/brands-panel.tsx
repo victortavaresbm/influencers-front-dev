@@ -12,7 +12,7 @@ import { adminApi, brandProblems, isBrandAddress, toBrandAddress, type CreateBra
 import { isMarcaId } from "@/lib/api/client"
 import { useAdminRegistry, type RegistryBrand } from "@/lib/stores/admin"
 
-const EMPTY: CreateBrandInput = { name: "", address: "", primaryColor: "#111111", ownerEmail: "", plan: "" }
+const EMPTY: CreateBrandInput = { name: "", address: "", primaryColor: "#111111", ownerEmail: "", cnpj: "", plan: "" }
 
 export function BrandsPanel() {
   const { run, busy } = useAdminAction()
@@ -70,6 +70,7 @@ export function BrandsPanel() {
             />
           </div>
           <Field label="E-mail do Dono" type="email" value={form.ownerEmail} invalid={show("ownerEmail")} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
+          <Field label="CNPJ" hint="14 dígitos, com ou sem pontuação." inputMode="numeric" value={form.cnpj} invalid={show("cnpj")} onChange={(e) => setForm({ ...form, cnpj: e.target.value })} />
           <Field label="Plano (opcional)" hint="Chave de um Plano do identity. Sem Plano, a Marca começa sem Módulos." value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value })} />
           <Button disabled={problems.length > 0 || busy !== null} onClick={() => void create()}>
             {busy === "create" ? "Criando…" : "Criar Marca"}

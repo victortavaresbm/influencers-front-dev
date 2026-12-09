@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import type { ApiContext } from "./client"
 import { ADMIN_PROBE_BRAND, MEMBER_INVITATIONS, adminApi, brandProblems, probeAdmin, reaisToCents, toBrandAddress } from "./admin"
 import { defaultSeed, runSeed } from "../admin/seed"
+import { ADMIN_ERRORS, adminErrorMessage } from "../admin/errors"
 
 const MARCA = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 const ctx: ApiContext = { baseUrl: "https://api.example.com", token: "tok", marcaId: MARCA }
@@ -51,10 +52,32 @@ describe("admin access", () => {
 describe("admin routes", () => {
   it("never sends X-Marca-Id on admin routes, and drops a blank plan", async () => {
     const { calls, impl } = gateway()
-    await adminApi.createBrand(ctx, { name: "Marca", address: "marca", primaryColor: "#111111", ownerEmail: "a@b.co", plan: "  " }, impl)
-    assert.equal(calls[0].path, "/v1/identity/admin/brands")
+    await adminApi.createBrand(ctx, { name: "Marca", address: "marca", primaryColor: "#111111", ownerEmail: "a@b.co", cnpj: "11222333000181", plan: "  " }, impl)
     assert.equal(calls[0].headers["X-Marca-Id"], undefined)
-    assert.deepEqual(calls[0].body, { name: "Marca", address: "marca", primaryColor: "#111111", ownerEmail: "a@b.co" })
+    assert.deepEqual(calls[0].body, { name: "Marca", address: "marca", primaryColor: "#111111", ownerEmail: "a@b.co", cnpj: "11222333000181" })
+  })
+
+  it("createBrand chama POST /v2/identity/admin/brands com cnpj", async () => {
+    const { calls, impl } = gateway()
+    await adminApi.createBrand(ctx, { name: "Marca", address: "marca", primaryColor: "#111111", ownerEmail: "a@b.co", cnpj: "11.222.333/0001-81", plan: "pro" }, impl)
+    assert.equal(`${calls[0].method} ${calls[0].path}`, "POST /v2/identity/admin/brands")
+    assert.equal((calls[0].body as { cnpj: string }).cnpj, "11222333000181")
+    assert.equal((calls[0].body as { plan: string }).plan, "pro")
+  })
+
+  it("409 cnpj_taken mostra a mensagem sem citar a outra Marca", async () => {
+    const { impl } = gateway([[/./, 409, { code: "cnpj_taken", title: "CNPJ taken by Outra Marca", brandName: "Outra Marca", ownerEmail: "dono@outra.co" }]])
+    const err = await adminApi.createBrand(ctx, { name: "M", address: "marca", primaryColor: "#111111", ownerEmail: "a@b.co", cnpj: "11222333000181" }, impl).catch((e: unknown) => e)
+    const message = adminErrorMessage(err)
+    assert.equal(message, ADMIN_ERRORS.cnpj_taken)
+    assert.ok(!message?.includes("Outra Marca") && !message?.includes("dono@outra.co"))
+  })
+
+  it("403 brand_not_released no convite de Membro mostra a mensagem", async () => {
+    const { impl } = gateway([[/./, 403, { code: "brand_not_released" }]])
+    const err = await adminApi.inviteMember(ctx, MARCA, { email: "g@b.co", role: "manager" }, impl).catch((e: unknown) => e)
+    assert.equal(adminErrorMessage(err), ADMIN_ERRORS.brand_not_released)
+    assert.equal(adminErrorMessage(new Error("boom")), undefined)
   })
 
   it("invites a member inside the Marca, as its Owner", async () => {
@@ -80,8 +103,16 @@ describe("admin forms", () => {
   })
 
   it("lists what blocks a Marca", () => {
-    assert.deepEqual(brandProblems({ name: "", address: "a", primaryColor: "red", ownerEmail: "x" }), ["name", "address", "primaryColor", "ownerEmail"])
-    assert.deepEqual(brandProblems({ name: "M", address: "marca-1", primaryColor: "#A1B2C3", ownerEmail: "o@m.co" }), [])
+    assert.deepEqual(brandProblems({ name: "", address: "a", primaryColor: "red", ownerEmail: "x", cnpj: "" }), ["name", "address", "primaryColor", "ownerEmail", "cnpj"])
+    assert.deepEqual(brandProblems({ name: "M", address: "marca-1", primaryColor: "#A1B2C3", ownerEmail: "o@m.co", cnpj: "11.222.333/0001-81" }), [])
+  })
+
+  it("brandProblems acusa cnpj vazio ou com dígito errado", () => {
+    const brand = { name: "M", address: "marca-1", primaryColor: "#A1B2C3", ownerEmail: "o@m.co" }
+    assert.deepEqual(brandProblems({ ...brand, cnpj: "" }), ["cnpj"])
+    assert.deepEqual(brandProblems({ ...brand, cnpj: "11.222.333/0001-82" }), ["cnpj"])
+    // The identity takes 14 digits only, until it accepts the 2026 format.
+    assert.deepEqual(brandProblems({ ...brand, cnpj: "12.ABC.345/01DE-35" }), ["cnpj"])
   })
 
   it("reads prices in reais", () => {
@@ -101,7 +132,7 @@ describe("base data", () => {
     const { calls, impl } = gateway([
       [/^POST \/v1\/identity\/admin\/terms-versions/, 409, { code: "terms_version_exists" }],
       [/^POST \/v1\/finance\/admin\/coin-packs/, 404, { code: "http_404" }],
-      [/^POST \/v1\/identity\/admin\/brands$/, 201, brand],
+      [/^POST \/v2\/identity\/admin\/brands$/, 201, brand],
       [/^PUT .*\/modules\//, 200, modules],
     ])
     const input = { ...defaultSeed("dono@example.com", new Date("2026-12-08T00:00:00Z")), members: [{ email: "g@example.com", role: "manager" as const }] }
@@ -124,7 +155,7 @@ describe("base data", () => {
   })
 
   it("skips the Marca's steps when the Marca was not created", async () => {
-    const { calls, impl } = gateway([[/^POST \/v1\/identity\/admin\/brands$/, 409, { code: "brand_address_taken" }]])
+    const { calls, impl } = gateway([[/^POST \/v2\/identity\/admin\/brands$/, 409, { code: "brand_address_taken" }]])
     const { steps } = await runSeed(ctx, { ...defaultSeed("dono@example.com"), terms: null, coinPrices: [], plans: [], packs: [] }, undefined, impl)
     assert.equal(steps[0].status, "exists")
     assert.ok(steps.slice(1).every((s) => s.status === "skipped"))

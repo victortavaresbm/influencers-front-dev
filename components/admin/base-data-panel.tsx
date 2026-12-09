@@ -121,6 +121,7 @@ export function BaseDataPanel() {
                   invalid={problems.includes("brand.ownerEmail")}
                   onChange={(e) => patchBrand({ ownerEmail: e.target.value })}
                 />
+                <Field label="CNPJ" hint="14 dígitos." inputMode="numeric" value={brand.cnpj} invalid={problems.includes("brand.cnpj")} onChange={(e) => patchBrand({ cnpj: e.target.value })} />
                 <Field label="Cor principal" value={brand.primaryColor} invalid={problems.includes("brand.primaryColor")} onChange={(e) => patchBrand({ primaryColor: e.target.value })} />
                 <Field label="Plano (opcional)" hint="Chave de um Plano do identity." value={brand.plan ?? ""} onChange={(e) => patchBrand({ plan: e.target.value })} />
                 <Field label="Convidar Gestor (opcional)" type="email" value={managerEmail} onChange={(e) => setManagerEmail(e.target.value)} />
