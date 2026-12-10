@@ -149,6 +149,8 @@ export function toApi(draft: WizardDraft): CampaignBody {
     applicationStart: draft.applicationStart || undefined,
     applicationEnd: draft.applicationEnd || undefined,
     applicationEndNotApplicable: draft.applicationEndNotApplicable,
+    // Always sent: null means the Brand's default form.
+    applicationFormId: draft.formId ?? null,
     visibility: draft.visibility ? VISIBILITY[draft.visibility] : undefined,
     recommendToMatching: draft.recommendToMatching,
     applicationCap: number(draft.applicationCap),
@@ -249,6 +251,7 @@ export function fromApi(view: CampaignView): LoadedCampaign {
     applicationStart: text(view.applicationStart),
     applicationEnd: text(view.applicationEnd),
     applicationEndNotApplicable: scalar(view.applicationEndNotApplicable),
+    formId: text(view.applicationFormId),
     visibility: view.visibility ? FROM_VISIBILITY[view.visibility] : undefined,
     recommendToMatching: scalar(view.recommendToMatching),
     applicationCap: scalar(view.applicationCap),

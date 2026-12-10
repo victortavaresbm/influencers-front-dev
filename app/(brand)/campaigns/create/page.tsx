@@ -665,9 +665,6 @@ export default function CreateCampaignPage() {
     }
     setSaving(true)
     const { campaign, seeding } = buildPublishedCampaign(draft, user ?? {}, CREATORS, status)
-    if (draft.formId) {
-      useFormStore.getState().updateForm(draft.formId, { scope: "campaign", campaignId: campaign.id })
-    }
     createCampaign(campaign)
     if (seeding) useSeedingStore.getState().createCampaign(seeding)
     resetWizard()
