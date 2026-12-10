@@ -101,7 +101,6 @@ function blockPreview(block: SiteBlock) {
       return block.items.map((item) => item.title).filter(Boolean).join(" · ")
     case "field":
     case "gallery":
-    case "html":
     case "divider":
     case "spacer":
       return ""

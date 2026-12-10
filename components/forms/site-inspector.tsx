@@ -298,19 +298,6 @@ function contentFields(
     )
   }
 
-  if (block.type === "html") {
-    return (
-      <Field label={t("forms.htmlCode")}>
-        <Textarea
-          rows={8}
-          className="font-mono text-xs"
-          value={block.code}
-          onChange={(event) => onChange({ ...block, code: event.target.value })}
-        />
-      </Field>
-    )
-  }
-
   return null
 }
 
@@ -418,18 +405,6 @@ function styleFields(
         />
         <ColorField label={t("forms.blockBorder")} value={appearance.border} onChange={(border) => setAppearance({ border })} />
       </>
-    )
-  }
-
-  if (block.type === "html") {
-    return (
-      <Field label={t("forms.htmlHeight")}>
-        <Input
-          type="number"
-          value={block.height}
-          onChange={(event) => onChange({ ...block, height: Number(event.target.value) || 160 })}
-        />
-      </Field>
     )
   }
 

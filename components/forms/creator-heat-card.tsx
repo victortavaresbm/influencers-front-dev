@@ -5,7 +5,7 @@ import { SiInstagram, SiTiktok, SiYoutube } from "react-icons/si"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import type { CreatorHeat, HeatCheck, HeatLevel } from "@/lib/forms/creator-heat"
-import { SOCIAL_LABEL } from "@/lib/forms/social-links"
+import { SOCIAL_NETWORK_LABEL } from "@/lib/mock-data/campaigns"
 import { formatCompact } from "@/lib/discovery/discover-query"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -36,7 +36,6 @@ const CHECK_KEY: Record<HeatCheck["key"], MessageKey> = {
   briefWeak: "forms.heat.briefWeak",
   doHit: "forms.heat.doHit",
   dontHit: "forms.heat.dontHit",
-  alsoOn: "forms.heat.alsoOn",
   audienceAge: "forms.heat.audienceAge",
   audienceCity: "forms.heat.audienceCity",
   unknown: "forms.heat.unknown",
@@ -98,7 +97,7 @@ export function CreatorHeatCard({ heat }: { heat: CreatorHeat }) {
               <a href={profile.url} target="_blank" rel="noreferrer" className="inline-flex min-w-0 items-center gap-2 text-zinc-800 underline-offset-2 hover:underline">
                 <Icon className={cn("size-3.5 shrink-0", NETWORK_COLOR[profile.network])} aria-hidden />
                 <span className="truncate">
-                  {SOCIAL_LABEL[profile.network]} · {profile.handle}
+                  {SOCIAL_NETWORK_LABEL[profile.network]} · {profile.handle}
                 </span>
               </a>
               <span className="shrink-0 tabular-nums text-zinc-500">

@@ -16,25 +16,12 @@ import {
 } from "@/lib/mock-data/forms"
 import { Button } from "@/components/ui/button"
 import { useFormStore } from "@/lib/stores/forms"
+import { leadToSave, type FunnelRespondent } from "@/lib/forms/lead-save"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
-export interface FunnelRespondent {
-  sessionId?: string
-  creatorId?: string
-  creatorName?: string
-  creatorHandle?: string
-}
-
 function writeAnswer(answers: FormAnswer[], questionId: string, value: AnswerValue): FormAnswer[] {
   return [...answers.filter((answer) => answer.questionId !== questionId), { questionId, value }]
-}
-
-function leadEmailOf(form: ApplicationForm, answers: FormAnswer[]) {
-  const question = form.questions.find((item) => item.type === "email")
-  if (!question) return undefined
-  const value = answers.find((answer) => answer.questionId === question.id)?.value
-  return typeof value === "string" && value.includes("@") ? value.trim() : undefined
 }
 
 function missingRequired(form: ApplicationForm, page: SitePage, answers: FormAnswer[]) {
@@ -91,8 +78,8 @@ export function SitePlayer({
   // channel it is the form referenced by the page's form block.
   applicationForm?: ApplicationForm
   preview?: boolean
-  // Public runtime: upsert the lead (answers, stage, step events, UTMs) as the
-  // visitor moves. Preview and locked visits stay local.
+  // Public runtime: upsert the logged-in Creator's lead (answers, stage, step
+  // events, UTMs) as they move. Preview, locked and anonymous visits stay local.
   persist?: boolean
   respondent?: FunnelRespondent
   device?: "desktop" | "mobile"
@@ -117,13 +104,11 @@ export function SitePlayer({
   const [attempted, setAttempted] = useState(false)
   const answersRef = useRef(answers)
   const finished = useRef(alreadySubmitted)
-  const sessionRef = useRef(respondent?.sessionId ?? "")
   const rootRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     answersRef.current = answers
-    if (respondent?.sessionId) sessionRef.current = respondent.sessionId
-  }, [answers, respondent?.sessionId])
+  }, [answers])
 
   useEffect(() => {
     const node = rootRef.current
@@ -132,35 +117,16 @@ export function SitePlayer({
     window.scrollTo({ top: 0 })
   }, [pageId])
 
-  const ensureSession = () => {
-    if (sessionRef.current) return sessionRef.current
-    if (typeof window === "undefined") return ""
-    const key = `wesell-funnel-session:${form.id}`
-    const existing = window.sessionStorage.getItem(key)
-    const next = existing || `sess_${crypto.randomUUID()}`
-    if (!existing) window.sessionStorage.setItem(key, next)
-    sessionRef.current = next
-    return next
-  }
-
   const commit = (events: StepEvent[], stage: string, complete: boolean) => {
     if (preview || !persist) return
-    const sessionId = ensureSession()
-    if (!sessionId) return
-    const current = answersRef.current
-    saveLead({
-      formId: form.id,
-      sessionId,
-      creatorId: respondent?.creatorId,
-      creatorName: respondent?.creatorName,
-      creatorHandle: respondent?.creatorHandle,
-      leadEmail: leadEmailOf(app, current),
-      answers: current,
+    const lead = leadToSave(form.id, respondent, {
+      answers: answersRef.current,
       stage,
       complete,
       tracking: readTracking(),
       stepEvents: events,
     })
+    if (lead) saveLead(lead)
   }
 
   const stamp = (): string => new Date().toISOString()

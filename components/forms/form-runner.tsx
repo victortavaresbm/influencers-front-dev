@@ -8,8 +8,6 @@ import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Textarea } from "@/components/ui/textarea"
-import { SocialLinksField } from "@/components/forms/social-links-field"
-import { socialLinksFilled } from "@/lib/forms/social-links"
 import { answerAccepted, type AnswerValue, type ApplicationForm, type FormAnswer, type FormQuestion } from "@/lib/mock-data/forms"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -217,9 +215,6 @@ function QuestionStep({
           onKeyDown={(event) => onKeyDown(event)}
         />
       )}
-      {question.type === "social_links" && (
-        <SocialLinksField idPrefix={question.id} value={value} showInvalid={showError} onChange={onChange} />
-      )}
       {question.type === "number" && (
         <Input
           type="number"
@@ -271,11 +266,7 @@ function QuestionStep({
         </div>
       )}
 
-      {showError && !(question.type === "social_links" && socialLinksFilled(value)) ? (
-        <p className="text-sm text-red-600">
-          {question.type === "social_links" ? t("forms.socialRequired") : t("forms.requiredHint")}
-        </p>
-      ) : null}
+      {showError ? <p className="text-sm text-red-600">{t("forms.requiredHint")}</p> : null}
     </div>
   )
 }

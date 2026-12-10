@@ -52,9 +52,8 @@ function Landing({ params }: { params: Promise<{ formId: string }> }) {
   const alreadySubmitted = !!creator && responses.some((response) => response.formId === app.id && response.creatorId === creator.id)
   const isBrand = user?.role === "brand"
   const identified = user?.role === "creator" && !!creator
-  // Brand funnels accept an anonymous lead. Campaign funnels still require a
-  // logged-in creator who is allowed to apply.
-  const canSubmit = !isBrand && !closed && !alreadyIn && !alreadySubmitted && (app.scope === "brand" || identified)
+  // Anyone sees the page; only a logged-in Creator answers (no anonymous lead).
+  const canSubmit = !isBrand && !closed && !alreadyIn && !alreadySubmitted && identified
   const lockMessage = isBrand
     ? t("forms.previewMode")
     : !user
@@ -98,12 +97,12 @@ function Landing({ params }: { params: Promise<{ formId: string }> }) {
         alreadySubmitted={alreadySubmitted}
         locked={!canSubmit}
         lockMessage={lockMessage}
-        loginHref={!user && app.scope === "campaign" ? `/login?return=${encodeURIComponent(`/lp/${form.id}`)}` : undefined}
+        loginHref={!user ? `/login?return=${encodeURIComponent(`/lp/${form.id}`)}` : undefined}
         preview={isBrand}
         persist={canSubmit}
         respondent={
           identified && creator
-            ? { sessionId: creator.id, creatorId: creator.id, creatorName: creator.name, creatorHandle: creator.handle }
+            ? { creatorId: creator.id, creatorName: creator.name, creatorHandle: creator.handle }
             : undefined
         }
         onSubmit={submit}

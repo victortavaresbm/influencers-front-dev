@@ -37,7 +37,6 @@ const BLOCK_TYPES = new Set<SiteBlock["type"]>([
   "faq",
   "testimonial",
   "audio",
-  "html",
   "divider",
   "spacer",
 ])
@@ -145,12 +144,6 @@ function sanitizeBlock(raw: unknown): SiteBlock | null {
       return { ...base, title: str(obj.title, base.title), items: listItems(obj.items) ?? base.items }
     case "testimonial":
       return { ...base, quote: str(obj.quote, base.quote), author: str(obj.author, base.author), role: str(obj.role, base.role) }
-    case "html":
-      return {
-        ...base,
-        code: str(obj.code, base.code),
-        height: typeof obj.height === "number" ? Math.min(800, Math.max(60, obj.height)) : base.height,
-      }
     case "announcement":
       return {
         ...base,

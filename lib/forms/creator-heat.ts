@@ -1,6 +1,5 @@
 import { tokens } from "@/lib/forms/brief-check"
-import { parsedSocialLinks, SOCIAL_LABEL, isSocialNetwork } from "@/lib/forms/social-links"
-import type { Campaign } from "@/lib/mock-data/campaigns"
+import { SOCIAL_NETWORK_LABEL, isSocialNetwork, type Campaign } from "@/lib/mock-data/campaigns"
 import type { Creator, Network } from "@/lib/mock-data/creators"
 import type { ApplicationForm, FormResponse } from "@/lib/mock-data/forms"
 import { formatCompact } from "@/lib/discovery/discover-query"
@@ -22,7 +21,6 @@ export type HeatCheckKey =
   | "briefWeak"
   | "doHit"
   | "dontHit"
-  | "alsoOn"
   | "audienceAge"
   | "audienceCity"
   | "unknown"
@@ -70,7 +68,6 @@ function overlap(source: string[], target: string[]) {
 
 function answerBlob(form: ApplicationForm, response: FormResponse) {
   return form.questions
-    .filter((question) => question.type !== "social_links" && question.type !== "email" && question.type !== "phone")
     .map((question) => {
       const value = response.answers.find((answer) => answer.questionId === question.id)?.value
       if (Array.isArray(value)) return value.join(" ")
@@ -79,8 +76,11 @@ function answerBlob(form: ApplicationForm, response: FormResponse) {
     .join(" ")
 }
 
-function sameHandle(left: string, right: string) {
-  return left.trim().replace(/^@/, "").toLowerCase() === right.trim().replace(/^@/, "").toLowerCase()
+function profileUrl(network: Network, handle: string) {
+  const name = handle.replace(/^@/, "")
+  if (network === "instagram") return `https://instagram.com/${name}`
+  if (network === "tiktok") return `https://www.tiktok.com/@${name}`
+  return `https://www.youtube.com/@${name}`
 }
 
 function levelOf(score: number): { level: HeatLevel; flames: 1 | 2 | 3 } {
@@ -139,28 +139,22 @@ export function creatorHeat(
   campaign?: Campaign | null,
   creator?: Creator,
 ): CreatorHeat {
-  const question = form.questions.find((item) => item.type === "social_links")
-  const value = question ? response.answers.find((answer) => answer.questionId === question.id)?.value : undefined
-  const parsed = parsedSocialLinks(value)
-  if (parsed.length === 0) {
+  // Social accounts come from the Creator's account, never from an answer
+  // (architecture#49 rule 2).
+  const profiles: TrackedProfile[] = (creator?.networks ?? []).map((stats) => ({
+    network: stats.network,
+    handle: stats.handle,
+    url: profileUrl(stats.network, stats.handle),
+    followers: stats.followers,
+    engagementRate: stats.engagementRate,
+    fromBase: true,
+  }))
+  if (profiles.length === 0) {
     const cold = levelOf(12)
     return { score: 12, ...cold, profiles: [], checks: [{ tone: "bad", key: "needNetwork" }] }
   }
 
   const targets = (campaign?.targetNetworks ?? []).filter(isSocialNetwork)
-  const profiles: TrackedProfile[] = parsed.map((item) => {
-    const stats = creator?.networks.find((network) => network.network === item.network)
-    const handleMatches = stats ? sameHandle(stats.handle, item.handle) || sameHandle(creator?.handle ?? "", item.handle) : false
-    const known = Boolean(stats && (handleMatches || creator))
-    return {
-      network: item.network,
-      handle: known && stats ? stats.handle : item.handle,
-      url: item.url,
-      followers: known ? stats?.followers : undefined,
-      engagementRate: known ? stats?.engagementRate : undefined,
-      fromBase: known,
-    }
-  })
 
   const summary = [form.brandSummary, campaign?.description, campaign?.objective].filter(Boolean).join(" ")
   const niches = campaign?.targetNiches ?? []
@@ -193,7 +187,7 @@ export function creatorHeat(
     checks.push({
       tone: "bad",
       key: "networkOff",
-      vars: { networks: targets.map((network) => SOCIAL_LABEL[network]).join(", ") },
+      vars: { networks: targets.map((network) => SOCIAL_NETWORK_LABEL[network]).join(", ") },
     })
   }
   if (!creator) checks.push({ tone: "warn", key: "unknown" })
@@ -235,14 +229,6 @@ export function creatorHeat(
     const city = [...creator.audienceLocation].sort((left, right) => right.pct - left.pct)[0]
     if (age) checks.push({ tone: "ok", key: "audienceAge", vars: { range: age.range, pct: age.pct } })
     if (city) checks.push({ tone: "ok", key: "audienceCity", vars: { city: city.city, pct: city.pct } })
-    const extra = creator.networks.filter((network) => !profiles.some((profile) => profile.network === network.network)).slice(0, 2)
-    for (const network of extra) {
-      checks.push({
-        tone: "ok",
-        key: "alsoOn",
-        vars: { network: SOCIAL_LABEL[network.network], handle: network.handle, followers: formatCompact(network.followers) },
-      })
-    }
   }
 
   const doHits = (campaign?.doList ?? []).filter((item) => guidelineHit(text, item)).slice(0, 2)
