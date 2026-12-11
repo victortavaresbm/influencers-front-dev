@@ -60,6 +60,8 @@ export interface CampaignBody {
   applicationStart?: string
   applicationEnd?: string
   applicationEndNotApplicable?: boolean
+  // The chosen application form; null keeps the Brand's default.
+  applicationFormId?: string | null
   visibility?: ApiVisibility
   recommendToMatching?: boolean
   applicationCap?: number

@@ -84,6 +84,10 @@ export function stepSummary(id: WizardStepId, draft: WizardDraft): string | null
     if (draft.applicationCap && draft.applicationCap >= 1) return `Depois de ${draft.applicationCap} candidaturas, a campanha sai da vitrine.`
     return "Sem limite, a campanha continua recebendo candidaturas na vitrine."
   }
+  if (id === "form") {
+    if (draft.formId) return "Quem chegar por esta campanha responde ao formulário escolhido."
+    return "Sem escolha, vale o formulário padrão da Marca."
+  }
   if (id === "community") return "O vínculo leva o creator da comunidade direto para esta campanha."
   if (id === "terms") {
     const terms = COMMERCIAL_TERMS.filter((item) => draft.commercialTerms?.includes(item.id)).map((item) => item.label.toLowerCase())

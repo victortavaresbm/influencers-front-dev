@@ -8,6 +8,7 @@ export const WIZARD_STEPS = [
   { id: "privacy", group: "marketplace", title: "Privacidade", optional: false },
   { id: "recommend", group: "marketplace", title: "Recomendação", optional: true },
   { id: "cap", group: "marketplace", title: "Teto de candidaturas", optional: true },
+  { id: "form", group: "marketplace", title: "Formulário de candidatura", optional: true },
   { id: "community", group: "marketplace", title: "Vínculo da comunidade", optional: true },
   { id: "terms", group: "condicoes", title: "Condições comerciais", optional: true },
   { id: "budget", group: "condicoes", title: "Valores e oferta", optional: false },

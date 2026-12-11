@@ -42,6 +42,7 @@ const FIELD_STEP: Record<string, WizardStepId> = {
   visibility: "privacy",
   recommendToMatching: "recommend",
   applicationCap: "cap",
+  applicationFormId: "form",
   commercialTerms: "terms",
   fixedFeePerPostCents: "budget",
   commissionModes: "budget",
