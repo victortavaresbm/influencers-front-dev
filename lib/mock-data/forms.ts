@@ -6,13 +6,9 @@ export type QuestionType =
   | "yes_no"
   | "number"
   | "link"
-  | "social_links"
-  | "email"
-  | "phone"
   | "date"
   | "video_response"
 
-import { invalidSocialFields, socialLinksFilled, socialLinksText } from "../forms/social-links"
 import type { FormSite } from "@/lib/mock-data/form-site"
 
 export type FormStatus = "rascunho" | "publicado" | "inativo" | "arquivado"
@@ -89,13 +85,11 @@ export type LeadDecision = "pendente" | "aceito" | "rejeitado"
 export interface FormResponse {
   id: string
   formId: string
-  // Session that ties incremental (per-page) saves to the same lead. Anonymous
-  // visitors get a client-generated id; logged-in creators reuse their id.
-  sessionId: string
-  creatorId?: string
+  // Only a logged-in Creator answers (no anonymous lead): incremental
+  // (per-page) saves are tied to the same lead by (formId, creatorId).
+  creatorId: string
   creatorName: string
   creatorHandle: string
-  leadEmail?: string
   submittedAt: string
   updatedAt?: string
   // A lead is complete once it reaches a final page; partial leads show in the
@@ -140,9 +134,6 @@ export const QUESTION_TYPES: QuestionType[] = [
   "yes_no",
   "number",
   "link",
-  "social_links",
-  "email",
-  "phone",
   "date",
   "video_response",
 ]
@@ -152,12 +143,10 @@ export function isChoiceType(type: QuestionType) {
 }
 
 export function createQuestion(type: QuestionType, partial?: Partial<FormQuestion>): FormQuestion {
-  const social = type === "social_links"
   return {
     id: `q_${crypto.randomUUID()}`,
     type,
-    title: social ? "Links das redes sociais" : "",
-    help: social ? "Instagram, TikTok ou YouTube. Pelo menos um." : undefined,
+    title: "",
     required: true,
     options: isChoiceType(type) ? ["", ""] : undefined,
     ...partial,
@@ -165,9 +154,9 @@ export function createQuestion(type: QuestionType, partial?: Partial<FormQuestio
   }
 }
 
+// Name, email, phone and social accounts come from the Creator's account, never
+// from a question (architecture#49 rule 2).
 const CREATOR_SEEDS: Omit<FormQuestion, "id">[] = [
-  { type: "short_text", title: "Qual é o seu nome artístico?", required: true },
-  { type: "social_links", title: "Links das redes sociais", help: "Instagram, TikTok ou YouTube. Pelo menos um.", required: true },
   {
     type: "single_choice",
     title: "Qual nicho combina mais com você?",
@@ -188,7 +177,6 @@ const AFFILIATE_SEEDS: Omit<FormQuestion, "id">[] = [
   },
   { type: "number", title: "Qual o tamanho aproximado da sua audiência?", required: true },
   { type: "long_text", title: "Como você divulga ofertas e cupons?", required: true },
-  { type: "social_links", title: "Links das redes sociais", help: "Instagram, TikTok ou YouTube. Pelo menos um.", required: true },
 ]
 
 export function questionsFromTemplate(template: FormTemplate): FormQuestion[] {
@@ -239,15 +227,13 @@ export function canPublish(
   return funnelIssues(form).length === 0
 }
 
-export function answerFilled(question: FormQuestion, value: AnswerValue | undefined) {
-  if (question.type === "social_links") return socialLinksFilled(value)
+export function answerFilled(value: AnswerValue | undefined) {
   if (Array.isArray(value)) return value.some((item) => item.trim())
   return typeof value === "string" && value.trim().length > 0
 }
 
 export function answerAccepted(question: FormQuestion, value: AnswerValue | undefined) {
-  if (question.type === "social_links" && invalidSocialFields(value).length > 0) return false
-  if (question.required && !answerFilled(question, value)) return false
+  if (question.required && !answerFilled(value)) return false
   return true
 }
 
@@ -256,8 +242,7 @@ export function answerText(
   value: AnswerValue | undefined,
   labels: { yes: string; no: string; empty: string },
 ) {
-  if (!answerFilled(question ?? { id: "", type: "short_text", title: "", required: false }, value)) return labels.empty
-  if (question?.type === "social_links") return socialLinksText(value) || labels.empty
+  if (!answerFilled(value)) return labels.empty
   if (Array.isArray(value)) return value.filter((item) => item.trim()).join(", ")
   if (question?.type === "yes_no") {
     if (value === "yes") return labels.yes

@@ -147,7 +147,7 @@ export function LeadsPanel({ form, responses }: { form: ApplicationForm; respons
   const exportCsv = () => {
     const header = [t("forms.leads.lead"), t("forms.leads.potential"), t("forms.leads.status"), t("forms.leads.date"), ...visible.map((column) => columnLabel(column, t))]
     const body = rows.map((response) => [
-      response.creatorName || response.leadEmail || response.id,
+      response.creatorName || response.creatorHandle,
       String(heatFor(response).score),
       t(DECISION_KEY[leadDecision(response)]),
       formatDateBR(response.submittedAt),
@@ -285,7 +285,7 @@ export function LeadsPanel({ form, responses }: { form: ApplicationForm; respons
                   >
                     <TableCell>
                       <span className="block text-sm font-medium text-zinc-900">
-                        {response.creatorName || response.leadEmail || t("forms.anonLead")}
+                        {response.creatorName || response.creatorHandle}
                       </span>
                       <span className="block text-xs text-zinc-400">{response.creatorHandle || response.id}</span>
                       {!response.complete ? (
@@ -453,8 +453,8 @@ export function LeadsPanel({ form, responses }: { form: ApplicationForm; respons
               <SheetHeader className="border-b border-zinc-200 pr-12">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <SheetTitle>{selected.creatorName || selected.leadEmail || t("forms.anonLead")}</SheetTitle>
-                    <SheetDescription>{selected.creatorHandle || selected.leadEmail || selected.id}</SheetDescription>
+                    <SheetTitle>{selected.creatorName || selected.creatorHandle}</SheetTitle>
+                    <SheetDescription>{selected.creatorHandle}</SheetDescription>
                   </div>
                   {selectedCreator ? (
                     <Button

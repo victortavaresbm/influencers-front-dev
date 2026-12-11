@@ -14,7 +14,6 @@ import { SITE_TEMPLATES } from "@/lib/mock-data/form-templates"
 const VARIATION_KEY: Record<MarketVariation, MessageKey> = {
   quiz: "forms.variation.quiz",
   application: "forms.variation.application",
-  capture: "forms.variation.capture",
 }
 
 const STARTERS: { id: FormTemplate; titleKey: MessageKey; helpKey: MessageKey }[] = [

@@ -18,7 +18,6 @@ export type BlockType =
   | "marquee"
   | "faq"
   | "testimonial"
-  | "html"
   | "divider"
   | "spacer"
 
@@ -97,7 +96,6 @@ export type SiteBlock =
   | { id: string; type: "marquee"; items: ListItem[] }
   | { id: string; type: "faq"; title: string; items: ListItem[] }
   | { id: string; type: "testimonial"; quote: string; author: string; role: string }
-  | { id: string; type: "html"; code: string; height: number }
   | { id: string; type: "divider" }
   | { id: string; type: "spacer"; size: "sm" | "md" | "lg" }
 
@@ -194,10 +192,7 @@ export interface FormSite {
 // Palette groups shown in the Construtor. Form/Quiz groups create field blocks
 // (which also create the backing FormQuestion); media/content are plain blocks.
 export const FIELD_PALETTE: { type: QuestionType; icon?: string }[] = [
-  { type: "social_links" },
   { type: "short_text" },
-  { type: "email" },
-  { type: "phone" },
   { type: "number" },
   { type: "date" },
   { type: "long_text" },
@@ -207,7 +202,7 @@ export const QUIZ_PALETTE: QuestionType[] = ["single_choice", "multiple_choice",
 export const BLOCK_GROUPS: { id: "media" | "content" | "structure"; types: BlockType[] }[] = [
   { id: "media", types: ["text", "image", "video", "audio"] },
   { id: "content", types: ["heading", "banner", "features", "bento", "steps", "stats", "marquee", "faq", "testimonial", "gallery"] },
-  { id: "structure", types: ["announcement", "button", "html", "divider", "spacer"] },
+  { id: "structure", types: ["announcement", "button", "divider", "spacer"] },
 ]
 
 export function uid(prefix: string) {
@@ -287,13 +282,6 @@ export function createBlock(type: Exclude<BlockType, "field">): SiteBlock {
         quote: "Entrei pela candidatura e em um mês já estava na primeira campanha paga.",
         author: "Creator da comunidade",
         role: "Lifestyle · 80 mil seguidores",
-      }
-    case "html":
-      return {
-        id,
-        type,
-        code: '<div style="padding:24px;text-align:center;font-family:sans-serif">\n  <strong>Seu HTML aqui</strong>\n</div>',
-        height: 160,
       }
     case "announcement":
       return {

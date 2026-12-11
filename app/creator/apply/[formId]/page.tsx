@@ -98,7 +98,6 @@ function ApplyForm({ params }: { params: Promise<{ formId: string }> }) {
             alreadySubmitted={alreadySubmitted}
             persist={!alreadySubmitted}
             respondent={{
-              sessionId: creator.id,
               creatorId: creator.id,
               creatorName: creator.name,
               creatorHandle: creator.handle,

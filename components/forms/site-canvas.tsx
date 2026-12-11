@@ -2,7 +2,6 @@
 
 import {
   ClipboardList,
-  Code,
   Columns3,
   GalleryHorizontal,
   Heading,
@@ -30,8 +29,6 @@ import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Textarea } from "@/components/ui/textarea"
 import { MediaCover } from "@/components/forms/media-field"
-import { SocialLinksField } from "@/components/forms/social-links-field"
-import { socialLinksFilled } from "@/lib/forms/social-links"
 import { BorderBeam, NumberTicker, Reveal } from "@/components/forms/site-animations"
 import {
   blockActions,
@@ -70,7 +67,6 @@ const BLOCK_ICON: Record<SiteBlock["type"], typeof LayoutTemplate> = {
   marquee: GalleryHorizontal,
   faq: List,
   testimonial: Quote,
-  html: Code,
   divider: Minus,
   spacer: SeparatorHorizontal,
 }
@@ -93,7 +89,6 @@ const BLOCK_KEY: Record<SiteBlock["type"], MessageKey> = {
   marquee: "forms.block.marquee",
   faq: "forms.block.faq",
   testimonial: "forms.block.testimonial",
-  html: "forms.block.html",
   divider: "forms.block.divider",
   spacer: "forms.block.spacer",
 }
@@ -882,20 +877,6 @@ function BlockView({
     )
   }
 
-  if (block.type === "html") {
-    return (
-      <div className="mx-auto max-w-3xl px-6 py-4">
-        <iframe
-          title={t("forms.block.html")}
-          sandbox=""
-          srcDoc={block.code}
-          className="w-full rounded-xl border-0"
-          style={{ height: block.height }}
-        />
-      </div>
-    )
-  }
-
   if (block.type === "divider") {
     return (
       <div className="mx-auto max-w-3xl px-6 py-2">
@@ -937,17 +918,13 @@ function LiveField({
     </span>
   )
   const inputType =
-    question.type === "email"
-      ? "email"
-      : question.type === "phone"
-        ? "tel"
-        : question.type === "date"
-          ? "date"
-          : question.type === "number"
-            ? "number"
-            : question.type === "link" || question.type === "video_response"
-              ? "url"
-              : "text"
+    question.type === "date"
+      ? "date"
+      : question.type === "number"
+        ? "number"
+        : question.type === "link" || question.type === "video_response"
+          ? "url"
+          : "text"
 
   return (
     <div className="space-y-1.5">
@@ -988,11 +965,6 @@ function LiveField({
             )}
           </RadioGroup>
         </div>
-      ) : question.type === "social_links" ? (
-        <div>
-          {label}
-          <SocialLinksField idPrefix={question.id} value={value} showInvalid={invalid} onChange={onChange} />
-        </div>
       ) : question.type === "multiple_choice" ? (
         <div>
           {label}
@@ -1022,7 +994,7 @@ function LiveField({
           {label}
           <Input
             type={inputType}
-            inputMode={question.type === "phone" ? "tel" : question.type === "number" ? "numeric" : undefined}
+            inputMode={question.type === "number" ? "numeric" : undefined}
             placeholder={question.type === "link" || question.type === "video_response" ? "https://" : undefined}
             value={text}
             aria-invalid={invalid}
@@ -1032,11 +1004,7 @@ function LiveField({
         </div>
       )}
       {question.help ? <p className="text-xs text-zinc-500">{question.help}</p> : null}
-      {invalid && !(question.type === "social_links" && socialLinksFilled(value)) ? (
-        <p className="text-sm text-red-600">
-          {question.type === "social_links" ? t("forms.socialRequired") : t("forms.requiredHint")}
-        </p>
-      ) : null}
+      {invalid ? <p className="text-sm text-red-600">{t("forms.requiredHint")}</p> : null}
     </div>
   )
 }
@@ -1098,20 +1066,6 @@ function FieldPreview({
       <div>
         {label}
         <div className={cn(box, "h-20")} />
-      </div>
-    )
-  }
-  if (question.type === "social_links") {
-    return (
-      <div>
-        {label}
-        <div className="space-y-2">
-          {["Instagram", "TikTok", "YouTube"].map((network) => (
-            <div key={network} className={cn(box, "text-xs")}>
-              {network}
-            </div>
-          ))}
-        </div>
       </div>
     )
   }

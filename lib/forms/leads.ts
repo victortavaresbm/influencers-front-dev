@@ -55,7 +55,7 @@ export function reachedPage(form: ApplicationForm, response: FormResponse, page:
   if (response.stage === page.id) return true
   return questionsOn(form, page).some((question) => {
     const value = response.answers.find((answer) => answer.questionId === question.id)?.value
-    return answerFilled(question, value)
+    return answerFilled(value)
   })
 }
 
@@ -94,7 +94,6 @@ export function filterLeads(
       response.id,
       response.creatorName,
       response.creatorHandle,
-      response.leadEmail,
       response.tracking?.channel,
       response.tracking?.utmCampaign,
       response.tracking?.fbclid,
@@ -237,7 +236,7 @@ function mergeTimeline(base: FunnelAnalytics["timeline"], extra: FunnelAnalytics
 
 function analyticsFrom(form: ApplicationForm, responses: FormResponse[]): FunnelAnalytics {
   const withAnswers = responses.filter((response) => response.answers.length > 0)
-  const leads = responses.filter((response) => response.creatorId || response.leadEmail || response.answers.length > 0)
+  const leads = responses.filter((response) => response.creatorId || response.answers.length > 0)
   const completions = responses.filter((response) => response.complete)
   const scores = completions.map((response) => response.matchScore).filter((score): score is number => typeof score === "number")
   const devices: { key: "desktop" | "mobile" | "tablet"; count: number }[] = []
@@ -253,7 +252,7 @@ function analyticsFrom(form: ApplicationForm, responses: FormResponse[]): Funnel
     const day = days.get(date) ?? { visitors: 0, responses: 0, leads: 0 }
     day.visitors += 1
     if (response.answers.length > 0) day.responses += 1
-    if (response.creatorId || response.leadEmail || response.answers.length > 0) day.leads += 1
+    if (response.creatorId || response.answers.length > 0) day.leads += 1
     days.set(date, day)
   }
   const pages = leadPages(form)

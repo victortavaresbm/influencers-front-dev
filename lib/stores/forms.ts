@@ -3,6 +3,7 @@
 import { create } from "zustand"
 import { scoreApplication } from "@/lib/forms/brief-check"
 import { DEFAULT_FORM_COLOR, cloneSite, defaultSite, type FormSite } from "@/lib/mock-data/form-site"
+import type { SaveLeadInput } from "@/lib/forms/lead-save"
 import {
   FORM_RESPONSES,
   FORMS,
@@ -15,8 +16,6 @@ import {
   type LeadDecision,
   type FormStatus,
   type FormTemplate,
-  type ResponseTracking,
-  type StepEvent,
 } from "@/lib/mock-data/forms"
 
 function today() {
@@ -59,25 +58,10 @@ interface CreateFormInput {
 
 interface SubmitInput {
   formId: string
-  sessionId?: string
-  creatorId?: string
+  creatorId: string
   creatorName: string
   creatorHandle: string
   answers: FormAnswer[]
-}
-
-interface SaveLeadInput {
-  formId: string
-  sessionId: string
-  creatorId?: string
-  creatorName?: string
-  creatorHandle?: string
-  leadEmail?: string
-  answers: FormAnswer[]
-  stage: string
-  complete: boolean
-  tracking?: ResponseTracking
-  stepEvents?: StepEvent[]
 }
 
 interface FormState {
@@ -89,7 +73,7 @@ interface FormState {
   archiveForm: (id: string) => void
   deleteForm: (id: string) => void
   submitResponse: (input: SubmitInput) => FormResponse | null
-  // Upsert an incremental lead by (formId, sessionId): merges the latest
+  // Upsert an incremental lead by (formId, creatorId): merges the latest
   // answers, advances the stage and appends step events as the visitor moves
   // through the funnel. Marks the lead complete when it reaches a final page.
   saveLead: (input: SaveLeadInput) => FormResponse | null
@@ -170,11 +154,8 @@ export const useFormStore = create<FormState>()((set, get) => ({
       responses: state.responses.filter((response) => response.formId !== id),
     })),
   submitResponse: (input) => {
-    const sessionId = input.sessionId ?? input.creatorId ?? `sess_${crypto.randomUUID()}`
     const existing = get().responses.find(
-      (response) =>
-        response.formId === input.formId &&
-        (response.sessionId === sessionId || (!!input.creatorId && response.creatorId === input.creatorId)),
+      (response) => response.formId === input.formId && response.creatorId === input.creatorId,
     )
     if (existing) return existing
     const form = get().forms.find((item) => item.id === input.formId)
@@ -182,7 +163,6 @@ export const useFormStore = create<FormState>()((set, get) => ({
     const response: FormResponse = {
       id: `resp_${crypto.randomUUID()}`,
       formId: input.formId,
-      sessionId,
       creatorId: input.creatorId,
       creatorName: input.creatorName,
       creatorHandle: input.creatorHandle,
@@ -199,18 +179,15 @@ export const useFormStore = create<FormState>()((set, get) => ({
     const form = get().forms.find((item) => item.id === input.formId)
     if (!form || form.status !== "publicado") return null
     const existing = get().responses.find(
-      (response) => response.formId === input.formId && response.sessionId === input.sessionId,
+      (response) => response.formId === input.formId && response.creatorId === input.creatorId,
     )
     const matchScore = input.complete ? scoreApplication(form, input.answers).score : existing?.matchScore
-    const leadEmail = input.leadEmail ?? existing?.leadEmail
     const next: FormResponse = {
       id: existing?.id ?? `resp_${crypto.randomUUID()}`,
       formId: input.formId,
-      sessionId: input.sessionId,
-      creatorId: input.creatorId ?? existing?.creatorId,
-      creatorName: input.creatorName || existing?.creatorName || leadEmail || "",
-      creatorHandle: input.creatorHandle ?? existing?.creatorHandle ?? "",
-      leadEmail,
+      creatorId: input.creatorId,
+      creatorName: input.creatorName,
+      creatorHandle: input.creatorHandle,
       submittedAt: existing?.submittedAt ?? new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       complete: input.complete || (existing?.complete ?? false),

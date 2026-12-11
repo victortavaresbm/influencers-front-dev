@@ -116,19 +116,6 @@ function landingBlocks(form: ApplicationForm, prompt: string, color: string): Si
   if (/depoimento|testimonial|prova/i.test(prompt)) {
     blocks.push(createBlock("testimonial"))
   }
-  if (/html|embed|script/i.test(prompt)) {
-    const html = createBlock("html")
-    if (html.type === "html") {
-      blocks.push({
-        ...html,
-        code: `<div style="padding:28px;border-radius:16px;background:${color};color:#fff;font-family:sans-serif;text-align:center">
-  <p style="margin:0;font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.8">Candidatura</p>
-  <p style="margin:8px 0 0;font-size:22px;font-weight:700">${form.title}</p>
-</div>`,
-        height: 140,
-      })
-    }
-  }
   blocks.push(createBlock("button"))
   return blocks
 }
@@ -186,7 +173,6 @@ function applyEdits(site: FormSite, form: ApplicationForm, prompt: string): Form
   if (/banner/i.test(prompt) && !landing.blocks.some((block) => block.type === "banner")) {
     addToLanding(createBlock("banner"))
   }
-  if (/html/i.test(prompt) && !landing.blocks.some((block) => block.type === "html")) addToLanding(createBlock("html"))
   if (/v[ií]deo|youtube/i.test(prompt) && !landing.blocks.some((block) => block.type === "video")) {
     addToLanding(createBlock("video"))
   }

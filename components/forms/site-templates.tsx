@@ -22,7 +22,6 @@ import { useI18n, type MessageKey } from "@/lib/i18n"
 const VARIATION_KEY: Record<MarketVariation, MessageKey> = {
   quiz: "forms.variation.quiz",
   application: "forms.variation.application",
-  capture: "forms.variation.capture",
 }
 
 function adoptMarket(template: MarketTemplate) {

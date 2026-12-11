@@ -9,7 +9,7 @@ import {
 } from "./form-site"
 import type { FormQuestion } from "@/lib/mock-data/forms"
 
-export type MarketVariation = "quiz" | "application" | "capture"
+export type MarketVariation = "quiz" | "application"
 
 export interface MarketTemplate {
   id: string
@@ -305,7 +305,6 @@ function quiz(market: MarketCopy) {
 function application(market: MarketCopy) {
   const questions = [
     question({ type: "short_text", title: "Como você se apresenta?", required: true }),
-    question({ type: "email", title: "Seu e-mail", required: true }),
     question({ type: "single_choice", title: "Seu foco de conteúdo", required: true, options: market.niche }),
     question({ type: "long_text", title: market.why, required: true }),
   ]
@@ -337,45 +336,9 @@ function application(market: MarketCopy) {
   }
 }
 
-function capture(market: MarketCopy) {
-  const questions = [
-    question({ type: "short_text", title: "Seu nome", required: true }),
-    question({ type: "email", title: "Seu e-mail", required: true }),
-    question({ type: "phone", title: "WhatsApp", required: false }),
-  ]
-  const entryId = uid("pg")
-  const formId = uid("pg")
-  const thanksId = uid("pg")
-  return {
-    questions,
-    site: assemble(
-      market,
-      [
-        { id: entryId, name: "Início", kind: "landing", blocks: [banner(market, formId), offers(market)] },
-        {
-          id: formId,
-          name: "Cadastro",
-          kind: "form",
-          blocks: [
-            { id: uid("blk"), type: "heading", text: "Receba o convite", size: "md", align: "left" },
-            { id: uid("blk"), type: "text", text: "Deixe seu contato. A marca avisa quando abrir a próxima turma.", align: "left" },
-            ...questions.map((itemQuestion) => fieldBlock(itemQuestion.id)),
-            continueButton("Quero o convite", thanksId),
-          ],
-        },
-        thanksPage(thanksId, "Obrigado", "Você está na lista.", "O convite chega no e-mail quando a próxima turma abrir."),
-      ],
-      entryId,
-      thanksId,
-      [],
-    ),
-  }
-}
-
 const VARIATIONS: { id: MarketVariation; tagline: (market: MarketCopy) => string; build: (market: MarketCopy) => { site: FormSite; questions: FormQuestion[] } }[] = [
   { id: "quiz", tagline: (market) => `Três perguntas para achar creators de ${market.name.toLowerCase()} com afinidade.`, build: quiz },
   { id: "application", tagline: (market) => `Candidatura completa para uma campanha de ${market.name.toLowerCase()}.`, build: application },
-  { id: "capture", tagline: (market) => `Nome, e-mail e WhatsApp para a lista de ${market.name.toLowerCase()}.`, build: capture },
 ]
 
 export const MARKET_TEMPLATES: MarketTemplate[] = MARKETS.flatMap((market) =>
