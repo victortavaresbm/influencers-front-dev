@@ -119,3 +119,74 @@ export interface MediaUploadSigned {
 export function requestMediaUpload(request: Request, id: string, kind: "video" | "audio", contentType: string, size: number) {
   return request<MediaUploadSigned>("POST", `${formPath(id)}/media-uploads`, { kind, contentType, size })
 }
+
+// The Brand's review of its forms' applications (identity
+// internal/applicationform/review_handler.go). Name, email, phone and
+// handles are personal data: keep them in the screen's state only.
+export interface ReviewedApplication {
+  id: string
+  creatorId: string
+  // submitted, rejected or approved; only submitted can be decided.
+  status: string
+  name: string
+  email: string
+  phone: string
+  handles: Record<string, string>
+  // null for an application sent before the form existed.
+  score: number | null
+  origin?: string
+  // The id of the page the Creator ended on.
+  stage?: string
+  formVersion?: number
+  // The Campaigns of interest, the send's one first.
+  campaignIds: string[]
+  createdAt: string
+}
+
+export interface ApplicationAnswers extends ReviewedApplication {
+  formId?: string
+  // null when no terms were accepted.
+  termsVersion: number | null
+  // The questions of the version the Creator answered, never the current one.
+  questions: ApiFormContent["questions"]
+  // By question id: a list for a multiple choice, else the text.
+  answers: Record<string, string | string[]>
+}
+
+// Empty fields match every application.
+export interface ReviewFilters {
+  status: string
+  stage: string
+  q: string
+}
+
+function reviewQuery(filters: ReviewFilters, extra: Record<string, string> = {}) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries({ ...filters, ...extra })) {
+    if (value.trim()) params.set(key, value.trim())
+  }
+  const query = params.toString()
+  return query ? `?${query}` : ""
+}
+
+// Newest first, 50 per page; nextCursor is absent on the last one.
+export function listApplications(request: Request, formId: string, filters: ReviewFilters, cursor = "") {
+  return request<{ applications: ReviewedApplication[]; nextCursor?: string }>(
+    "GET",
+    `${formPath(formId)}/applications${reviewQuery(filters, { cursor })}`,
+  )
+}
+
+// Every application the filters match, as CSV with the columns in order.
+export function exportApplications(request: Request, formId: string, filters: ReviewFilters, columns: string[]) {
+  return request<string>("GET", `${formPath(formId)}/applications.csv${reviewQuery(filters, { columns: columns.join(",") })}`)
+}
+
+export function applicationAnswers(request: Request, id: string) {
+  return request<ApplicationAnswers>("GET", `/v1/identity/marca/applications/${encodeURIComponent(id)}/answers`)
+}
+
+// 409 application_not_pending once the application was decided.
+export function decideApplication(request: Request, id: string, decision: "approve" | "reject") {
+  return request<{ id: string; status: string }>("POST", `/v1/identity/marca/applications/${encodeURIComponent(id)}/${decision}`)
+}
