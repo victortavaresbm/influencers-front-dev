@@ -1,6 +1,7 @@
 "use client"
 
 import { FontPicker } from "@/components/forms/font-picker"
+import { MediaField } from "@/components/forms/media-field"
 import { ColorField } from "@/components/forms/site-inspector"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -200,9 +201,7 @@ export function SiteDesignPanel({
           {t("forms.themeProgress")}
           <Checkbox checked={theme.showProgress} onCheckedChange={(checked) => patch({ showProgress: checked === true })} />
         </label>
-        <Row label={t("forms.themeLogo")}>
-          <Input value={theme.logo} placeholder="https://" onChange={(event) => patch({ logo: event.target.value })} />
-        </Row>
+        <MediaField label={t("forms.themeLogo")} value={theme.logo} accept="image" onChange={(logo) => patch({ logo })} />
       </Section>
 
       <Section title={t("forms.designBackground")}>

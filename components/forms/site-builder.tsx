@@ -26,6 +26,7 @@ import { SiteDesignPanel } from "@/components/forms/site-design"
 import { SiteComponentsButton } from "@/components/forms/site-components"
 import { SiteTemplatesButton } from "@/components/forms/site-templates"
 import { SiteInspector } from "@/components/forms/site-inspector"
+import { MediaUploadProvider, type MediaUploader } from "@/components/forms/media-field"
 import { SitePlayer } from "@/components/forms/site-player"
 import { ActionsMenu } from "@/components/ui/actions-menu"
 import { Button } from "@/components/ui/button"
@@ -63,6 +64,7 @@ import {
 import { DEFAULT_FORM_COLOR } from "@/lib/mock-data/form-site"
 import { useFormStore } from "@/lib/stores/forms"
 import { useApi } from "@/lib/api/use-api"
+import { uploadFormMedia } from "@/lib/forms/media-upload"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -124,7 +126,12 @@ export function SiteBuilder({
   focusQuestionId?: string
 }) {
   const { t } = useI18n()
-  const { signedIn } = useApi()
+  const { signedIn, request } = useApi()
+  // With a real account the form lives in identity, so its media go to R2.
+  const uploadMedia = useMemo<MediaUploader | null>(
+    () => (signedIn ? (file, accept) => uploadFormMedia(request, form.id, file, accept) : null),
+    [signedIn, request, form.id],
+  )
   const primary = DEFAULT_FORM_COLOR
   const site = form.site ?? defaultSite(primary)
   const allForms = useFormStore((state) => state.forms)
@@ -427,7 +434,9 @@ export function SiteBuilder({
           </div>
           <div className={cn("space-y-3 p-4 pt-2", appearanceHeight && "min-h-0 flex-1 overflow-y-auto")}>
             <p className="text-xs font-medium text-zinc-500">{t("forms.theme")}</p>
-            <SiteDesignPanel theme={site.theme} onChange={(theme) => patchSite({ ...site, theme })} />
+            <MediaUploadProvider value={uploadMedia}>
+              <SiteDesignPanel theme={site.theme} onChange={(theme) => patchSite({ ...site, theme })} />
+            </MediaUploadProvider>
           </div>
         </div>
       </aside>
@@ -644,17 +653,19 @@ export function SiteBuilder({
         ) : selected && page ? (
           <ScrollArea className="min-h-0 flex-1 overflow-hidden">
             <div className="p-4">
-              <SiteInspector
-                site={site}
-                block={selected}
-                formOptions={formOptions}
-                onCreatePage={createLinkedPage}
-                onChange={(block) => patchSite(mapBlock(site, page.id, block.id, () => block))}
-                onDelete={() => {
-                  patchSite(removeBlock(site, page.id, selected.id))
-                  setBlockId(null)
-                }}
-              />
+              <MediaUploadProvider value={uploadMedia}>
+                <SiteInspector
+                  site={site}
+                  block={selected}
+                  formOptions={formOptions}
+                  onCreatePage={createLinkedPage}
+                  onChange={(block) => patchSite(mapBlock(site, page.id, block.id, () => block))}
+                  onDelete={() => {
+                    patchSite(removeBlock(site, page.id, selected.id))
+                    setBlockId(null)
+                  }}
+                />
+              </MediaUploadProvider>
               <div className="mt-4">
                 <ActionsMenu
                   align="start"

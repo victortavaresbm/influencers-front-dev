@@ -1,21 +1,27 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { Film, Image as ImageIcon, Upload, X } from "lucide-react"
+import { createContext, useContext, useEffect, useRef, useState } from "react"
+import { Film, Image as ImageIcon, Loader2, Music, Upload, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { mediaProblem, mediaType, type MediaKind, type UploadResult } from "@/lib/forms/media-upload"
 import { isVideoSource, videoEmbed } from "@/lib/mock-data/form-site"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
-type Accept = "image" | "video" | "media"
+type Accept = "image" | "video" | "media" | "audio"
 
-const IMAGE_MAX = 10 * 1024 * 1024
-const VIDEO_MAX = 100 * 1024 * 1024
-const IMAGE_EXT = /\.(png|jpe?g|webp|gif)$/i
-const VIDEO_EXT = /\.(mp4|webm|mov)$/i
+const KINDS: Record<Accept, MediaKind[]> = { image: ["image"], video: ["video"], media: ["image", "video"], audio: ["audio"] }
 const localNames = new Map<string, string>()
+
+// A form kept in identity sends its files to R2; without an uploader (demo
+// logins) the field keeps the file in the browser, as before.
+export type MediaUploader = (file: File, accept: MediaKind[]) => Promise<UploadResult>
+
+const MediaUploadContext = createContext<MediaUploader | null>(null)
+
+export const MediaUploadProvider = MediaUploadContext.Provider
 
 export function MediaCover({
   src,
@@ -73,21 +79,43 @@ export function MediaField({
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<MessageKey | null>(null)
   const [brokenFor, setBrokenFor] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(false)
+  const upload = useContext(MediaUploadContext)
+  // The upload ends after later renders: it must patch the block as it is then.
+  const latestOnChange = useRef(onChange)
+  const mounted = useRef(true)
+  useEffect(() => {
+    latestOnChange.current = onChange
+  })
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const local = isLocalMedia(value)
   const preview = previewKind(value, accept)
   const broken = brokenFor === value
-  const hint =
-    accept === "video" ? t("forms.mediaVideoHint") : accept === "image" ? t("forms.mediaImageHint") : t("forms.mediaBothHint")
+  const hint = t(HINT[accept])
 
-  function applyFile(file: File | undefined) {
-    if (!file) return
+  async function applyFile(file: File | undefined) {
+    if (!file || uploading) return
     const problem = fileProblem(file, accept)
     if (problem) {
       setError(problem)
       return
     }
     setError(null)
-    if (isVideoFile(file)) {
+    if (upload) {
+      setUploading(true)
+      const result = await upload(file, KINDS[accept])
+      if (!mounted.current) return
+      setUploading(false)
+      if (result.status === "uploaded") latestOnChange.current(result.url)
+      else setError(result.status === "failed" ? "forms.mediaUploadFailed" : invalidKey(accept, mediaType(file)?.kind))
+      return
+    }
+    if (mediaType(file)?.kind !== "image") {
       const url = URL.createObjectURL(file)
       localNames.set(url, file.name)
       onChange(url)
@@ -99,7 +127,7 @@ export function MediaField({
       localNames.set(url, file.name)
       onChange(url)
     }
-    reader.onerror = () => setError(accept === "video" ? "forms.mediaVideoInvalid" : "forms.mediaImageInvalid")
+    reader.onerror = () => setError(invalidKey(accept, "image"))
     reader.readAsDataURL(file)
   }
 
@@ -129,6 +157,7 @@ export function MediaField({
       ) : null}
       <label
         tabIndex={0}
+        aria-busy={uploading}
         className={cn(
           "flex cursor-pointer flex-col items-center gap-1 rounded-lg border border-dashed px-3 py-4 text-center outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
           dragging ? "border-foreground bg-muted" : "border-input bg-background hover:bg-muted/60",
@@ -155,22 +184,35 @@ export function MediaField({
         onDrop={(event) => {
           event.preventDefault()
           setDragging(false)
-          applyFile(event.dataTransfer.files?.[0])
+          void applyFile(event.dataTransfer.files?.[0])
         }}
       >
         <span className="grid size-8 place-items-center rounded-full bg-muted text-muted-foreground">
-          {dragging ? <Upload className="size-4" /> : accept === "video" ? <Film className="size-4" /> : <ImageIcon className="size-4" />}
+          {uploading ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : dragging ? (
+            <Upload className="size-4" />
+          ) : accept === "video" ? (
+            <Film className="size-4" />
+          ) : accept === "audio" ? (
+            <Music className="size-4" />
+          ) : (
+            <ImageIcon className="size-4" />
+          )}
         </span>
-        <span className="text-xs font-medium text-foreground">{dragging ? t("forms.mediaDrop") : t("forms.mediaUpload")}</span>
+        <span className="text-xs font-medium text-foreground">
+          {uploading ? t("forms.mediaUploading") : dragging ? t("forms.mediaDrop") : t("forms.mediaUpload")}
+        </span>
         <span className="text-[11px] leading-snug text-muted-foreground">{hint}</span>
         <input
           type="file"
           accept={acceptAttr(accept)}
           tabIndex={-1}
+          disabled={uploading}
           className="sr-only"
           aria-label={t("forms.mediaUpload")}
           onChange={(event) => {
-            applyFile(event.target.files?.[0])
+            void applyFile(event.target.files?.[0])
             event.target.value = ""
           }}
         />
@@ -197,8 +239,11 @@ export function MediaField({
   )
 }
 
-function Preview({ value, kind, onBroken }: { value: string; kind: "image" | "iframe" | "file"; onBroken: () => void }) {
+function Preview({ value, kind, onBroken }: { value: string; kind: "image" | "iframe" | "file" | "audio"; onBroken: () => void }) {
   const { t } = useI18n()
+  if (kind === "audio") {
+    return <audio key={value} src={value} controls className="w-full" onError={onBroken} />
+  }
   if (kind === "image") {
     return (
       // eslint-disable-next-line @next/next/no-img-element
@@ -215,8 +260,9 @@ function Preview({ value, kind, onBroken }: { value: string; kind: "image" | "if
   return null
 }
 
-function previewKind(value: string, accept: Accept): "image" | "iframe" | "file" | null {
+function previewKind(value: string, accept: Accept): "image" | "iframe" | "file" | "audio" | null {
   if (!value.trim()) return null
+  if (accept === "audio") return value.startsWith("blob:") || /^https?:\/\//i.test(value) ? "audio" : null
   const asVideo = accept === "video" || (accept === "media" && isVideoSource(value))
   if (!asVideo) {
     if (value.startsWith("data:image/") || /^https?:\/\//i.test(value)) return "image"
@@ -226,19 +272,27 @@ function previewKind(value: string, accept: Accept): "image" | "iframe" | "file"
 }
 
 function acceptAttr(accept: Accept) {
-  const image = "image/png,image/jpeg,image/webp,image/gif,.png,.jpg,.jpeg,.webp,.gif"
-  const video = "video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
+  const image = "image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+  const video = "video/mp4,video/webm,.mp4,.webm"
   if (accept === "image") return image
   if (accept === "video") return video
+  if (accept === "audio") return "audio/mpeg,audio/mp4,audio/x-m4a,.mp3,.m4a"
   return `${image},${video}`
 }
 
-function isImageFile(file: File) {
-  return /^image\/(png|jpe?g|webp|gif)$/.test(file.type) || IMAGE_EXT.test(file.name)
+const HINT: Record<Accept, MessageKey> = {
+  image: "forms.mediaImageHint",
+  video: "forms.mediaVideoHint",
+  media: "forms.mediaBothHint",
+  audio: "forms.mediaAudioHint",
 }
 
-function isVideoFile(file: File) {
-  return /^video\/(mp4|webm|quicktime)$/.test(file.type) || VIDEO_EXT.test(file.name)
+function invalidKey(accept: Accept, kind: MediaKind | undefined): MessageKey {
+  if (accept === "audio") return "forms.mediaAudioInvalid"
+  if (accept === "video") return "forms.mediaVideoInvalid"
+  if (accept === "image") return "forms.mediaImageInvalid"
+  // Image or video: a file of a known kind names that kind's limit.
+  return kind === "image" ? "forms.mediaImageInvalid" : kind === "video" ? "forms.mediaVideoInvalid" : "forms.mediaInvalid"
 }
 
 function isLocalMedia(value: string) {
@@ -249,18 +303,7 @@ function hasFiles(event: React.DragEvent) {
   return Array.from(event.dataTransfer.types).includes("Files")
 }
 
+// The same types and limits as identity, with or without an uploader.
 function fileProblem(file: File, accept: Accept): MessageKey | null {
-  const image = isImageFile(file)
-  const video = isVideoFile(file)
-  if (accept === "image") {
-    if (!image || file.size > IMAGE_MAX) return "forms.mediaImageInvalid"
-    return null
-  }
-  if (accept === "video") {
-    if (!video || file.size > VIDEO_MAX) return "forms.mediaVideoInvalid"
-    return null
-  }
-  if (image) return file.size > IMAGE_MAX ? "forms.mediaImageInvalid" : null
-  if (video) return file.size > VIDEO_MAX ? "forms.mediaVideoInvalid" : null
-  return "forms.mediaInvalid"
+  return mediaProblem(file, KINDS[accept]) ? invalidKey(accept, mediaType(file)?.kind) : null
 }

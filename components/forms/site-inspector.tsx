@@ -107,6 +107,8 @@ export function SiteInspector({
         </TabsList>
         <TabsContent value="content">
           <BlockFields
+            // A media upload in flight must not land on the next selected block.
+            key={block.id}
             pane="content"
             site={site}
             block={block}
@@ -283,9 +285,7 @@ function contentFields(
         <Field label={t("forms.blockTitle")}>
           <Input value={block.title} onChange={(event) => onChange({ ...block, title: event.target.value })} />
         </Field>
-        <Field label={t("forms.audioUrl")}>
-          <Input value={block.url} onChange={(event) => onChange({ ...block, url: event.target.value })} />
-        </Field>
+        <MediaField label={t("forms.block.audio")} value={block.url} accept="audio" onChange={(url) => onChange({ ...block, url })} />
       </>
     )
   }
