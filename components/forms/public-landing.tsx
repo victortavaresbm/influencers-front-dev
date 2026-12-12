@@ -3,11 +3,13 @@
 import { useEffect, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
+import { DraftApply } from "@/components/forms/draft-apply"
 import { SitePlayer } from "@/components/forms/site-player"
 import { Button } from "@/components/ui/button"
 import { ApiError } from "@/lib/api/client"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { loadPublicForm, type PublicApplicationForm, type PublicFormRef } from "@/lib/api/public-application-forms"
+import { useApi } from "@/lib/api/use-api"
 import { publicFormToForm, publicPageLock, type PublicViewer } from "@/lib/forms/public-page"
 import { useI18n } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
@@ -15,11 +17,13 @@ import { useAuthStore } from "@/lib/stores/auth"
 type Load = { status: "loading" } | { status: "ready"; page: PublicApplicationForm } | { status: "failed"; error: unknown }
 
 // The form's public page as identity serves it: no token, so anyone opens it
-// (architecture#49, rule 1). A visitor signs in to apply and comes back here.
+// (architecture#49, rule 1). A visitor signs in to apply and comes back here;
+// a signed-in Creator answers and sends through identity.
 export function PublicLanding({ formRef }: { formRef: PublicFormRef }) {
   const { t } = useI18n()
   const pathname = usePathname()
   const user = useAuthStore((state) => state.user)
+  const { signedIn } = useApi()
   const viewer: PublicViewer = !user ? "anonymous" : user.role === "brand" ? "brand" : "creator"
   const [load, setLoad] = useState<Load>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
@@ -88,13 +92,23 @@ export function PublicLanding({ formRef }: { formRef: PublicFormRef }) {
           {t(lock.message)}
         </p>
       ) : null}
-      <SitePlayer
-        form={form}
-        locked={lock.locked}
-        lockMessage={t(lock.message)}
-        loginHref={lock.loginHref}
-        preview={lock.preview}
-      />
+      {!lock.locked && signedIn && page.formId ? (
+        <DraftApply
+          formId={page.formId}
+          campaignId={byCampaign ? key : undefined}
+          terms={page.terms}
+          onReload={() => setAttempt((n) => n + 1)}
+        />
+      ) : (
+        // A demo login has no token: it only sees the page.
+        <SitePlayer
+          form={form}
+          locked={lock.locked || !signedIn}
+          lockMessage={t(lock.locked ? lock.message : "forms.loginToApply")}
+          loginHref={lock.loginHref}
+          preview={lock.preview}
+        />
+      )}
     </div>
   )
 }

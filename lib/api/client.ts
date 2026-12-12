@@ -114,6 +114,12 @@ export function setTermsGate(gate: TermsGate | null) {
   }
 }
 
+// For routes that answer the pending terms another way (identity's
+// terms_version_outdated): the same dialog, resolved true once accepted.
+export function askTermsAcceptance() {
+  return termsGate ? termsGate() : Promise.resolve(false)
+}
+
 export async function apiFetch<T>(
   ctx: ApiContext,
   method: HttpMethod,

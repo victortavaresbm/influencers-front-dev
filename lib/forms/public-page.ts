@@ -41,13 +41,12 @@ export interface PublicPageLock {
 
 // A notice closes the page to everyone. Otherwise the Brand previews and an
 // anonymous visitor signs in first, coming back to this page. A signed-in
-// Creator answers and sends with architecture#49 flow 3 (front#68); until
-// then the send stays off.
+// Creator answers and sends through identity (architecture#49, flow 3).
 export function publicPageLock(notice: PublicNotice, viewer: PublicViewer, pathname: string, search: string): PublicPageLock {
   if (notice === "campaign_pending") return { locked: true, message: "forms.campaignPending" }
   if (notice === "closed") return { locked: true, message: "forms.noLongerAccepting" }
   if (notice === "brand_suspended") return { locked: true, message: "forms.brandSuspended" }
   if (viewer === "brand") return { locked: true, preview: true, message: "forms.previewMode" }
   if (viewer === "anonymous") return { locked: true, message: "forms.loginToApply", loginHref: loginRedirect(pathname, search) }
-  return { locked: true, message: "forms.sendingSoon" }
+  return { locked: false, message: "forms.shareProfile" }
 }

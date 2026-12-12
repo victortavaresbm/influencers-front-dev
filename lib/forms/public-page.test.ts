@@ -101,6 +101,13 @@ describe("public application form page", () => {
     }
   })
 
+  it("Creator logado responde e envia pela página", () => {
+    const lock = publicPageLock(null, "creator", `/lp/${FORM}`, "")
+
+    assert.equal(lock.locked, false)
+    assert.equal(lock.loginHref, undefined)
+  })
+
   it("notice=closed mostra que não aceita mais candidaturas", () => {
     const lock = publicPageLock("closed", "anonymous", `/lp/${FORM}`, "")
 
