@@ -59,7 +59,8 @@ export function FunnelChart({
   )
 }
 
-export function ScoreRing({ label, value }: { label: string; value: number }) {
+// display replaces the number in the middle, e.g. "40%" or "—".
+export function ScoreRing({ label, value, display }: { label: string; value: number; display?: string }) {
   const size = 132
   const stroke = 10
   const radius = (size - stroke) / 2
@@ -86,7 +87,7 @@ export function ScoreRing({ label, value }: { label: string; value: number }) {
           ) : null}
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-4xl font-semibold tracking-tight text-zinc-900 tabular-nums">{value}</span>
+          <span className="text-4xl font-semibold tracking-tight text-zinc-900 tabular-nums">{display ?? value}</span>
         </div>
       </div>
     </Card>
