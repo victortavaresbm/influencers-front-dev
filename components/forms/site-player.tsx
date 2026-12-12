@@ -34,6 +34,16 @@ function missingRequired(form: ApplicationForm, page: SitePage, answers: FormAns
   })
 }
 
+// The signed-in Creator's application (front#68): identity keeps the answers
+// and picks the next page, so nothing is scored here (architecture#49, rule 8).
+export interface RemoteDraft {
+  pageId: string
+  history: string[]
+  answers: FormAnswer[]
+  // The page to show next, the questions refused, or null to stay.
+  advance: (page: SitePage, blockId: string, answers: FormAnswer[]) => Promise<{ pageId: string } | { invalid: string[] } | null>
+}
+
 function pageProgress(site: FormSite, page: SitePage) {
   if (page.final) return 1
   const steps = site.pages.filter((item) => !item.final)
@@ -70,6 +80,7 @@ export function SitePlayer({
   locked = false,
   lockMessage,
   loginHref,
+  remote,
   onSubmit,
   onDone,
 }: {
@@ -87,6 +98,7 @@ export function SitePlayer({
   locked?: boolean
   lockMessage?: string
   loginHref?: string
+  remote?: RemoteDraft
   onSubmit?: (answers: FormAnswer[]) => void
   onDone?: () => void
 }) {
@@ -96,12 +108,15 @@ export function SitePlayer({
   const app = applicationForm ?? form
   const [pageId, setPageId] = useState(() => {
     if (!site) return ""
+    if (remote) return remote.pageId
     if (alreadySubmitted) return site.fallbackPageId
     return site.entryPageId
   })
-  const [history, setHistory] = useState<string[]>([])
-  const [answers, setAnswers] = useState<FormAnswer[]>([])
+  const [history, setHistory] = useState<string[]>(remote?.history ?? [])
+  const [answers, setAnswers] = useState<FormAnswer[]>(remote?.answers ?? [])
   const [attempted, setAttempted] = useState(false)
+  const [refused, setRefused] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
   const answersRef = useRef(answers)
   const finished = useRef(alreadySubmitted)
   const rootRef = useRef<HTMLDivElement>(null)
@@ -193,6 +208,23 @@ export function SitePlayer({
       setAttempted(true)
       return
     }
+    if (remote) {
+      if (busy) return
+      setBusy(true)
+      void remote.advance(page, block.id, answersRef.current).then((step) => {
+        setBusy(false)
+        if (step && "invalid" in step) {
+          setRefused(step.invalid)
+          setAttempted(true)
+        } else if (step) {
+          setHistory((current) => [...current, page.id])
+          setPageId(step.pageId)
+          setRefused([])
+          setAttempted(false)
+        }
+      })
+      return
+    }
     const score = scoreApplication(app, answersRef.current).score
     const targetId = branchTarget(site, page, action.pageId, score, answersRef.current)
     const target = site.pages.find((item) => item.id === targetId)
@@ -228,6 +260,7 @@ export function SitePlayer({
     )
     setHistory((current) => current.slice(0, -1))
     setPageId(previous.id)
+    setRefused([])
     setAttempted(false)
   }
 
@@ -241,7 +274,7 @@ export function SitePlayer({
       progress={pageProgress(site, page)}
       alreadySubmitted={alreadySubmitted}
       answers={answers}
-      invalidQuestionIds={attempted ? missingRequired(app, page, answers) : []}
+      invalidQuestionIds={attempted ? [...missingRequired(app, page, answers), ...refused] : []}
       onAction={runAction}
       onAnswer={locked && !preview ? undefined : remember}
       onFormDone={onDone}
