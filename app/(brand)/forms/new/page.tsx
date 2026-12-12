@@ -1,13 +1,19 @@
 "use client"
 
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { TopBar } from "@/components/layout/top-bar"
 import { Button } from "@/components/ui/button"
+import { toast } from "@/components/ui/toast"
+import { apiErrorMessage } from "@/lib/api/errors"
+import { useApi } from "@/lib/api/use-api"
+import { createForm } from "@/lib/forms/form-api"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useFormStore } from "@/lib/stores/forms"
 import { useI18n, type MessageKey } from "@/lib/i18n"
-import type { FormTemplate } from "@/lib/mock-data/forms"
+import { questionsFromTemplate, type FormQuestion, type FormTemplate } from "@/lib/mock-data/forms"
+import { DEFAULT_FORM_COLOR, defaultSite, type FormSite } from "@/lib/mock-data/form-site"
 import { MARKET_NAMES, MARKET_TEMPLATES, type MarketVariation } from "@/lib/mock-data/form-markets"
 import { SITE_TEMPLATES } from "@/lib/mock-data/form-templates"
 
@@ -26,47 +32,52 @@ export default function NewFunnelPage() {
   const { t } = useI18n()
   const router = useRouter()
   const user = useAuthStore((state) => state.user)
-  const createForm = useFormStore((state) => state.createForm)
+  const api = useApi()
+  const createLocal = useFormStore((state) => state.createForm)
+  const putForm = useFormStore((state) => state.putForm)
+  const [creating, setCreating] = useState(false)
+
+  // With a real account the form is created in identity; demo logins keep it local.
+  const start = async (title: string, starter: { questions: FormQuestion[]; site: FormSite }) => {
+    if (!user) return
+    const owner = { organizationId: user.organizationId, organizationName: user.organizationName }
+    if (!api.signedIn) {
+      const form = createLocal({ ...owner, template: "blank", title, ...starter })
+      router.push(`/forms/${form.id}`)
+      return
+    }
+    if (creating) return
+    setCreating(true)
+    try {
+      const form = await createForm(api.request, owner, title, starter)
+      putForm(form)
+      router.push(`/forms/${form.id}`)
+    } catch (err) {
+      toast.add({ type: "error", title: apiErrorMessage(t, err) })
+      setCreating(false)
+    }
+  }
 
   const startBlank = (template: FormTemplate) => {
-    if (!user) return
-    const form = createForm({
-      organizationId: user.organizationId,
-      organizationName: user.organizationName,
-      template,
-      title: t(template === "creator" ? "forms.templateCreator" : template === "affiliate" ? "forms.templateAffiliate" : "forms.templateBlank"),
-    })
-    router.push(`/forms/${form.id}`)
+    const questions = questionsFromTemplate(template)
+    const site = defaultSite(DEFAULT_FORM_COLOR, questions.map((question) => question.id))
+    void start(
+      t(template === "creator" ? "forms.templateCreator" : template === "affiliate" ? "forms.templateAffiliate" : "forms.templateBlank"),
+      { questions, site },
+    )
   }
 
   const startFromMarket = (templateId: string) => {
-    if (!user) return
     const template = MARKET_TEMPLATES.find((item) => item.id === templateId)
     if (!template) return
     const built = template.build()
-    const form = createForm({
-      organizationId: user.organizationId,
-      organizationName: user.organizationName,
-      template: "blank",
-      title: `${template.market} · ${t(VARIATION_KEY[template.variation])}`,
-      site: built.site,
-      questions: built.questions,
-    })
-    router.push(`/forms/${form.id}`)
+    void start(`${template.market} · ${t(VARIATION_KEY[template.variation])}`, { site: built.site, questions: built.questions })
   }
 
   const startFromTemplate = (templateId: string) => {
-    if (!user) return
     const template = SITE_TEMPLATES.find((item) => item.id === templateId)
     if (!template) return
-    const form = createForm({
-      organizationId: user.organizationId,
-      organizationName: user.organizationName,
-      template: "blank",
-      title: template.name,
-      site: template.build(),
-    })
-    router.push(`/forms/${form.id}`)
+    void start(template.name, { site: template.build(), questions: [] })
   }
 
   return (

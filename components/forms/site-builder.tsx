@@ -112,12 +112,15 @@ export function SiteBuilder({
   onChange,
   pageId: controlledPageId,
   onPageChange,
+  focusQuestionId,
 }: {
   form: ApplicationForm
   onChange: (next: ApplicationForm) => void
   // Optional controlled page selection (shared with the Fluxo tab).
   pageId?: string
   onPageChange?: (id: string) => void
+  // A question the server refused: its field block gets selected.
+  focusQuestionId?: string
 }) {
   const { t } = useI18n()
   const primary = DEFAULT_FORM_COLOR
@@ -137,6 +140,12 @@ export function SiteBuilder({
     onPageChange?.(id)
   }
   const [blockId, setBlockId] = useState<string | null>(null)
+  const [focused, setFocused] = useState<string | undefined>(undefined)
+  if (focusQuestionId !== focused) {
+    setFocused(focusQuestionId)
+    const field = site.pages.flatMap((item) => item.blocks).find((block) => block.type === "field" && block.questionId === focusQuestionId)
+    if (field) setBlockId(field.id)
+  }
   const [view, setView] = useState<BuilderView>("visual")
   const [device, setDevice] = useState<Device>("desktop")
   const [chat, setChat] = useState(false)

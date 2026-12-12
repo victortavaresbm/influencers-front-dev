@@ -4,6 +4,8 @@ import { create } from "zustand"
 import { scoreApplication } from "@/lib/forms/brief-check"
 import { DEFAULT_FORM_COLOR, cloneSite, defaultSite, type FormSite } from "@/lib/mock-data/form-site"
 import type { SaveLeadInput } from "@/lib/forms/lead-save"
+import { listForms, type FormOwner } from "@/lib/forms/form-api"
+import type { HttpMethod } from "@/lib/api/client"
 import {
   FORM_RESPONSES,
   FORMS,
@@ -64,9 +66,16 @@ interface SubmitInput {
   answers: FormAnswer[]
 }
 
+type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
+
 interface FormState {
   forms: ApplicationForm[]
   responses: FormResponse[]
+  // A real account: the Brand's forms come from identity and replace the
+  // local ones of that organization. Content is never kept in localStorage.
+  loadFromApi: (request: Request, owner: FormOwner) => Promise<void>
+  // Puts a form identity answered (opened, created, saved or duplicated).
+  putForm: (form: ApplicationForm) => void
   createForm: (input: CreateFormInput) => ApplicationForm
   updateForm: (id: string, patch: Partial<ApplicationForm>) => void
   duplicateForm: (id: string, title: string) => ApplicationForm | null
@@ -83,6 +92,20 @@ interface FormState {
 export const useFormStore = create<FormState>()((set, get) => ({
   forms: FORMS,
   responses: FORM_RESPONSES,
+  loadFromApi: async (request, owner) => {
+    const loaded = await listForms(request, owner)
+    set((state) => {
+      // The list has no content: an opened form at the same version keeps it.
+      const known = new Map(state.forms.map((form) => [form.id, form]))
+      const forms = loaded.map((form) => {
+        const prev = known.get(form.id)
+        return prev?.site && prev.version === form.version ? { ...form, questions: prev.questions, site: prev.site } : form
+      })
+      return { forms: [...forms, ...state.forms.filter((form) => form.organizationId !== owner.organizationId)] }
+    })
+  },
+  putForm: (form) =>
+    set((state) => ({ forms: [form, ...state.forms.filter((item) => item.id !== form.id)] })),
   createForm: (input) => {
     const stamp = today()
     const color = DEFAULT_FORM_COLOR
