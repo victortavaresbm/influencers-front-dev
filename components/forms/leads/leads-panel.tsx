@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils"
 import { CreatorHeatCard, HeatMark } from "@/components/forms/creator-heat-card"
 import { FunnelChart, ScoreRing, SeriesChart, ShareCard } from "@/components/forms/leads/performance-charts"
 import { RemoteLeads } from "@/components/forms/leads/remote-leads"
+import { RemotePerformance } from "@/components/forms/leads/remote-performance"
 import { useApi } from "@/lib/api/use-api"
 import { creatorHeat, type CreatorHeat } from "@/lib/forms/creator-heat"
 import { answerText, type ApplicationForm, type FormResponse, type LeadDecision } from "@/lib/mock-data/forms"
@@ -394,53 +395,59 @@ export function LeadsPanel({ form, responses }: { form: ApplicationForm; respons
         )}
       </TabsContent>
 
-      <TabsContent value="performance" className="space-y-4 pt-3">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Metric label={t("forms.leads.visitors")} value={String(analytics.visitors)} />
-          <Metric label={t("forms.leads.answers")} value={String(analytics.responses)} />
-          <Metric label={t("forms.leads.leadCount")} value={String(analytics.leads)} />
-          <Metric label={t("forms.leads.completions")} value={String(analytics.completions)} />
-        </div>
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_280px]">
-          <FunnelChart
-            title={t("forms.leads.performance")}
-            steps={analytics.funnel}
-            rateLabel={(pct) => t("forms.leads.ofStart", { pct })}
-          />
-          <ScoreRing label={t("forms.leads.score")} value={analytics.score} />
-        </div>
-        <div className="grid gap-4 lg:grid-cols-3">
-          <ShareCard
-            title={t("forms.leads.devices")}
+      {api.signedIn ? (
+        <TabsContent value="performance" className="pt-3">
+          <RemotePerformance form={form} />
+        </TabsContent>
+      ) : (
+        <TabsContent value="performance" className="space-y-4 pt-3">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Metric label={t("forms.leads.visitors")} value={String(analytics.visitors)} />
+            <Metric label={t("forms.leads.answers")} value={String(analytics.responses)} />
+            <Metric label={t("forms.leads.leadCount")} value={String(analytics.leads)} />
+            <Metric label={t("forms.leads.completions")} value={String(analytics.completions)} />
+          </div>
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_280px]">
+            <FunnelChart
+              title={t("forms.leads.performance")}
+              steps={analytics.funnel}
+              rateLabel={(pct) => t("forms.leads.ofStart", { pct })}
+            />
+            <ScoreRing label={t("forms.leads.score")} value={analytics.score} />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-3">
+            <ShareCard
+              title={t("forms.leads.devices")}
+              empty={t("forms.leads.noShare")}
+              rows={analytics.byDevice.map((row) => ({
+                label: t(row.device === "mobile" ? "forms.leads.mobile" : row.device === "tablet" ? "forms.leads.tablet" : "forms.leads.desktop"),
+                count: row.count,
+              }))}
+            />
+            <ShareCard
+              title={t("forms.leads.sources")}
+              empty={t("forms.leads.noShare")}
+              rows={analytics.bySource.map((row) => ({ label: row.source, count: row.count }))}
+            />
+            <ShareCard
+              title={t("forms.leads.utm")}
+              empty={t("forms.leads.noShare")}
+              rows={analytics.byUtm.map((row) => ({ label: row.campaign, count: row.count }))}
+            />
+          </div>
+          <SeriesChart
+            title={t("forms.leads.timeline")}
+            points={analytics.timeline}
+            locale={locale}
             empty={t("forms.leads.noShare")}
-            rows={analytics.byDevice.map((row) => ({
-              label: t(row.device === "mobile" ? "forms.leads.mobile" : row.device === "tablet" ? "forms.leads.tablet" : "forms.leads.desktop"),
-              count: row.count,
-            }))}
+            labels={{
+              visitors: t("forms.leads.visitors"),
+              responses: t("forms.leads.answers"),
+              leads: t("forms.leads.leadCount"),
+            }}
           />
-          <ShareCard
-            title={t("forms.leads.sources")}
-            empty={t("forms.leads.noShare")}
-            rows={analytics.bySource.map((row) => ({ label: row.source, count: row.count }))}
-          />
-          <ShareCard
-            title={t("forms.leads.utm")}
-            empty={t("forms.leads.noShare")}
-            rows={analytics.byUtm.map((row) => ({ label: row.campaign, count: row.count }))}
-          />
-        </div>
-        <SeriesChart
-          title={t("forms.leads.timeline")}
-          points={analytics.timeline}
-          locale={locale}
-          empty={t("forms.leads.noShare")}
-          labels={{
-            visitors: t("forms.leads.visitors"),
-            responses: t("forms.leads.answers"),
-            leads: t("forms.leads.leadCount"),
-          }}
-        />
-      </TabsContent>
+        </TabsContent>
+      )}
 
       <Sheet
         open={!!selected}

@@ -190,3 +190,36 @@ export function applicationAnswers(request: Request, id: string) {
 export function decideApplication(request: Request, id: string, decision: "approve" | "reject") {
   return request<{ id: string; status: string }>("POST", `/v1/identity/marca/applications/${encodeURIComponent(id)}/${decision}`)
 }
+
+// How a form did in a period (identity internal/applicationform/performance.go):
+// counts only, never a Creator id. Days are civil days in Brasília.
+export interface ApplicationFormPerformance {
+  from: string
+  to: string
+  // Anonymous views of the public page.
+  visits: number
+  // Drafts started in the period, and the ones of them sent in it.
+  started: number
+  submitted: number
+  // submitted / started; 0 when nothing started.
+  completionRate: number
+  // null when nothing was sent.
+  avgSecondsToSubmit: number | null
+  devices: { mobile: number; tablet: number; desktop: number }
+  sources: { link: number; campaign: number }
+  // Most first; an absent UTM is "".
+  utms: { source: string; medium: string; campaign: string; visits: number }[]
+  // Drafts that saved each page, most first.
+  funnel: { pageId: string; drafts: number }[]
+  timeline: { day: string; visits: number; started: number; submitted: number }[]
+}
+
+// Without a period identity answers the last 30 days. 400 invalid_period for
+// `to` before `from` or more than 366 days.
+export function getApplicationFormPerformance(request: Request, id: string, period: { from?: string; to?: string } = {}) {
+  const params = new URLSearchParams()
+  if (period.from) params.set("from", period.from)
+  if (period.to) params.set("to", period.to)
+  const query = params.toString()
+  return request<ApplicationFormPerformance>("GET", `${formPath(id)}/performance${query ? `?${query}` : ""}`)
+}

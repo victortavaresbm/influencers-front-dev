@@ -21,11 +21,13 @@ import { useCampaignStore } from "@/lib/stores/campaigns"
 import { useFormStore } from "@/lib/stores/forms"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { canPublish, type ApplicationForm, type FormStatus } from "@/lib/mock-data/forms"
+import { getApplicationFormPerformance, type ApplicationFormPerformance } from "@/lib/api/application-forms"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { archiveRemote, duplicateRemote } from "@/components/forms/remote-actions"
 import { ApplicationTermsButton } from "@/components/forms/application-terms-dialog"
 import { Badge } from "@/components/ui/badge"
+import { completionText } from "@/lib/forms/form-performance"
 
 const STATUS_META: Record<FormStatus, { key: MessageKey; dot: string }> = {
   publicado: { key: "forms.statusActive", dot: "#16a34a" },
@@ -143,6 +145,20 @@ function FunnelCard({
   const duplicateForm = useFormStore((state) => state.duplicateForm)
   const archiveLocal = useFormStore((state) => state.archiveForm)
   const putForm = useFormStore((state) => state.putForm)
+  // A real account shows the completion rate identity counts for the last 30 days.
+  const [perf, setPerf] = useState<ApplicationFormPerformance | null>(null)
+
+  useEffect(() => {
+    if (!api.signedIn) return
+    let cancelled = false
+    getApplicationFormPerformance(api.request, form.id)
+      .then((result) => !cancelled && setPerf(result))
+      // Without the numbers the card keeps "—".
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [api.signedIn, api.request, form.id])
 
   const campaign = campaigns.find((item) => item.id === form.campaignId)
   const count = responses.filter((response) => response.formId === form.id).length
@@ -196,7 +212,7 @@ function FunnelCard({
         <p className="min-w-0 truncate text-xs text-muted-foreground">
           {/* A form listed from identity has no content until it is opened. */}
           {form.site ? `${t("forms.pagesCount", { count: form.site.pages.length })} · ` : null}
-          {t("forms.responsesCount", { count })}
+          {api.signedIn ? t("forms.completionShort", { pct: completionText(perf) }) : t("forms.responsesCount", { count })}
           {form.scope === "campaign" ? <span className="text-zinc-300"> · {campaign?.name ?? t("forms.scopeCampaign")}</span> : null}
         </p>
         <ActionsMenu trigger="ellipsis" items={items} />
