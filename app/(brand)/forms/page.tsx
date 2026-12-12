@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Archive, ChevronDown, Copy, Plus } from "lucide-react"
@@ -21,6 +21,9 @@ import { useCampaignStore } from "@/lib/stores/campaigns"
 import { useFormStore } from "@/lib/stores/forms"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { canPublish, type ApplicationForm, type FormStatus } from "@/lib/mock-data/forms"
+import { apiErrorMessage } from "@/lib/api/errors"
+import { useApi } from "@/lib/api/use-api"
+import { archiveRemote, duplicateRemote } from "@/components/forms/remote-actions"
 
 const STATUS_META: Record<FormStatus, { key: MessageKey; dot: string }> = {
   publicado: { key: "forms.statusActive", dot: "#16a34a" },
@@ -41,11 +44,31 @@ const FILTERS: { value: StatusFilter; key: MessageKey }[] = [
 
 export default function FormsPage() {
   const { t } = useI18n()
-  const organizationId = useAuthStore((state) => state.user?.organizationId)
+  const api = useApi()
+  const user = useAuthStore((state) => state.user)
+  const organizationId = user?.organizationId
   const forms = useFormStore((state) => state.forms)
   const responses = useFormStore((state) => state.responses)
   const campaigns = useCampaignStore((state) => state.campaigns)
   const [filter, setFilter] = useState<StatusFilter>("all")
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  // With a real account the list comes from identity; demo logins keep the local store.
+  const owner = user ? { organizationId: user.organizationId, organizationName: user.organizationName } : null
+  useEffect(() => {
+    if (!api.signedIn || !owner?.organizationId) return
+    let cancelled = false
+    useFormStore
+      .getState()
+      .loadFromApi(api.request, owner)
+      .then(() => !cancelled && setLoadError(null))
+      .catch((err) => !cancelled && setLoadError(apiErrorMessage(t, err)))
+    return () => {
+      cancelled = true
+    }
+    // owner is rebuilt each render; its organization is what matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api.signedIn, api.request, owner?.organizationId])
 
   const visible = forms
     .filter((form) => form.organizationId === organizationId)
@@ -77,6 +100,7 @@ export default function FormsPage() {
             </Button>
           ))}
         </div>
+        {loadError ? <p className="text-sm text-red-600">{loadError}</p> : null}
         {visible.length === 0 ? (
           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-zinc-200 py-16 text-center">
             <p className="text-sm text-zinc-500">{t("pages.funnelsEmpty")}</p>
@@ -108,9 +132,11 @@ function FunnelCard({
 }) {
   const { t } = useI18n()
   const router = useRouter()
+  const api = useApi()
   const updateForm = useFormStore((state) => state.updateForm)
   const duplicateForm = useFormStore((state) => state.duplicateForm)
-  const archiveForm = useFormStore((state) => state.archiveForm)
+  const archiveLocal = useFormStore((state) => state.archiveForm)
+  const putForm = useFormStore((state) => state.putForm)
 
   const campaign = campaigns.find((item) => item.id === form.campaignId)
   const count = responses.filter((response) => response.formId === form.id).length
@@ -123,12 +149,19 @@ function FunnelCard({
   items.push({
     label: t("forms.duplicate"),
     icon: Copy,
-    onSelect: () => {
-      const copy = duplicateForm(form.id, t("forms.copyName", { title: form.title }))
-      if (copy) router.push(`/forms/${copy.id}`)
+    onSelect: async () => {
+      const copyId = api.signedIn
+        ? await duplicateRemote(api.request, form, putForm, t)
+        : duplicateForm(form.id, t("forms.copyName", { title: form.title }))?.id
+      if (copyId) router.push(`/forms/${copyId}`)
     },
   })
-  items.push({ label: t("forms.archive"), icon: Archive, destructive: true, onSelect: () => archiveForm(form.id) })
+  items.push({
+    label: t("forms.archive"),
+    icon: Archive,
+    destructive: true,
+    onSelect: () => (api.signedIn ? void archiveRemote(api.request, form, putForm, t) : archiveLocal(form.id)),
+  })
 
   return (
     <Card className="h-full gap-0 overflow-hidden py-0 transition-shadow hover:shadow-md">
@@ -143,13 +176,14 @@ function FunnelCard({
           </CardHeader>
         </Link>
         <div className="absolute top-3 right-3 z-10">
-          <PageStatusMenu status={form.status} canActivate={canPublish(form)} onChange={setStatus} />
+          {/* Publishing a form that lives in identity comes with front#64. */}
+          <PageStatusMenu status={form.status} canActivate={canPublish(form)} onChange={setStatus} readOnly={api.signedIn} />
         </div>
       </div>
       <CardContent className="flex items-center justify-between gap-2 pt-2 pb-3">
         <p className="min-w-0 truncate text-xs text-muted-foreground">
-          {t("forms.pagesCount", { count: form.site?.pages.length ?? 0 })}
-          {" · "}
+          {/* A form listed from identity has no content until it is opened. */}
+          {form.site ? `${t("forms.pagesCount", { count: form.site.pages.length })} · ` : null}
           {t("forms.responsesCount", { count })}
           {form.scope === "campaign" ? <span className="text-zinc-300"> · {campaign?.name ?? t("forms.scopeCampaign")}</span> : null}
         </p>
@@ -165,10 +199,12 @@ function PageStatusMenu({
   status,
   canActivate,
   onChange,
+  readOnly,
 }: {
   status: FormStatus
   canActivate: boolean
   onChange: (status: FormStatus) => void
+  readOnly?: boolean
 }) {
   const { t } = useI18n()
   const meta = STATUS_META[status]
@@ -181,6 +217,7 @@ function PageStatusMenu({
             type="button"
             variant="outline"
             size="sm"
+            disabled={readOnly}
             className="rounded-full bg-background/90 px-2.5 font-medium shadow-sm"
             aria-label={`${t("forms.changeStatus")}: ${t(meta.key)}`}
           />

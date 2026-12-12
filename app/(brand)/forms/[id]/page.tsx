@@ -1,6 +1,6 @@
 "use client"
 
-import { use, useState } from "react"
+import { use, useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Archive, Copy, ExternalLink, GitBranch, Link2, PanelsTopLeft, Pause, Play, Users } from "lucide-react"
@@ -17,6 +17,12 @@ import { DEFAULT_FORM_COLOR, defaultSite } from "@/lib/mock-data/form-site"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useFormStore } from "@/lib/stores/forms"
 import { useI18n, type MessageKey } from "@/lib/i18n"
+import { cn } from "@/lib/utils"
+import { archiveRemote, duplicateRemote } from "@/components/forms/remote-actions"
+import { getApplicationForm } from "@/lib/api/application-forms"
+import { apiErrorCode, apiErrorMessage } from "@/lib/api/errors"
+import { useApi } from "@/lib/api/use-api"
+import { formErrorText, formWarningText, fromView, saveForm } from "@/lib/forms/form-api"
 
 const STATUS_META: Record<FormStatus, { key: MessageKey; dot: string }> = {
   publicado: { key: "forms.statusActive", dot: "#16a34a" },
@@ -29,7 +35,10 @@ export default function FunnelEditorPage({ params }: { params: Promise<{ id: str
   const { id } = use(params)
   const { t } = useI18n()
   const router = useRouter()
-  const organizationId = useAuthStore((state) => state.user?.organizationId)
+  const api = useApi()
+  const user = useAuthStore((state) => state.user)
+  const organizationId = user?.organizationId
+  const putForm = useFormStore((state) => state.putForm)
   const forms = useFormStore((state) => state.forms)
   const responses = useFormStore((state) => state.responses)
   const updateForm = useFormStore((state) => state.updateForm)
@@ -40,16 +49,44 @@ export default function FunnelEditorPage({ params }: { params: Promise<{ id: str
   const [loadedId, setLoadedId] = useState<string | null>(null)
   const [tab, setTab] = useState("builder")
   const [selectedPageId, setSelectedPageId] = useState<string | null>(null)
+  // A real account opens the form from identity before editing it.
+  const [opened, setOpened] = useState<{ id: string; error: string | null } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState<{ tone: "error" | "warning"; text: string; questionId?: string } | null>(null)
+
+  useEffect(() => {
+    if (!api.signedIn || !user) return
+    let cancelled = false
+    getApplicationForm(api.request, id)
+      .then((view) => {
+        if (cancelled) return
+        putForm(fromView(view, user))
+        setLoadedId(null)
+        setOpened({ id, error: null })
+      })
+      .catch((err) => {
+        if (cancelled) return
+        const notFound = apiErrorCode(err) === "application_form_not_found"
+        setOpened({ id, error: notFound ? null : apiErrorMessage(t, err) })
+      })
+    return () => {
+      cancelled = true
+    }
+    // Opens once per form and account: reloading the page reads it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api.signedIn, id, user?.organizationId])
+
+  if (api.signedIn && opened?.id !== id) return null
 
   if (stored && loadedId !== stored.id) {
     setLoadedId(stored.id)
     setDraft(structuredClone(stored))
   }
 
-  if (!stored) {
+  if (!stored || opened?.error) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3">
-        <p className="text-sm text-zinc-500">{t("pages.formNotFound")}</p>
+        <p className="text-sm text-zinc-500">{opened?.error ?? t("pages.formNotFound")}</p>
         <Button variant="outline" size="sm" render={<Link href="/forms" />}>
           <ArrowLeft />
           {t("pages.back")}
@@ -74,9 +111,41 @@ export default function FunnelEditorPage({ params }: { params: Promise<{ id: str
   const formResponses = responses.filter((response) => response.formId === stored.id)
 
   const save = (status: FormStatus) => {
+    if (api.signedIn) {
+      void saveRemote()
+      return
+    }
     if (status === "publicado" && !canPublish(draft)) return
     updateForm(draft.id, { ...draft, status })
     setDraft({ ...draft, status })
+  }
+
+  // The local edits stay on screen whatever identity answers.
+  const saveRemote = async () => {
+    if (saving) return
+    setSaving(true)
+    try {
+      const result = await saveForm(api.request, draft)
+      if (result.status === "saved") {
+        putForm({ ...draft, version: result.form.version, updatedAt: result.form.updatedAt })
+        setDraft((current) => current && { ...current, version: result.form.version })
+        const warning = result.warnings[0]
+        setNotice(warning ? { tone: "warning", text: formWarningText(warning) } : null)
+        toast.add({ type: "success", title: "Rascunho salvo" })
+      } else if (result.status === "conflict") {
+        setNotice({ tone: "error", text: formErrorText("application_form_version_conflict") ?? "" })
+      } else {
+        setNotice({ tone: "error", text: formErrorText(result.code) ?? t("api.error.generic", { code: result.code }), questionId: result.questionId })
+        if (result.pageId) {
+          setSelectedPageId(result.pageId)
+          setTab("builder")
+        }
+      }
+    } catch (err) {
+      setNotice({ tone: "error", text: formErrorText(apiErrorCode(err)) ?? apiErrorMessage(t, err) })
+    } finally {
+      setSaving(false)
+    }
   }
 
   const statusMeta = STATUS_META[draft.status]
@@ -119,10 +188,11 @@ export default function FunnelEditorPage({ params }: { params: Promise<{ id: str
               <ExternalLink />
               {t("forms.openLp")}
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => save("rascunho")}>
+            <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => save("rascunho")}>
               {t("forms.saveDraft")}
             </Button>
-            {draft.status === "publicado" ? (
+            {/* Publishing a form that lives in identity comes with front#64. */}
+            {api.signedIn ? null : draft.status === "publicado" ? (
               <Button type="button" variant="outline" size="sm" onClick={() => save("inativo")}>
                 <Pause />
                 {t("forms.setInactive")}
@@ -159,9 +229,11 @@ export default function FunnelEditorPage({ params }: { params: Promise<{ id: str
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  const copy = duplicateForm(draft.id, t("forms.copyName", { title: draft.title }))
-                  if (copy) router.push(`/forms/${copy.id}`)
+                onClick={async () => {
+                  const copyId = api.signedIn
+                    ? await duplicateRemote(api.request, draft, putForm, t)
+                    : duplicateForm(draft.id, t("forms.copyName", { title: draft.title }))?.id
+                  if (copyId) router.push(`/forms/${copyId}`)
                 }}
               >
                 <Copy />
@@ -171,8 +243,9 @@ export default function FunnelEditorPage({ params }: { params: Promise<{ id: str
                 type="button"
                 variant="destructive"
                 size="sm"
-                onClick={() => {
-                  archiveForm(draft.id)
+                onClick={async () => {
+                  if (api.signedIn && !(await archiveRemote(api.request, draft, putForm, t))) return
+                  if (!api.signedIn) archiveForm(draft.id)
                   router.push("/forms")
                 }}
               >
@@ -182,12 +255,19 @@ export default function FunnelEditorPage({ params }: { params: Promise<{ id: str
             </div>
           </div>
 
+          {notice ? (
+            <p role="alert" className={cn("mb-3 rounded-lg px-3 py-2 text-sm", notice.tone === "error" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800")}>
+              {notice.text}
+            </p>
+          ) : null}
+
           <TabsContent value="builder" className="-mx-6 flex min-h-0 flex-col overflow-hidden">
             <SiteBuilder
               form={draft}
               onChange={setDraft}
               pageId={selectedPageId ?? undefined}
               onPageChange={setSelectedPageId}
+              focusQuestionId={notice?.questionId}
             />
           </TabsContent>
 

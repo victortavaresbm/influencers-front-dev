@@ -44,6 +44,10 @@ export interface ApplicationForm {
   questions: FormQuestion[]
   brandSummary?: string
   site?: FormSite
+  // Set on forms that live in identity: the version the next save sends.
+  version?: number
+  // The Brand's default form, which cannot be archived.
+  isDefault?: boolean
   createdAt: string
   updatedAt: string
 }
