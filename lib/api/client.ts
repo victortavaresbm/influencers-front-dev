@@ -144,5 +144,7 @@ export async function apiFetch<T>(
     if (!res.ok) throw await parseError(res)
   }
   const text = await res.text()
+  // An export answers the file itself: the caller gets its text.
+  if (res.headers.get("Content-Type")?.startsWith("text/csv")) return text as T
   return (text ? JSON.parse(text) : undefined) as T
 }

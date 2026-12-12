@@ -23,6 +23,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 import { CreatorHeatCard, HeatMark } from "@/components/forms/creator-heat-card"
 import { FunnelChart, ScoreRing, SeriesChart, ShareCard } from "@/components/forms/leads/performance-charts"
+import { RemoteLeads } from "@/components/forms/leads/remote-leads"
+import { useApi } from "@/lib/api/use-api"
 import { creatorHeat, type CreatorHeat } from "@/lib/forms/creator-heat"
 import { answerText, type ApplicationForm, type FormResponse, type LeadDecision } from "@/lib/mock-data/forms"
 import {
@@ -93,6 +95,8 @@ function decisionVariant(decision: LeadDecision): "secondary" | "default" | "des
 
 export function LeadsPanel({ form, responses }: { form: ApplicationForm; responses: FormResponse[] }) {
   const { t, locale } = useI18n()
+  // A real account reviews the applications identity holds; the demo keeps the mock.
+  const api = useApi()
   const decideLead = useFormStore((state) => state.decideLead)
   const organizationId = useAuthStore((state) => state.user?.organizationId)
   const updateCreator = useCreatorStore((state) => state.updateCreator)
@@ -173,160 +177,166 @@ export function LeadsPanel({ form, responses }: { form: ApplicationForm; respons
         <TabsTrigger value="performance">{t("forms.leads.performance")}</TabsTrigger>
       </TabsList>
 
-      <TabsContent value="responses" className="space-y-3 pt-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t("forms.leads.search")}
-            className="w-full sm:w-64"
-            aria-label={t("forms.leads.search")}
-          />
-          <Select value={stage} onValueChange={(value) => value && setStage(value)}>
-            <SelectTrigger className="w-44" aria-label={t("forms.leads.stage")}>
-              <SelectValue>
-                {(value) => pages.find((page) => page.id === value)?.name ?? t("forms.leads.allStages")}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">{t("forms.leads.allStages")}</SelectItem>
-              {pages.map((page) => (
-                <SelectItem key={page.id} value={page.id}>
-                  {page.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={range} onValueChange={(value) => value && setRange(value as LeadRange)}>
-            <SelectTrigger className="w-40" aria-label={t("forms.leads.rangeAll")}>
-              <SelectValue>{(value) => t(RANGES.find((item) => item.id === value)?.key ?? "forms.leads.rangeAll")}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {RANGES.map((item) => (
-                <SelectItem key={item.id} value={item.id}>
-                  {t(item.key)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={<Button type="button" variant="outline" size="sm" aria-label={t("forms.leads.columns")} />}
-            >
-              {t("forms.leads.columns")}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="max-h-72 w-56">
-              {columns.map((column) => (
-                <DropdownMenuCheckboxItem
-                  key={column.id}
-                  checked={!hidden.includes(column.id)}
-                  onCheckedChange={(checked) =>
-                    setHidden((current) =>
-                      checked === true ? current.filter((id) => id !== column.id) : [...current, column.id],
-                    )
-                  }
-                >
-                  {columnLabel(column, t)}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <div className="ml-auto">
-            <ActionsMenu
-              items={[
-                { label: t("forms.leads.export"), icon: Download, onSelect: exportCsv },
-                {
-                  label: t("forms.leads.reset"),
-                  icon: RotateCcw,
-                  disabled: filteredDefault,
-                  onSelect: () => {
-                    setQuery("")
-                    setStage("all")
-                    setRange("all")
-                    setHidden([])
-                  },
-                },
-              ]}
+      {api.signedIn ? (
+        <TabsContent value="responses" className="pt-3">
+          <RemoteLeads form={form} />
+        </TabsContent>
+      ) : (
+        <TabsContent value="responses" className="space-y-3 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("forms.leads.search")}
+              className="w-full sm:w-64"
+              aria-label={t("forms.leads.search")}
             />
-          </div>
-        </div>
-
-        {rows.length === 0 ? (
-          <p className="py-16 text-center text-sm text-zinc-500">{t("forms.leads.empty")}</p>
-        ) : (
-          <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("forms.leads.lead")}</TableHead>
-                  <TableHead>{t("forms.leads.potential")}</TableHead>
-                  <TableHead>{t("forms.leads.status")}</TableHead>
-                  <TableHead>{t("forms.leads.date")}</TableHead>
-                  {visible.map((column) => (
-                    <TableHead key={column.id}>
-                      {columnLabel(column, t, column.kind === "page" ? columnPercent(form, rows, column.page) : undefined)}
-                    </TableHead>
-                  ))}
-                  <TableHead className="w-12">
-                    <span className="sr-only">{t("actions.menu")}</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((response) => (
-                  <TableRow
-                    key={response.id}
-                    className="cursor-pointer"
-                    tabIndex={0}
-                    onClick={() => openLead(response)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") openLead(response)
-                    }}
-                  >
-                    <TableCell>
-                      <span className="block text-sm font-medium text-zinc-900">
-                        {response.creatorName || response.creatorHandle}
-                      </span>
-                      <span className="block text-xs text-zinc-400">{response.creatorHandle || response.id}</span>
-                      {!response.complete ? (
-                        <Badge variant="outline" className="mt-1">
-                          {t("forms.leadIncomplete")}
-                        </Badge>
-                      ) : null}
-                    </TableCell>
-                    <TableCell>
-                      <HeatMark heat={heatFor(response)} />
-                    </TableCell>
-                    <TableCell>
-                      <DecisionBadge decision={leadDecision(response)} label={t(DECISION_KEY[leadDecision(response)])} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-zinc-500">{formatDateBR(response.submittedAt)}</TableCell>
-                    {visible.map((column) => {
-                      const text =
-                        column.kind === "page" ? stageAnswer(form, response, column.page, labels) : trackingValue(response, column.id)
-                      const reached = column.kind === "page" && !text && reachedPage(form, response, column.page)
-                      return (
-                        <TableCell key={column.id} className="max-w-56">
-                          {text ? (
-                            <span className="line-clamp-2">{text}</span>
-                          ) : reached ? (
-                            <Badge variant="outline">{t("forms.leads.reached")}</Badge>
-                          ) : (
-                            <span className="text-zinc-300">—</span>
-                          )}
-                        </TableCell>
-                      )
-                    })}
-                    <TableCell onClick={(event) => event.stopPropagation()}>
-                      <DecisionMenu response={response} onAccept={startAccept} onReject={(item) => decide(item, "rejeitado")} />
-                    </TableCell>
-                  </TableRow>
+            <Select value={stage} onValueChange={(value) => value && setStage(value)}>
+              <SelectTrigger className="w-44" aria-label={t("forms.leads.stage")}>
+                <SelectValue>
+                  {(value) => pages.find((page) => page.id === value)?.name ?? t("forms.leads.allStages")}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">{t("forms.leads.allStages")}</SelectItem>
+                {pages.map((page) => (
+                  <SelectItem key={page.id} value={page.id}>
+                    {page.name}
+                  </SelectItem>
                 ))}
-              </TableBody>
-            </Table>
+              </SelectContent>
+            </Select>
+            <Select value={range} onValueChange={(value) => value && setRange(value as LeadRange)}>
+              <SelectTrigger className="w-40" aria-label={t("forms.leads.rangeAll")}>
+                <SelectValue>{(value) => t(RANGES.find((item) => item.id === value)?.key ?? "forms.leads.rangeAll")}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {RANGES.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {t(item.key)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button type="button" variant="outline" size="sm" aria-label={t("forms.leads.columns")} />}
+              >
+                {t("forms.leads.columns")}
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="max-h-72 w-56">
+                {columns.map((column) => (
+                  <DropdownMenuCheckboxItem
+                    key={column.id}
+                    checked={!hidden.includes(column.id)}
+                    onCheckedChange={(checked) =>
+                      setHidden((current) =>
+                        checked === true ? current.filter((id) => id !== column.id) : [...current, column.id],
+                      )
+                    }
+                  >
+                    {columnLabel(column, t)}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <div className="ml-auto">
+              <ActionsMenu
+                items={[
+                  { label: t("forms.leads.export"), icon: Download, onSelect: exportCsv },
+                  {
+                    label: t("forms.leads.reset"),
+                    icon: RotateCcw,
+                    disabled: filteredDefault,
+                    onSelect: () => {
+                      setQuery("")
+                      setStage("all")
+                      setRange("all")
+                      setHidden([])
+                    },
+                  },
+                ]}
+              />
+            </div>
           </div>
-        )}
-      </TabsContent>
+
+          {rows.length === 0 ? (
+            <p className="py-16 text-center text-sm text-zinc-500">{t("forms.leads.empty")}</p>
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("forms.leads.lead")}</TableHead>
+                    <TableHead>{t("forms.leads.potential")}</TableHead>
+                    <TableHead>{t("forms.leads.status")}</TableHead>
+                    <TableHead>{t("forms.leads.date")}</TableHead>
+                    {visible.map((column) => (
+                      <TableHead key={column.id}>
+                        {columnLabel(column, t, column.kind === "page" ? columnPercent(form, rows, column.page) : undefined)}
+                      </TableHead>
+                    ))}
+                    <TableHead className="w-12">
+                      <span className="sr-only">{t("actions.menu")}</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((response) => (
+                    <TableRow
+                      key={response.id}
+                      className="cursor-pointer"
+                      tabIndex={0}
+                      onClick={() => openLead(response)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") openLead(response)
+                      }}
+                    >
+                      <TableCell>
+                        <span className="block text-sm font-medium text-zinc-900">
+                          {response.creatorName || response.creatorHandle}
+                        </span>
+                        <span className="block text-xs text-zinc-400">{response.creatorHandle || response.id}</span>
+                        {!response.complete ? (
+                          <Badge variant="outline" className="mt-1">
+                            {t("forms.leadIncomplete")}
+                          </Badge>
+                        ) : null}
+                      </TableCell>
+                      <TableCell>
+                        <HeatMark heat={heatFor(response)} />
+                      </TableCell>
+                      <TableCell>
+                        <DecisionBadge decision={leadDecision(response)} label={t(DECISION_KEY[leadDecision(response)])} />
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-zinc-500">{formatDateBR(response.submittedAt)}</TableCell>
+                      {visible.map((column) => {
+                        const text =
+                          column.kind === "page" ? stageAnswer(form, response, column.page, labels) : trackingValue(response, column.id)
+                        const reached = column.kind === "page" && !text && reachedPage(form, response, column.page)
+                        return (
+                          <TableCell key={column.id} className="max-w-56">
+                            {text ? (
+                              <span className="line-clamp-2">{text}</span>
+                            ) : reached ? (
+                              <Badge variant="outline">{t("forms.leads.reached")}</Badge>
+                            ) : (
+                              <span className="text-zinc-300">—</span>
+                            )}
+                          </TableCell>
+                        )
+                      })}
+                      <TableCell onClick={(event) => event.stopPropagation()}>
+                        <DecisionMenu response={response} onAccept={startAccept} onReject={(item) => decide(item, "rejeitado")} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </TabsContent>
+      )}
 
       <TabsContent value="results" className="pt-3">
         {pages.length === 0 || !resultPage || !results ? (

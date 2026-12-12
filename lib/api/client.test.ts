@@ -81,6 +81,12 @@ describe("apiRequest", () => {
     assert.equal(await apiFetch(ctx, "POST", "/v1/sales/marca/connections/1/products/sync", undefined, impl), undefined)
   })
 
+  it("CSV volta como texto", async () => {
+    const csv = "name,status\nAna,submitted\n"
+    const { impl } = countingFetch(new Response(csv, { headers: { "Content-Type": "text/csv; charset=utf-8" } }))
+    assert.equal(await apiFetch<string>(ctx, "GET", "/v1/identity/marca/application-forms/1/applications.csv", undefined, impl), csv)
+  })
+
   it("sem URL do gateway não chama", () => {
     assert.throws(() => buildRequest({ ...ctx, baseUrl: "" }, "GET", "/v1/x/me/y"), (err: unknown) => err instanceof ApiError && err.code === "api_not_configured")
   })
