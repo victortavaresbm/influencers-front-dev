@@ -80,6 +80,23 @@ export async function parseError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, `http_${res.status}`)
 }
 
+// The public class: GET with no token and no X-Marca-Id, for pages anyone
+// opens without an account.
+export async function publicFetch<T>(baseUrl: string, path: string, fetchImpl: typeof fetch = fetch): Promise<T> {
+  if (!baseUrl) throw new ApiError(0, "api_not_configured")
+  let res: Response
+  try {
+    res = await fetchImpl(baseUrl.replace(/\/+$/, "") + path, {
+      method: "GET",
+      headers: { Accept: "application/json, application/problem+json" },
+    })
+  } catch {
+    throw new ApiError(0, "network_error")
+  }
+  if (!res.ok) throw await parseError(res)
+  return (await res.json()) as T
+}
+
 // A Creator who has not accepted the terms in force gets 403 with this code on
 // the Creator routes. The app registers a gate that asks for the acceptance
 // and resolves true once it is recorded; the call is then sent once more.

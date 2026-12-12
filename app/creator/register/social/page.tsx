@@ -21,7 +21,7 @@ import {
   type SocialNetwork,
 } from "@/lib/api/social-accounts"
 import { useApi } from "@/lib/api/use-api"
-import { CONSENTS_PATH, CREATOR_APP_HOME, SOCIAL_PATH } from "@/lib/auth/creator-routing"
+import { CONSENTS_PATH, SOCIAL_PATH, afterRegistrationPath } from "@/lib/auth/creator-routing"
 import { useI18n } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 
@@ -49,7 +49,7 @@ export default function CreatorSocialPage() {
   const activate = useCallback(
     (next: CreatorRegistration) => {
       useAuthStore.setState({ creatorRegistration: next })
-      router.replace(CREATOR_APP_HOME)
+      router.replace(afterRegistrationPath(next, window.sessionStorage))
     },
     [router]
   )

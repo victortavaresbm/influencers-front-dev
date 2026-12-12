@@ -17,7 +17,7 @@ import {
 } from "@/lib/api/creator-registration"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
-import { registrationPath } from "@/lib/auth/creator-routing"
+import { afterRegistrationPath } from "@/lib/auth/creator-routing"
 import { useI18n } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 
@@ -76,7 +76,7 @@ export default function CreatorConsentsPage() {
     try {
       const registration = await recordConsents(await meContext(getToken), toConsents(form, terms.version))
       useAuthStore.setState({ creatorRegistration: registration })
-      router.replace(registrationPath(registration))
+      router.replace(afterRegistrationPath(registration, window.sessionStorage))
     } catch (err) {
       if (err instanceof ApiError && err.code.startsWith("birth_date_")) setInvalid(["birthDate"])
       // Terms changed while the screen was open: show the new links and ask again.

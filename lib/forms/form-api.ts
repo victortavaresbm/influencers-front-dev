@@ -56,7 +56,7 @@ export function toContent(form: Pick<ApplicationForm, "questions" | "site">): Ap
 const blockFrom = (block: ApiFormBlock) =>
   (ACTION_BLOCKS.has(block.type) && !block.action ? { ...block, action: { kind: "none" } } : block) as unknown as SiteBlock
 
-function siteFrom(content: ApiFormContent): FormSite {
+export function siteFrom(content: ApiFormContent): FormSite {
   return {
     entryPageId: content.flow.entryPageId,
     fallbackPageId: content.flow.fallbackPageId ?? "",

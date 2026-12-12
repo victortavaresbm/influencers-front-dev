@@ -83,11 +83,54 @@ export function inviteFrom(search: string) {
   return invite && invite.length <= MAX_INVITE_LENGTH ? invite : null
 }
 
-// A Brand sign-up goes to the Brand registration; an invite only matters to
-// the Creator one, which joins the inviting Marca.
-export function afterSignUpUrl(invite: string | null, side: SignUpSide = "creator") {
+// The page that sent the person to the login (?return=), such as a public
+// form, rides the sign-up like the invite and is opened once the Creator is
+// active. Only an internal path counts: "//host" or "/\\host" leave the app.
+const RETURN_PARAM = "return"
+const PENDING_RETURN_KEY = "pending-return-path"
+
+type ReturnStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">
+
+function internalPath(path: string | null | undefined) {
+  return path && path.startsWith("/") && !path.startsWith("//") && !path.startsWith("/\\") ? path : null
+}
+
+export function returnFrom(search: string) {
+  return internalPath(new URLSearchParams(search).get(RETURN_PARAM))
+}
+
+function withQuery(path: string, query: Record<string, string | null>) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) if (value) params.set(key, value)
+  const text = params.toString()
+  return text ? `${path}?${text}` : path
+}
+
+// The sign-up link of each side; only the Creator side carries the return.
+export function signUpHref(side: SignUpSide, returnTo: string | null) {
+  return side === "brand" ? `/signup?${SIDE_PARAM}=brand` : withQuery("/signup", { [RETURN_PARAM]: returnTo })
+}
+
+// A Brand sign-up goes to the Brand registration; an invite and a return
+// only matter to the Creator one, which joins the inviting Marca.
+export function afterSignUpUrl(invite: string | null, side: SignUpSide = "creator", returnTo: string | null = null) {
   if (side === "brand") return BRAND_REGISTER_HOME
-  return invite ? `${REGISTER_HOME}?${new URLSearchParams({ [INVITE_PARAM]: invite })}` : REGISTER_HOME
+  return withQuery(REGISTER_HOME, { [INVITE_PARAM]: invite, [RETURN_PARAM]: internalPath(returnTo) })
+}
+
+export function keepReturn(search: string, storage: ReturnStorage) {
+  const returnTo = returnFrom(search)
+  if (returnTo) storage.setItem(PENDING_RETURN_KEY, returnTo)
+}
+
+// registrationPath, except that an active Creator goes back to the kept
+// return, once, instead of the Creator app.
+export function afterRegistrationPath(registration: CreatorRegistration | null, storage: ReturnStorage) {
+  const path = registrationPath(registration)
+  if (path !== CREATOR_APP_HOME) return path
+  const kept = internalPath(storage.getItem(PENDING_RETURN_KEY))
+  storage.removeItem(PENDING_RETURN_KEY)
+  return kept ?? path
 }
 
 export function keepInvite(search: string, storage: InviteStorage) {

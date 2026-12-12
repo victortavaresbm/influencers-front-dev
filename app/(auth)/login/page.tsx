@@ -1,13 +1,13 @@
 "use client"
-import { useEffect } from "react"
+import { Suspense, useEffect } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useI18n } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 import { RealSignIn } from "@/components/auth/real-sign-in"
 import { isRealUser } from "@/components/auth/clerk-bridge"
 import { clerkEnabled } from "@/lib/api/clerk"
-import { REGISTER_HOME } from "@/lib/auth/creator-routing"
+import { REGISTER_HOME, returnFrom, signUpHref } from "@/lib/auth/creator-routing"
 import { ADMIN_HOME } from "@/lib/auth/admin-routing"
 
 export default function LoginPage() {
@@ -21,9 +21,8 @@ export default function LoginPage() {
   const isAdmin = useAuthStore((s) => s.adminAccess === "admin")
   useEffect(() => {
     if (!realUser) return
-    const returnTo = new URLSearchParams(window.location.search).get("return")
     const home = isAdmin ? ADMIN_HOME : realUser.role === "creator" ? REGISTER_HOME : "/dashboard"
-    router.push(returnTo?.startsWith("/") && !returnTo.startsWith("//") ? returnTo : home)
+    router.push(returnFrom(window.location.search) ?? home)
   }, [realUser, isAdmin, router])
 
   return (
@@ -56,9 +55,9 @@ export default function LoginPage() {
               <RealSignIn />
               <p className="text-sm text-zinc-500">
                 {t("login.noAccount")}{" "}
-                <Link href="/signup" className="font-medium text-zinc-900 underline">
-                  {t("login.signUp")}
-                </Link>
+                <Suspense fallback={<span className="font-medium text-zinc-900">{t("login.signUp")}</span>}>
+                  <SignUpLink />
+                </Suspense>
               </p>
             </>
           ) : (
@@ -67,5 +66,16 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  )
+}
+
+// A new account goes back where the login was asked from, a public form say.
+function SignUpLink() {
+  const { t } = useI18n()
+  const returnTo = returnFrom(useSearchParams().toString())
+  return (
+    <Link href={signUpHref("creator", returnTo)} className="font-medium text-zinc-900 underline">
+      {t("login.signUp")}
+    </Link>
   )
 }

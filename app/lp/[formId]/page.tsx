@@ -3,6 +3,8 @@
 import { Suspense, use } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import { isRealUser } from "@/components/auth/clerk-bridge"
+import { PublicLanding } from "@/components/forms/public-landing"
 import { SitePlayer } from "@/components/forms/site-player"
 import { Button } from "@/components/ui/button"
 import { CREATORS } from "@/lib/mock-data/creators"
@@ -20,8 +22,16 @@ export default function LandingPage({ params }: { params: Promise<{ formId: stri
   )
 }
 
+// With the API configured, anyone but a demo login reads the published page
+// from identity; demo logins keep the local forms.
 function Landing({ params }: { params: Promise<{ formId: string }> }) {
   const { formId } = use(params)
+  const user = useAuthStore((state) => state.user)
+  if (process.env.NEXT_PUBLIC_API_URL && (!user || isRealUser(user))) return <PublicLanding formRef={{ formId }} />
+  return <DemoLanding formId={formId} />
+}
+
+function DemoLanding({ formId }: { formId: string }) {
   const { t } = useI18n()
   const router = useRouter()
   const user = useAuthStore((state) => state.user)
