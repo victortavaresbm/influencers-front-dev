@@ -100,3 +100,22 @@ export function publishApplicationForm(request: Request, id: string, version: nu
 export function archiveApplicationForm(request: Request, id: string) {
   return request<ApplicationFormView>("POST", `${formPath(id)}/archive`)
 }
+
+// The body is the image itself: PNG, JPEG or WebP up to 5 MB, sniffed by
+// identity. The form's draft is unchanged: save publicUrl in its content.
+export function uploadApplicationFormImage(request: Request, id: string, image: Blob) {
+  return request<{ publicUrl: string }>("PUT", `${formPath(id)}/images`, image)
+}
+
+export interface MediaUploadSigned {
+  // Takes one PUT of the file, with the signed Content-Type and size, for 15 minutes.
+  uploadUrl: string
+  publicUrl: string
+  expiresAt: string
+}
+
+// Video (MP4 or WebM up to 50 MB) and audio (MP3 or M4A up to 10 MB) go
+// straight to R2: the gateway cuts bodies at 5 MB.
+export function requestMediaUpload(request: Request, id: string, kind: "video" | "audio", contentType: string, size: number) {
+  return request<MediaUploadSigned>("POST", `${formPath(id)}/media-uploads`, { kind, contentType, size })
+}
