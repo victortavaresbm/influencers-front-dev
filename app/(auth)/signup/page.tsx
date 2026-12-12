@@ -4,17 +4,17 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { SignUp } from "@clerk/nextjs"
 import { clerkEnabled } from "@/lib/api/clerk"
-import { afterSignUpUrl, inviteFrom, signUpSide, type SignUpSide } from "@/lib/auth/creator-routing"
+import { afterSignUpUrl, inviteFrom, returnFrom, signUpHref, signUpSide, type SignUpSide } from "@/lib/auth/creator-routing"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 // Clerk's sign-up (e-mail and password or Google; the instance requires the
 // e-mail confirmation). The person picks Creator or Brand (?as=brand); the
-// choice and the invite link ride on the redirect URL, so they survive the
-// confirmation and reach the right registration.
-const SIDES: { side: SignUpSide; href: string; label: MessageKey }[] = [
-  { side: "creator", href: "/signup", label: "signup.asCreator" },
-  { side: "brand", href: "/signup?as=brand", label: "signup.asBrand" },
+// choice, the invite link and the page to return to ride on the redirect
+// URL, so they survive the confirmation and reach the right registration.
+const SIDES: { side: SignUpSide; label: MessageKey }[] = [
+  { side: "creator", label: "signup.asCreator" },
+  { side: "brand", label: "signup.asBrand" },
 ]
 
 export default function SignUpPage() {
@@ -38,7 +38,8 @@ function SideSignUp() {
   const { t } = useI18n()
   const search = useSearchParams().toString()
   const side = signUpSide(search)
-  const redirectUrl = afterSignUpUrl(inviteFrom(search), side)
+  const returnTo = returnFrom(search)
+  const redirectUrl = afterSignUpUrl(inviteFrom(search), side, returnTo)
 
   return (
     <>
@@ -46,7 +47,7 @@ function SideSignUp() {
         {SIDES.map((option) => (
           <Link
             key={option.side}
-            href={option.href}
+            href={signUpHref(option.side, returnTo)}
             replace
             aria-current={option.side === side ? "page" : undefined}
             className={cn(

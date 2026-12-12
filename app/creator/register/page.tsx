@@ -7,7 +7,7 @@ import { loadCreatorRegistration } from "@/lib/api/creator-registration"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { toCreatorUser } from "@/lib/auth/brand-user"
-import { keepInvite, registrationPath } from "@/lib/auth/creator-routing"
+import { afterRegistrationPath, keepInvite, keepReturn } from "@/lib/auth/creator-routing"
 import { useI18n } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 
@@ -23,6 +23,7 @@ export default function CreatorRegisterPage() {
 
   useEffect(() => {
     keepInvite(window.location.search, window.localStorage)
+    keepReturn(window.location.search, window.sessionStorage)
   }, [])
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export default function CreatorRegisterPage() {
           if (cancelled) return
           const user = useAuthStore.getState().user
           useAuthStore.setState({ user: user && toCreatorUser(user), creatorRegistration: registration })
-          router.replace(registrationPath(registration))
+          router.replace(afterRegistrationPath(registration, window.sessionStorage))
         },
         (err: unknown) => {
           if (!cancelled) setError(err)

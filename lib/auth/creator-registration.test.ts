@@ -11,7 +11,18 @@ import {
   type CreatorRegistration,
 } from "../api/creator-registration"
 import { toBrandUser, toCreatorUser } from "./brand-user"
-import { accountSide, afterSignUpUrl, inviteFrom, keepInvite, pendingInvite, registrationPath } from "./creator-routing"
+import {
+  accountSide,
+  afterRegistrationPath,
+  afterSignUpUrl,
+  inviteFrom,
+  keepInvite,
+  keepReturn,
+  pendingInvite,
+  registrationPath,
+  returnFrom,
+  signUpHref,
+} from "./creator-routing"
 import { isPublicPath } from "./public-routes"
 
 const MARCA = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
@@ -36,6 +47,7 @@ function memoryStorage() {
   return {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => void items.set(key, value),
+    removeItem: (key: string) => void items.delete(key),
   }
 }
 
@@ -134,5 +146,60 @@ describe("sign-up", () => {
     keepInvite("", storage)
     assert.equal(pendingInvite(storage), "tok-123")
     assert.equal(afterSignUpUrl(inviteFrom("")), "/creator/register")
+  })
+})
+
+describe("return to the form through the sign-up", () => {
+  const FORM_PAGE = "/lp/0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+  const search = `?return=${encodeURIComponent(FORM_PAGE)}`
+  const app = "https://app.example.com"
+
+  it("criar conta pelo login leva o return até o fim do cadastro", () => {
+    const signUp = new URL(signUpHref("creator", returnFrom(search)), app)
+    assert.equal(signUp.pathname, "/signup")
+    assert.equal(signUp.searchParams.get("return"), FORM_PAGE)
+
+    const redirect = new URL(afterSignUpUrl(null, "creator", returnFrom(signUp.search)), app)
+    assert.equal(redirect.pathname, "/creator/register")
+    assert.equal(redirect.searchParams.get("return"), FORM_PAGE)
+
+    const storage = memoryStorage()
+    keepReturn(redirect.search, storage)
+    // Steps in between lose the query; the kept return stays until the end.
+    assert.equal(afterRegistrationPath(registration({ pendingSteps: ["personal"] }), storage), "/creator/register/personal")
+    assert.equal(afterRegistrationPath(registration({ status: "active" }), storage), FORM_PAGE)
+  })
+
+  it("cadastro ativo volta a /lp/<id>", () => {
+    const storage = memoryStorage()
+    keepReturn(search, storage)
+
+    assert.equal(afterRegistrationPath(registration({ status: "active" }), storage), FORM_PAGE)
+    // Used once: the next activation opens the Creator app.
+    assert.equal(afterRegistrationPath(registration({ status: "active" }), storage), "/creator/dashboard")
+  })
+
+  it("return externo (//evil.com) é ignorado", () => {
+    for (const evil of ["//evil.com", "https://evil.com", "/\\evil.com", "evil.com"]) {
+      const query = `?return=${encodeURIComponent(evil)}`
+      assert.equal(returnFrom(query), null)
+      assert.equal(signUpHref("creator", returnFrom(query)), "/signup")
+      assert.equal(afterSignUpUrl(null, "creator", returnFrom(query)), "/creator/register")
+
+      const storage = memoryStorage()
+      keepReturn(query, storage)
+      assert.equal(afterRegistrationPath(registration({ status: "active" }), storage), "/creator/dashboard")
+    }
+  })
+
+  it("the Brand sign-up keeps its own registration", () => {
+    assert.equal(signUpHref("brand", FORM_PAGE), "/signup?as=brand")
+    assert.equal(afterSignUpUrl(null, "brand", FORM_PAGE), "/brand/register")
+  })
+
+  it("keeps the invite next to the return", () => {
+    const redirect = new URL(afterSignUpUrl("tok-123", "creator", FORM_PAGE), app)
+    assert.equal(redirect.searchParams.get("invite"), "tok-123")
+    assert.equal(redirect.searchParams.get("return"), FORM_PAGE)
   })
 })

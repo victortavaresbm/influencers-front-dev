@@ -18,7 +18,7 @@ import {
 } from "@/lib/api/creator-registration"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
-import { registrationPath } from "@/lib/auth/creator-routing"
+import { afterRegistrationPath } from "@/lib/auth/creator-routing"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 
@@ -90,7 +90,7 @@ export default function CreatorPersonalPage() {
     try {
       const registration = await savePersonalStep(await meContext(getToken), form)
       useAuthStore.setState({ creatorRegistration: registration })
-      router.replace(registrationPath(registration))
+      router.replace(afterRegistrationPath(registration, window.sessionStorage))
     } catch (err) {
       const mapped = personalStepError(err)
       if (mapped) setErrors({ [mapped.field]: mapped.key })
