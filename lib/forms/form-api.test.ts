@@ -4,7 +4,7 @@ import { ApiError, type HttpMethod } from "../api/client"
 import type { ApiFormContent, ApplicationFormView } from "../api/application-forms"
 import { defaultSite, DEFAULT_FORM_COLOR } from "../mock-data/form-site"
 import { canPublish, createQuestion, type ApplicationForm } from "../mock-data/forms"
-import { archiveForm, createForm, formWarningText, fromView, listForms, saveForm, toContent } from "./form-api"
+import { archiveForm, createForm, formWarningText, fromView, listForms, listSections, listTemplates, publishForm, saveForm, toContent } from "./form-api"
 
 const MARCA = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 const FORM = "0193a1b2-0000-7e5f-8a9b-0c1d2e3f4a5b"
@@ -174,5 +174,85 @@ describe("formulários de candidatura pela API (front#63)", () => {
     assert.equal((calls[1].body as { version: number }).version, 1)
     assert.equal(created.version, 2)
     assert.equal(created.questions.length, 1)
+  })
+})
+
+describe("publicar formulário, modelos e seções pela API (front#64)", () => {
+  it("publicar com 422 application_form_flow_open destaca a página", async () => {
+    const form = localForm(1, 3)
+    const thanks = form.site!.pages[form.site!.pages.length - 1].id
+    const { calls, request } = fakeRequest([
+      { ...view({ version: 4 }), content: toContent(form), warnings: [] },
+      new ApiError(422, "application_form_flow_open", undefined, { code: "application_form_flow_open", field: thanks }),
+    ])
+
+    const result = await publishForm(request, form)
+
+    assert.deepEqual(calls.map((call) => [call.method, call.path]), [
+      ["PUT", `/v1/identity/marca/application-forms/${FORM}`],
+      ["POST", `/v1/identity/marca/application-forms/${FORM}/publish`],
+    ])
+    assert.deepEqual(calls[1].body, { version: 4 })
+    assert.deepEqual(result, { status: "invalid", code: "application_form_flow_open", pageId: thanks, version: 4 })
+  })
+
+  it("publicar com sucesso mostra o link público /lp/<id> para copiar", async () => {
+    const form = localForm(1, 3)
+    const { request } = fakeRequest([
+      { ...view({ version: 4 }), content: toContent(form), warnings: [] },
+      { ...view({ status: "published", version: 4, currentVersion: 1 }), content: toContent(form), warnings: ["long_form"] },
+    ])
+
+    const result = await publishForm(request, form)
+
+    assert.equal(result.status, "published")
+    if (result.status !== "published") return
+    assert.equal(result.link, `/lp/${FORM}`)
+    assert.equal(result.form.status, "publicado")
+    assert.equal(result.form.version, 4)
+    assert.deepEqual(result.warnings, ["long_form"])
+  })
+
+  it("publicar não chama o publish quando salvar dá conflito", async () => {
+    const { calls, request } = fakeRequest([new ApiError(409, "application_form_version_conflict")])
+
+    const result = await publishForm(request, localForm())
+
+    assert.deepEqual(result, { status: "conflict" })
+    assert.equal(calls.length, 1)
+  })
+
+  it("modelos e seções vêm da API", async () => {
+    const content: ApiFormContent = {
+      pages: [
+        { id: "pg_intro", name: "Início", kind: "landing", final: false, blocks: [{ id: "blk_1", type: "button", label: "Começar", action: { kind: "page", pageId: "pg_form" } }] },
+        { id: "pg_form", name: "Perguntas", kind: "form", final: true, blocks: [{ id: "blk_2", type: "field", questionId: "q_nicho" }] },
+      ],
+      questions: [{ id: "q_nicho", type: "short_text", title: "Qual o seu nicho?", required: true, match: { weight: 0 } }],
+      theme: { primary: "#be185d" },
+      flow: { entryPageId: "pg_intro", rules: [] },
+    }
+    const { calls, request } = fakeRequest([
+      { templates: [{ id: "beleza-quiz", name: "Beleza · Quiz", market: "Beleza", variation: "quiz", tagline: "Quiz rápido", accent: "#be185d", content }] },
+      { sections: [{ id: "hero-dark", name: "Destaque escuro", description: "Banner escuro", category: "hero", blocks: [{ id: "blk_00000001", type: "heading", text: "Olá", size: "lg", align: "center" }] }] },
+    ])
+
+    const templates = await listTemplates(request)
+    const sections = await listSections(request)
+
+    assert.deepEqual(calls.map((call) => [call.method, call.path]), [
+      ["GET", "/v1/identity/marca/application-forms/templates"],
+      ["GET", "/v1/identity/marca/application-forms/sections"],
+    ])
+    assert.deepEqual(
+      templates.map((template) => [template.id, template.name, template.market, template.variation, template.accent]),
+      [["beleza-quiz", "Beleza · Quiz", "Beleza", "quiz", "#be185d"]],
+    )
+    assert.equal(templates[0].site.entryPageId, "pg_intro")
+    assert.deepEqual(templates[0].questions.map((question) => question.title), ["Qual o seu nicho?"])
+    assert.deepEqual(
+      sections.map((section) => [section.id, section.name, section.category, section.blocks.map((block) => block.type)]),
+      [["hero-dark", "Destaque escuro", "hero", ["heading"]]],
+    )
   })
 })

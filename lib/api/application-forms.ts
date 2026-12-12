@@ -45,9 +45,38 @@ export function getApplicationForm(request: Request, id: string) {
   return request<ApplicationFormView>("GET", formPath(id))
 }
 
-// A new form has one empty entry page.
-export function createApplicationForm(request: Request, name: string) {
-  return request<ApplicationFormView>("POST", MARCA_FORMS, { name })
+// A new form has one empty entry page, or a copy of the template's content.
+export function createApplicationForm(request: Request, name: string, templateId?: string) {
+  return request<ApplicationFormView>("POST", MARCA_FORMS, templateId ? { name, templateId } : { name })
+}
+
+// The Platform's ready forms, the same for every Brand; `padrao` comes first.
+export interface ApiFormTemplate {
+  id: string
+  name: string
+  // Empty for a template that fits any market.
+  market: string
+  variation: "quiz" | "application"
+  tagline: string
+  accent: string
+  content: ApiFormContent
+}
+
+// A group of blocks the builder inserts in a page, never a field.
+export interface ApiFormSection {
+  id: string
+  name: string
+  description: string
+  category: string
+  blocks: ApiFormBlock[]
+}
+
+export async function listApplicationFormTemplates(request: Request) {
+  return (await request<{ templates?: ApiFormTemplate[] }>("GET", `${MARCA_FORMS}/templates`))?.templates ?? []
+}
+
+export async function listApplicationFormSections(request: Request) {
+  return (await request<{ sections?: ApiFormSection[] }>("GET", `${MARCA_FORMS}/sections`))?.sections ?? []
 }
 
 // warnings never block: long_form says the form has more than 8 questions.
@@ -58,6 +87,12 @@ export function updateApplicationForm(request: Request, id: string, version: num
 // The copy is a draft at version 1 with the same name and content.
 export function duplicateApplicationForm(request: Request, id: string) {
   return request<ApplicationFormView>("POST", `${formPath(id)}/duplicate`)
+}
+
+// Copies the draft at `version` as the next published version. 422
+// application_form_flow_open names in `field` the page the flow cannot leave.
+export function publishApplicationForm(request: Request, id: string, version: number) {
+  return request<ApplicationFormView & { warnings: string[] }>("POST", `${formPath(id)}/publish`, { version })
 }
 
 // 409 application_form_is_default for the Brand's default form, 409

@@ -62,6 +62,7 @@ import {
 } from "@/lib/mock-data/form-site"
 import { DEFAULT_FORM_COLOR } from "@/lib/mock-data/form-site"
 import { useFormStore } from "@/lib/stores/forms"
+import { useApi } from "@/lib/api/use-api"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -123,6 +124,7 @@ export function SiteBuilder({
   focusQuestionId?: string
 }) {
   const { t } = useI18n()
+  const { signedIn } = useApi()
   const primary = DEFAULT_FORM_COLOR
   const site = form.site ?? defaultSite(primary)
   const allForms = useFormStore((state) => state.forms)
@@ -467,7 +469,8 @@ export function SiteBuilder({
                 </Button>
               </>
             )}
-            <SiteTemplatesButton form={{ ...form, site }} onApply={applyTemplate} />
+            {/* The templates and sections come from identity: demo logins have none. */}
+            {signedIn ? <SiteTemplatesButton form={{ ...form, site }} onApply={applyTemplate} /> : null}
             <Button type="button" variant={chat ? "secondary" : "outline"} size="sm" onClick={() => setChat((current) => !current)}>
               <Sparkles />
               {t("forms.ai")}
@@ -683,7 +686,7 @@ export function SiteBuilder({
         ) : (
           <ScrollArea className="min-h-0 flex-1 overflow-hidden">
             <div className="space-y-4 p-3">
-              <SiteComponentsButton form={{ ...form, site }} site={site} onInsert={insertComponent} />
+              {signedIn ? <SiteComponentsButton form={{ ...form, site }} site={site} onInsert={insertComponent} /> : null}
               <p className="px-1 text-xs font-medium text-zinc-500">{t("forms.elements")}</p>
               {palette}
             </div>
