@@ -13,16 +13,25 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import {
-  COMPONENT_CATEGORIES,
-  SITE_COMPONENTS,
-  type ComponentCategory,
-  type ComponentPreset,
-} from "@/lib/mock-data/form-components"
-import type { FormSite, SiteBlock, SitePage } from "@/lib/mock-data/form-site"
+import { useFormSections } from "@/components/forms/use-form-catalog"
+import type { FormSection } from "@/lib/forms/form-api"
+import { cloneBlock, type FormSite, type SiteBlock, type SitePage } from "@/lib/mock-data/form-site"
 import type { ApplicationForm } from "@/lib/mock-data/forms"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+
+// The section categories identity answers (api/openapi.yaml, ApplicationFormSection).
+const CATEGORIES: { id: string; label: string }[] = [
+  { id: "hero", label: "Destaque" },
+  { id: "features", label: "Recursos" },
+  { id: "stats", label: "Números" },
+  { id: "social", label: "Prova social" },
+  { id: "faq", label: "FAQ" },
+  { id: "cta", label: "Chamada" },
+  { id: "content", label: "Conteúdo" },
+  { id: "media", label: "Mídia" },
+  { id: "conversion", label: "Conversão" },
+]
 
 function ComponentCard({
   preset,
@@ -30,13 +39,13 @@ function ComponentCard({
   site,
   onInsert,
 }: {
-  preset: ComponentPreset
+  preset: FormSection
   form: ApplicationForm
   site: FormSite
   onInsert: (blocks: SiteBlock[]) => void
 }) {
   const { t } = useI18n()
-  const blocks = useMemo(() => preset.build(site.theme.primary), [preset, site.theme.primary])
+  const blocks = preset.blocks
   const page: SitePage = useMemo(
     () => ({ id: "preview", name: "", kind: "custom", blocks }),
     [blocks],
@@ -46,7 +55,8 @@ function ComponentCard({
     <div className="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white transition-shadow hover:shadow-md">
       <SiteThumbPreview form={form} site={site} page={page} className="h-40 border-b border-zinc-200">
         <div className="absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-zinc-950/75 via-zinc-950/35 to-transparent pt-14 pb-3 opacity-0 transition-opacity group-hover/thumb:opacity-100">
-          <Button type="button" size="sm" onClick={() => onInsert(blocks)}>
+          {/* Fresh ids: the same section may go in twice. */}
+          <Button type="button" size="sm" onClick={() => onInsert(blocks.map(cloneBlock))}>
             <Plus />
             {t("forms.componentsInsert")}
           </Button>
@@ -75,16 +85,18 @@ export function SiteComponentsDialog({
 }) {
   const { t } = useI18n()
   const [query, setQuery] = useState("")
-  const [category, setCategory] = useState<ComponentCategory | "all">("all")
+  const [category, setCategory] = useState("all")
+  const presets = useFormSections()
+  const categories = CATEGORIES.filter((item) => presets.some((preset) => preset.category === item.id))
 
   const filtered = useMemo(() => {
     const text = query.trim().toLowerCase()
-    return SITE_COMPONENTS.filter((preset) => {
+    return presets.filter((preset) => {
       if (category !== "all" && preset.category !== category) return false
       if (!text) return true
       return `${preset.name} ${preset.description}`.toLowerCase().includes(text)
     })
-  }, [query, category])
+  }, [presets, query, category])
 
   const insert = (blocks: SiteBlock[]) => {
     onInsert(blocks)
@@ -120,7 +132,7 @@ export function SiteComponentsDialog({
                 >
                   {t("forms.componentsAll")}
                 </Button>
-                {COMPONENT_CATEGORIES.map((item) => (
+                {categories.map((item) => (
                   <Button
                     key={item.id}
                     type="button"

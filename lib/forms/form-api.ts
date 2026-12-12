@@ -6,12 +6,17 @@ import { getCampaign } from "../api/campaigns"
 import {
   archiveApplicationForm,
   createApplicationForm,
+  listApplicationFormSections,
+  listApplicationFormTemplates,
   listApplicationForms,
+  publishApplicationForm,
   updateApplicationForm,
   type ApiFormBlock,
   type ApiFormContent,
+  type ApiFormTemplate,
   type ApplicationFormView,
 } from "../api/application-forms"
+import { formPublicPath } from "./brief-check"
 import { DEFAULT_FORM_COLOR, defaultSite, defaultTheme, type FormSite, type SiteBlock, type SiteTheme } from "../mock-data/form-site"
 import type { ApplicationForm, FormQuestion, FormStatus } from "../mock-data/forms"
 
@@ -48,6 +53,9 @@ export function toContent(form: Pick<ApplicationForm, "questions" | "site">): Ap
   }
 }
 
+const blockFrom = (block: ApiFormBlock) =>
+  (ACTION_BLOCKS.has(block.type) && !block.action ? { ...block, action: { kind: "none" } } : block) as unknown as SiteBlock
+
 function siteFrom(content: ApiFormContent): FormSite {
   return {
     entryPageId: content.flow.entryPageId,
@@ -58,9 +66,7 @@ function siteFrom(content: ApiFormContent): FormSite {
       ...page,
       kind: page.kind as FormSite["pages"][number]["kind"],
       ...(final ? { final } : {}),
-      blocks: page.blocks.map((block) =>
-        (ACTION_BLOCKS.has(block.type) && !block.action ? { ...block, action: { kind: "none" } } : block) as unknown as SiteBlock,
-      ),
+      blocks: page.blocks.map(blockFrom),
     })),
   }
 }
@@ -104,17 +110,40 @@ function pageOf(site: FormSite | undefined, field: string) {
   )?.id
 }
 
+// A save or publish refusal the builder can point at; anything else is thrown.
+function refusal(form: ApplicationForm, err: unknown): Exclude<SaveFormResult, { status: "saved" }> {
+  if (!(err instanceof ApiError)) throw err
+  if (err.code === "application_form_version_conflict") return { status: "conflict" }
+  if (err.status !== 422 && err.status !== 413) throw err
+  const questionId = form.questions.some((question) => question.id === err.field) ? err.field : undefined
+  const pageId = err.field ? pageOf(form.site, err.field) : undefined
+  return { status: "invalid", code: err.code, ...(questionId ? { questionId } : {}), ...(pageId ? { pageId } : {}) }
+}
+
 export async function saveForm(request: Request, form: ApplicationForm): Promise<SaveFormResult> {
   try {
     const saved = await updateApplicationForm(request, form.id, form.version ?? 1, form.title, toContent(form))
     return { status: "saved", form: fromView(saved, form), warnings: saved.warnings ?? [] }
   } catch (err) {
-    if (!(err instanceof ApiError)) throw err
-    if (err.code === "application_form_version_conflict") return { status: "conflict" }
-    if (err.status !== 422 && err.status !== 413) throw err
-    const questionId = form.questions.some((question) => question.id === err.field) ? err.field : undefined
-    const pageId = err.field ? pageOf(form.site, err.field) : undefined
-    return { status: "invalid", code: err.code, ...(questionId ? { questionId } : {}), ...(pageId ? { pageId } : {}) }
+    return refusal(form, err)
+  }
+}
+
+// A refusal after the save carries the version that save returned, for the next one.
+export type PublishFormResult =
+  | { status: "published"; form: ApplicationForm; warnings: string[]; link: string }
+  | (Exclude<SaveFormResult, { status: "saved" }> & { version?: number })
+
+// identity publishes the draft it holds, so the edits on screen are saved
+// first and the publication names the version that save returned.
+export async function publishForm(request: Request, form: ApplicationForm): Promise<PublishFormResult> {
+  const saved = await saveForm(request, form)
+  if (saved.status !== "saved") return saved
+  try {
+    const published = await publishApplicationForm(request, form.id, saved.form.version ?? 1)
+    return { status: "published", form: fromView(published, form), warnings: published.warnings ?? [], link: formPublicPath(form.id) }
+  } catch (err) {
+    return { ...refusal(saved.form, err), version: saved.form.version }
   }
 }
 
@@ -125,6 +154,27 @@ export async function createForm(request: Request, owner: FormOwner, title: stri
   const created = fromView(await createApplicationForm(request, title), owner)
   const saved = await saveForm(request, { ...created, ...starter })
   return saved.status === "saved" ? saved.form : created
+}
+
+// identity copies the template's content into the new draft.
+export async function createFormFromTemplate(request: Request, owner: FormOwner, template: Pick<FormTemplate, "id" | "name">) {
+  return fromView(await createApplicationForm(request, template.name, template.id), owner)
+}
+
+export type FormTemplate = Omit<ApiFormTemplate, "content"> & Pick<ApplicationForm, "questions"> & { site: FormSite }
+
+export type FormSection = { id: string; name: string; description: string; category: string; blocks: SiteBlock[] }
+
+export async function listTemplates(request: Request): Promise<FormTemplate[]> {
+  return (await listApplicationFormTemplates(request)).map(({ content, ...template }) => ({
+    ...template,
+    questions: content.questions.map(questionFrom),
+    site: siteFrom(content),
+  }))
+}
+
+export async function listSections(request: Request): Promise<FormSection[]> {
+  return (await listApplicationFormSections(request)).map((section) => ({ ...section, blocks: section.blocks.map(blockFrom) }))
 }
 
 // name is null when the Campaign could not be read.
@@ -167,6 +217,10 @@ const ERRORS: Record<string, string> = {
   application_form_version_conflict: "Outro Membro salvou este formulário antes. Recarregue a página para ver a versão nova.",
   application_form_archived: "Este formulário está arquivado e não pode mais ser editado.",
   application_form_is_default: "Este é o formulário padrão da Marca e não pode ser arquivado.",
+  application_form_flow_open:
+    "A página marcada não leva a lugar nenhum ou aponta para uma página que não existe. Ligue um botão a outra página ou marque-a como final.",
+  application_form_block_not_allowed: "Este formulário tem um bloco que não é mais aceito. Remova-o e publique de novo.",
+  application_form_question_not_allowed: "Este formulário tem um tipo de pergunta que não é mais aceito. Troque a pergunta e publique de novo.",
 }
 
 // null: the caller falls back to the generic API message.

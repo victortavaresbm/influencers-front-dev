@@ -24,6 +24,8 @@ import { canPublish, type ApplicationForm, type FormStatus } from "@/lib/mock-da
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { archiveRemote, duplicateRemote } from "@/components/forms/remote-actions"
+import { ApplicationTermsButton } from "@/components/forms/application-terms-dialog"
+import { Badge } from "@/components/ui/badge"
 
 const STATUS_META: Record<FormStatus, { key: MessageKey; dot: string }> = {
   publicado: { key: "forms.statusActive", dot: "#16a34a" },
@@ -80,10 +82,14 @@ export default function FormsPage() {
         title={t("pages.hubTitle")}
         subtitle={t("pages.hubSubtitle")}
         actions={
-          <Button size="sm" type="button" render={<Link href="/forms/new" />}>
-            <Plus />
-            {t("pages.newFunnel")}
-          </Button>
+          <>
+            {/* The terms live in identity: demo logins have none. */}
+            {api.signedIn ? <ApplicationTermsButton /> : null}
+            <Button size="sm" type="button" render={<Link href="/forms/new" />}>
+              <Plus />
+              {t("pages.newFunnel")}
+            </Button>
+          </>
         }
       />
       <div className="space-y-4 p-6">
@@ -173,10 +179,16 @@ function FunnelCard({
           <FormCardPreview form={form} />
           <CardHeader className="pt-4">
             <CardTitle className="line-clamp-2 leading-snug group-hover:underline">{form.title}</CardTitle>
+            {/* The Brand's default form, born from the Platform's template (architecture#49). */}
+            {form.isDefault ? (
+              <Badge variant="secondary" className="w-fit">
+                Padrão
+              </Badge>
+            ) : null}
           </CardHeader>
         </Link>
         <div className="absolute top-3 right-3 z-10">
-          {/* Publishing a form that lives in identity comes with front#64. */}
+          {/* A form that lives in identity is published from its editor. */}
           <PageStatusMenu status={form.status} canActivate={canPublish(form)} onChange={setStatus} readOnly={api.signedIn} />
         </div>
       </div>

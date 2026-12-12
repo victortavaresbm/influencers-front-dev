@@ -14,9 +14,6 @@ import {
 } from "./content"
 import { SEEDING_CAMPAIGNS } from "./seeding"
 import { FORMS, FORM_RESPONSES, QUESTION_TYPES } from "./forms"
-import { SITE_TEMPLATES } from "./form-templates"
-import { MARKET_TEMPLATES } from "./form-markets"
-import { SITE_COMPONENTS } from "./form-components"
 import * as users from "./users"
 import { INITIAL_CREATOR_LEVEL_GROUPS } from "../creator-levels"
 import { DEMO_RESET_VERSION, dropStoredDemoState } from "../stores/reset-demo"
@@ -39,14 +36,9 @@ describe("community, content, seeding and forms demo data", () => {
   })
 
   it("keeps the form builder catalogs without demo brands", () => {
-    for (const [name, catalog] of Object.entries({ SITE_TEMPLATES, MARKET_TEMPLATES, SITE_COMPONENTS, QUESTION_TYPES })) {
-      assert.ok(catalog.length > 0, name)
-      const text = JSON.stringify(catalog, (_key, value) => (typeof value === "function" ? String(value) : value))
-      assert.doesNotMatch(text, DEMO_BRAND, name)
-    }
-    for (const component of SITE_COMPONENTS) {
-      assert.doesNotMatch(JSON.stringify(component.build("#18181b")), DEMO_BRAND, component.id)
-    }
+    // The templates and sections come from identity since front#64.
+    assert.ok(QUESTION_TYPES.length > 0)
+    assert.doesNotMatch(JSON.stringify(QUESTION_TYPES), DEMO_BRAND)
   })
 
   it("shows 'Formulário não encontrado' for any public form link", () => {

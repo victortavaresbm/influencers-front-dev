@@ -2,8 +2,6 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { BLOCK_GROUPS, FIELD_PALETTE, QUIZ_PALETTE } from "../mock-data/form-site"
 import { QUESTION_TYPES, questionsFromTemplate, type FormQuestion } from "../mock-data/forms"
-import { SITE_TEMPLATES } from "../mock-data/form-templates"
-import { MARKET_TEMPLATES } from "../mock-data/form-markets"
 import { leadToSave } from "./lead-save"
 
 const IDENTITY_TYPES = ["email", "phone", "social_links"]
@@ -26,15 +24,8 @@ describe("application form scope (architecture#49 rules 1, 2 and 10)", () => {
     assert.ok(QUESTION_TYPES.includes("short_text"))
   })
 
-  it("modelos não têm perguntas de identidade", () => {
-    assert.ok(SITE_TEMPLATES.length > 0 && MARKET_TEMPLATES.length > 0)
-    for (const template of SITE_TEMPLATES) {
-      const site = template.build()
-      assert.equal(site.pages.flatMap((page) => page.blocks).some((block) => block.type === "field"), false, template.id)
-    }
-    for (const template of MARKET_TEMPLATES) {
-      assert.deepEqual(identityQuestions(template.build().questions), [], template.id)
-    }
+  // The catalog templates come from identity (front#64), which checks them.
+  it("modelos iniciais não têm perguntas de identidade", () => {
     for (const kind of ["blank", "creator", "affiliate"] as const) {
       assert.deepEqual(identityQuestions(questionsFromTemplate(kind)), [], kind)
     }
