@@ -1,6 +1,7 @@
 // The Admin panel's answers to the gateway's error codes. The panel is an
 // internal tool: its copy is pt-BR only. Pure, so it runs under `node --test`.
 import { ApiError } from "../api/client"
+import { SCORING_ADMIN_ERRORS } from "../api/scoring-admin"
 
 export const ADMIN_ERRORS: Record<string, string> = {
   admin_required: "Sua conta não é Admin da plataforma.",
@@ -29,6 +30,7 @@ export const ADMIN_ERRORS: Record<string, string> = {
   invalid_cursor: "A lista de leads mudou de página. Recarregue a lista.",
   invalid_query: "Filtro inválido na lista de leads.",
   route_not_found: "O gateway não conhece essa rota neste ambiente.",
+  ...SCORING_ADMIN_ERRORS,
 }
 
 // undefined for a code the panel does not know: the caller falls back to the
