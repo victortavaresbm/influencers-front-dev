@@ -29,6 +29,7 @@ import { fromApi, statusFromApi } from "@/lib/campaigns/api-mapping"
 import { availableActions, blockedChange, campaignErrorText, canPublish, isReadOnly, lockedFieldText, lockedSteps } from "@/lib/campaigns/edit-rules"
 import { changeState, publishDraft } from "@/lib/campaigns/publish"
 import { saveDraft } from "@/lib/campaigns/save-draft"
+import { scoringErrorText } from "@/lib/campaigns/scoring-step"
 import { saveCover } from "@/lib/campaigns/save-cover"
 import type { WizardDraft } from "@/lib/stores/campaigns"
 import { campaignStatusKey } from "@/lib/i18n"
@@ -48,6 +49,8 @@ function wait(ms: number) {
 }
 
 function invalidMessage(code: string, field?: string) {
+  const scoring = scoringErrorText(code)
+  if (scoring) return scoring
   if (code === "campaign_invalid_period") return "Ajuste as datas da campanha: o fim precisa vir depois do início."
   if (code === "campaign_invalid_application_window") return "Ajuste o período de candidatura: ele precisa fechar antes do fim da campanha."
   return field ? `Revise este passo: o servidor recusou o campo ${field}.` : "Revise a Campanha: o servidor recusou o rascunho."

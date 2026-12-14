@@ -12,6 +12,7 @@ import {
 import type { CompanyResearch } from "@/lib/campaigns/autofill"
 import type { SeedingMode, SeedingProduct } from "@/lib/mock-data/seeding"
 import type { StoreProduct } from "@/lib/campaigns/store-products"
+import type { CampaignScoringRule } from "@/lib/campaigns/scoring-step"
 
 export type WizardDraft = Partial<Campaign> & {
   audienceTiers?: string[]
@@ -22,6 +23,9 @@ export type WizardDraft = Partial<Campaign> & {
   seedingProducts?: SeedingProduct[]
   // Products picked from the Marca's connected stores (sales service).
   storeProducts?: StoreProduct[]
+  // The Campaign's own Regras de pontuação; a Tipo de fato without one
+  // inherits the Marca's table.
+  scoringRules?: CampaignScoringRule[]
   skippedSteps?: string[]
   inviteIds?: string[]
   reservedId?: string

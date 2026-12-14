@@ -8,6 +8,7 @@ import { GuidelineLists } from "@/components/campaigns/guideline-list"
 import { AgePills, Choice, ChoiceCards, MultiChoice, MultiChoiceCards, QuestionTitle, Sentence, Token, YesNo } from "@/components/campaigns/wizard/wizard-chrome"
 import { BannerCoverField } from "@/components/campaigns/wizard/banner-cover-field"
 import { LocationSuggest } from "@/components/campaigns/wizard/location-suggest"
+import { ScoringStep } from "@/components/campaigns/wizard/scoring-step"
 import { StoreProductPicker } from "@/components/campaigns/wizard/store-product-picker"
 import { WizardFormStep } from "@/components/forms/wizard-form-step"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -1005,6 +1006,8 @@ export function WizardQuestion({
       </div>
     )
   }
+
+  if (step === "scoring") return <ScoringStep draft={draft} onChange={onChange} />
 
   if (step === "brief") {
     return (

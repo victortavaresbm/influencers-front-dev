@@ -17,6 +17,7 @@ const LOCKED_WHEN_RUNNING: (keyof WizardDraft)[] = [
   "commissionModes",
   "commissionPercent",
   "commissionFixed",
+  "scoringRules",
 ]
 
 export function isReadOnly(status: CampaignStatus | undefined) {
@@ -36,7 +37,7 @@ export function blockedChange(status: CampaignStatus | undefined, patch: Partial
 
 // Steps whose every field is locked.
 export function lockedSteps(status: CampaignStatus | undefined): WizardStepId[] {
-  return status === "em_execucao" ? ["privacy", "terms"] : []
+  return status === "em_execucao" ? ["privacy", "terms", "scoring"] : []
 }
 
 export function availableActions(status: CampaignStatus | undefined) {
@@ -62,6 +63,7 @@ const FIELD_LABEL: Record<string, string> = {
   commissionPercent: "A comissão",
   commissionFixedCents: "A comissão fixa",
   commissionFixed: "A comissão fixa",
+  scoringRules: "A pontuação",
 }
 
 export function lockedFieldText(field: string) {

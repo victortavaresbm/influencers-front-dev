@@ -115,6 +115,7 @@ export function stepDone(id: WizardStepId, draft: WizardDraft) {
   if (id === "community") return Boolean(draft.communityLink) || skipped(draft, id)
   if (id === "terms") return Boolean(draft.commercialTerms?.length)
   if (id === "budget") return Boolean(draft.budget || draft.fixedFeePerPost || draft.maxInfluencers || draft.commission)
+  if (id === "scoring") return Boolean(draft.scoringRules?.length)
   if (id === "brief") return Boolean(draft.description?.trim() || draft.productCategories?.length)
   if (id === "scope") return Boolean(draft.formatQuantities?.length || draft.contentFormats?.length || draft.targetNetworks?.length)
   if (id === "metrics") return Boolean(draft.successTargets?.length || draft.mandatoryHashtags?.length)
@@ -147,6 +148,7 @@ const STEP_KEYS: Record<WizardStepId, (keyof AutofillSuggestion)[]> = {
   community: [],
   terms: ["commercialTerms"],
   budget: [],
+  scoring: [],
   brief: ["description", "doList", "dontList", "productCategories"],
   scope: ["formatQuantities", "contentFormats"],
   metrics: ["successTargets", "mandatoryHashtags", "mandatoryMentions"],

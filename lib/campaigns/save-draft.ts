@@ -65,12 +65,17 @@ const FIELD_STEP: Record<string, WizardStepId> = {
   mandatoryHashtags: "scope",
   mandatoryMentions: "scope",
   successTargets: "metrics",
+  scoringRules: "scoring",
 }
 
 // Codes whose step does not depend on a field.
 const CODE_STEP: Record<string, WizardStepId> = {
   campaign_invalid_period: "identity",
   campaign_invalid_application_window: "identity",
+  invalid_scoring_rule: "scoring",
+  fact_type_not_found: "scoring",
+  fact_type_platform_only: "scoring",
+  fact_type_per_block_only: "scoring",
 }
 
 function fieldOf(err: ApiError) {
