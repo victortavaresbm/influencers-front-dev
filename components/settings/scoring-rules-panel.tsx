@@ -4,14 +4,17 @@ import { useEffect, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
 import { apiErrorCode, apiErrorMessage } from "@/lib/api/errors"
-import { listBrandScoringRules, updateBrandScoringRule } from "@/lib/api/scoring"
+import { createCustomDelivery, listBrandScoringRules, updateBrandScoringRule, updateCustomDelivery, type BrandScoringRule } from "@/lib/api/scoring"
 import { useApi } from "@/lib/api/use-api"
 import { type MessageKey, useI18n } from "@/lib/i18n"
 import { brandTableRows, parsePoints, replaceRow, scoringErrorKey, type BrandTableRow, type ScoringBadge } from "@/lib/scoring/brand-table"
+import { CUSTOM_DELIVERY_NAME_MAX, customDeliveryErrorKey, customDeliveryProblemKey, readCustomDeliveryForm, upsertRow } from "@/lib/scoring/custom-delivery"
 
 const BADGE_LABEL: Record<ScoringBadge, MessageKey> = {
   suggested: "settings.scoring.suggested",
@@ -35,6 +38,8 @@ export function ScoringRulesPanel() {
   // What the Member is typing, by fact type key, until saved.
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState<string | null>(null)
+  // The Entrega personalizada being created ("new") or edited (its row).
+  const [delivery, setDelivery] = useState<BrandTableRow | "new" | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -54,8 +59,15 @@ export function ScoringRulesPanel() {
   const current = loaded?.marcaId === marcaId ? loaded : null
 
   const errorText = (err: unknown) => {
-    const key = scoringErrorKey(apiErrorCode(err))
+    const code = apiErrorCode(err)
+    const key = customDeliveryErrorKey(code) ?? scoringErrorKey(code)
     return key ? t(key) : apiErrorMessage(t, err)
+  }
+
+  const deliverySaved = (saved: BrandScoringRule, created: boolean) => {
+    setLoaded((prev) => (prev ? { ...prev, rows: upsertRow(prev.rows, saved) } : prev))
+    setDelivery(null)
+    toast.add({ type: "success", title: t(created ? "settings.scoring.customDelivery.created" : "settings.scoring.saved"), description: saved.name })
   }
 
   const save = async (row: BrandTableRow) => {
@@ -83,9 +95,16 @@ export function ScoringRulesPanel() {
 
   return (
     <Card className="p-0">
-      <div className="p-5">
-        <h2 className="text-sm font-semibold text-zinc-900">{t("settings.scoring")}</h2>
-        <p className="mt-1 text-sm text-zinc-500">{t("settings.scoring.help")}</p>
+      <div className="flex flex-wrap items-start justify-between gap-3 p-5">
+        <div>
+          <h2 className="text-sm font-semibold text-zinc-900">{t("settings.scoring")}</h2>
+          <p className="mt-1 text-sm text-zinc-500">{t("settings.scoring.help")}</p>
+        </div>
+        {current && current.error === null && (
+          <Button size="sm" onClick={() => setDelivery("new")}>
+            {t("settings.scoring.customDelivery.new")}
+          </Button>
+        )}
       </div>
       {!current ? (
         <p className="px-5 pb-5 text-sm text-zinc-500">{t("settings.scoring.loading")}</p>
@@ -136,7 +155,14 @@ export function ScoringRulesPanel() {
                           </Button>
                         </>
                       ) : (
-                        <span className="tabular-nums text-sm text-zinc-900">{row.points ?? "—"}</span>
+                        <>
+                          <span className="tabular-nums text-sm text-zinc-900">{row.points ?? "—"}</span>
+                          {row.kind === "custom_delivery" && (
+                            <Button size="sm" variant="outline" onClick={() => setDelivery(row)}>
+                              {t("settings.scoring.customDelivery.edit")}
+                            </Button>
+                          )}
+                        </>
                       )}
                     </span>
                   </TableCell>
@@ -146,6 +172,100 @@ export function ScoringRulesPanel() {
           </TableBody>
         </Table>
       )}
+      {delivery && (
+        <CustomDeliveryDialog
+          key={delivery === "new" ? "new" : delivery.key}
+          editing={delivery === "new" ? null : delivery}
+          onClose={() => setDelivery(null)}
+          onSave={(input) =>
+            delivery === "new" ? createCustomDelivery(request, input) : updateCustomDelivery(request, delivery.key, input)
+          }
+          onSaved={(saved) => deliverySaved(saved, delivery === "new")}
+          errorText={errorText}
+        />
+      )}
     </Card>
+  )
+}
+
+// Creates or edits an Entrega personalizada: name and Pontos da Marca. No
+// delete, anywhere: future point entries point to it, so zero turns it off.
+function CustomDeliveryDialog({
+  editing,
+  onClose,
+  onSave,
+  onSaved,
+  errorText,
+}: {
+  editing: BrandTableRow | null
+  onClose: () => void
+  onSave: (input: { name: string; points: number }) => Promise<BrandScoringRule>
+  onSaved: (saved: BrandScoringRule) => void
+  errorText: (err: unknown) => string
+}) {
+  const { t } = useI18n()
+  const [name, setName] = useState(editing?.name ?? "")
+  const [points, setPoints] = useState(editing?.points == null ? "" : String(editing.points))
+  const [busy, setBusy] = useState(false)
+  const form = readCustomDeliveryForm(name, points)
+  // Says what is wrong only once the Member typed something.
+  const problem = !form.ok && (name !== "" || points !== "") ? t(customDeliveryProblemKey(form.problem)) : null
+
+  const submit = async () => {
+    if (!form.ok || busy) return
+    setBusy(true)
+    try {
+      onSaved(await onSave(form.input))
+    } catch (err) {
+      toast.add({ type: "error", title: errorText(err) })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{t(editing ? "settings.scoring.customDelivery.editTitle" : "settings.scoring.customDelivery.createTitle")}</DialogTitle>
+          <DialogDescription>{t("settings.scoring.customDelivery.help")}</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="custom-delivery-name">{t("settings.scoring.customDelivery.name")}</Label>
+            <Input
+              id="custom-delivery-name"
+              value={name}
+              maxLength={CUSTOM_DELIVERY_NAME_MAX}
+              placeholder={t("settings.scoring.customDelivery.namePlaceholder")}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="custom-delivery-points">{t("settings.scoring.points")}</Label>
+            <Input
+              id="custom-delivery-points"
+              type="text"
+              inputMode="numeric"
+              className="w-24 text-right tabular-nums"
+              value={points}
+              onChange={(event) => setPoints(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") void submit()
+              }}
+            />
+          </div>
+          {problem && <p className="text-sm text-red-600">{problem}</p>}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            {t("settings.scoring.customDelivery.cancel")}
+          </Button>
+          <Button disabled={!form.ok || busy} onClick={() => void submit()}>
+            {t(editing ? "settings.scoring.save" : "settings.scoring.customDelivery.create")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
