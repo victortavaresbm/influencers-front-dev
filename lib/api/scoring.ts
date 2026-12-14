@@ -29,3 +29,21 @@ export function listBrandScoringRules(request: Request) {
 export function updateBrandScoringRule(request: Request, factTypeKey: string, points: number) {
   return request<BrandScoringRule>("PUT", `${MARCA_SCORING_RULES}/${encodeURIComponent(factTypeKey)}`, { points })
 }
+
+// Entregas personalizadas: Tipos de fato the Marca creates, worth Pontos da
+// Marca only. The answer is a row of the scoring table. No delete: future
+// point entries point to the Entrega; 0 turns it off.
+export const MARCA_CUSTOM_DELIVERIES = "/v1/gamification/marca/custom-deliveries"
+
+export interface CustomDeliveryInput {
+  name: string
+  points: number
+}
+
+export function createCustomDelivery(request: Request, input: CustomDeliveryInput) {
+  return request<BrandScoringRule>("POST", MARCA_CUSTOM_DELIVERIES, input)
+}
+
+export function updateCustomDelivery(request: Request, factTypeKey: string, input: CustomDeliveryInput) {
+  return request<BrandScoringRule>("PUT", `${MARCA_CUSTOM_DELIVERIES}/${encodeURIComponent(factTypeKey)}`, input)
+}
