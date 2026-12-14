@@ -10,6 +10,7 @@ import { BrandsPanel } from "@/components/admin/brands-panel"
 import { CoinsPanel } from "@/components/admin/coins-panel"
 import { LeadsPanel } from "@/components/admin/leads-panel"
 import { PermissionsPanel } from "@/components/admin/permissions-panel"
+import { ScoringPanel } from "@/components/admin/scoring-panel"
 import { TermsPanel } from "@/components/admin/terms-panel"
 import { useAuthStore } from "@/lib/stores/auth"
 
@@ -22,6 +23,7 @@ const TABS = [
   { value: "terms", label: "Termos", panel: TermsPanel },
   { value: "coins", label: "Planos e moedas", panel: CoinsPanel },
   { value: "agencies", label: "Assessorias e Creators", panel: AgenciesPanel },
+  { value: "scoring", label: "Pontuação", panel: ScoringPanel },
 ] as const
 
 export default function AdminPage() {
