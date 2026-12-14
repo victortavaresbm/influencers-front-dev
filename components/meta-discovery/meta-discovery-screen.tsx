@@ -1,5 +1,6 @@
 "use client"
 import { useEffect, useState } from "react"
+import Image from "next/image"
 import Link from "next/link"
 import { BadgeCheck, Coins, Loader2, RefreshCw, Search } from "lucide-react"
 import { DemoCall } from "@/components/brand/lead-access"
@@ -289,8 +290,7 @@ export function MetaDiscoveryScreen() {
             {creators.map((c) => (
               <Card key={`${c.id}-${c.username}`} className="cursor-pointer p-4 transition-colors hover:bg-zinc-50" onClick={() => setOpen(c)}>
                 <div className="flex items-center gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={c.pictureUrl} alt="" className="size-12 shrink-0 rounded-full bg-zinc-200 object-cover" />
+                  <Image src={c.pictureUrl} alt="" width={48} height={48} className="size-12 shrink-0 rounded-full bg-zinc-200 object-cover" />
                   <div className="min-w-0">
                     <p className="flex items-center gap-1 truncate text-sm font-semibold text-zinc-900">
                       @{c.username} {c.verified && <BadgeCheck size={14} className="text-sky-500" />}
@@ -384,8 +384,7 @@ function CreatorPanel({
     <div className="space-y-4 p-4">
       <SheetHeader className="p-0">
         <SheetTitle className="flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={summary.pictureUrl} alt="" className="size-12 rounded-full bg-zinc-200 object-cover" />
+          <Image src={summary.pictureUrl} alt="" width={48} height={48} className="size-12 rounded-full bg-zinc-200 object-cover" />
           <span>
             @{summary.username}
             <span className="block text-xs font-normal text-zinc-500">
@@ -532,11 +531,8 @@ function Media({ title, items }: { title: string; items: { id: string; permalink
       <p className="mb-1 text-xs font-medium text-zinc-600">{title}</p>
       <div className="grid grid-cols-4 gap-1">
         {items.map((m) => (
-          <a key={m.id} href={m.permalink} target="_blank" rel="noreferrer" className="block aspect-square overflow-hidden rounded bg-zinc-100">
-            {m.thumbnailUrl && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={m.thumbnailUrl} alt="" className="size-full object-cover" />
-            )}
+          <a key={m.id} href={m.permalink} target="_blank" rel="noreferrer" className="relative block aspect-square overflow-hidden rounded bg-zinc-100">
+            {m.thumbnailUrl && <Image src={m.thumbnailUrl} alt="" fill sizes="120px" className="object-cover" />}
           </a>
         ))}
       </div>
