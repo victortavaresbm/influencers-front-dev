@@ -12,6 +12,7 @@ export const WIZARD_STEPS = [
   { id: "community", group: "marketplace", title: "Vínculo da comunidade", optional: true },
   { id: "terms", group: "condicoes", title: "Condições comerciais", optional: true },
   { id: "budget", group: "condicoes", title: "Valores e oferta", optional: false },
+  { id: "scoring", group: "condicoes", title: "Pontuação", optional: true },
   { id: "brief", group: "briefing", title: "Briefing", optional: true },
   { id: "scope", group: "briefing", title: "Escopo", optional: true },
   { id: "metrics", group: "briefing", title: "Métricas", optional: true },

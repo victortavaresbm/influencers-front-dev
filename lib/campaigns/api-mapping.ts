@@ -11,6 +11,7 @@ import type {
   ApiCreatorRequirement,
   ApiSeedingMode,
   ApiSocialNetwork,
+  ApiScoringMode,
   ApiStrategy,
   ApiTactic,
   ApiVisibility,
@@ -30,6 +31,7 @@ import type {
 } from "../mock-data/campaigns"
 import type { SeedingMode, SeedingProduct } from "../mock-data/seeding"
 import type { WizardDraft } from "../stores/campaigns"
+import type { ScoringRuleMode } from "./scoring-step"
 
 type BannerItem = "fixedFee" | "commissionPercent" | "commissionFixed"
 
@@ -64,6 +66,8 @@ const BANNER_ITEM: Record<BannerItem, ApiBannerItem> = {
   commissionPercent: "COMMISSION_PERCENT",
   commissionFixed: "COMMISSION_FIXED",
 }
+
+const SCORING_MODE: Record<ScoringRuleMode, ApiScoringMode> = { unidade: "PER_UNIT", fatia: "PER_BLOCK" }
 
 const STATUS: Record<CampaignStatus, string> = {
   rascunho: "DRAFT",
@@ -103,6 +107,7 @@ const FROM_TERM = invert(TERM)
 const FROM_COMMISSION_MODE = invert(COMMISSION_MODE)
 const FROM_BANNER_OFFER = invert(BANNER_OFFER)
 const FROM_BANNER_ITEM = invert(BANNER_ITEM)
+const FROM_SCORING_MODE = invert(SCORING_MODE)
 
 const toCents = (reais: number) => Math.round(reais * 100)
 const fromCents = (cents: number) => cents / 100
@@ -192,6 +197,13 @@ export function toApi(draft: WizardDraft): CampaignBody {
         unitCostCents: number(item.unitCost) === undefined ? undefined : toCents(item.unitCost),
         stockForSeeding: number(item.stockForSeeding),
       })
+    ),
+    // Always sent: the server replaces the whole list, so an absent one
+    // would drop the saved Regras.
+    scoringRules: (draft.scoringRules ?? []).map((rule) =>
+      rule.mode === "fatia"
+        ? { factTypeKey: rule.factTypeKey, mode: SCORING_MODE.fatia, points: rule.points, every: rule.every }
+        : { factTypeKey: rule.factTypeKey, mode: SCORING_MODE.unidade, points: rule.points }
     ),
   })
 }
@@ -304,6 +316,15 @@ export function fromApi(view: CampaignView): LoadedCampaign {
             stockUsed: 0,
           })
       )
+    ),
+    scoringRules: list(
+      (view.scoringRules ?? [])
+        .filter((rule) => rule.mode in FROM_SCORING_MODE)
+        .map((rule) =>
+          FROM_SCORING_MODE[rule.mode] === "fatia"
+            ? { factTypeKey: rule.factTypeKey, mode: "fatia" as const, points: rule.points, every: rule.every ?? undefined }
+            : { factTypeKey: rule.factTypeKey, mode: "unidade" as const, points: rule.points }
+        )
     ),
   })
   return { id: view.id, version: view.version, status: view.status, draft }

@@ -15,6 +15,7 @@ export type ApiCommercialTerm = "FIXED_FEE" | "BARTER" | "COMMISSION"
 export type ApiCommissionMode = "PERCENT" | "FIXED" | "CONTRACT"
 export type ApiBannerOffer = "CONTACT" | "SHOW"
 export type ApiBannerItem = "FIXED_FEE" | "COMMISSION_PERCENT" | "COMMISSION_FIXED"
+export type ApiScoringMode = "PER_UNIT" | "PER_BLOCK"
 export type ApiCampaignStatus = "DRAFT" | "OPEN" | "RUNNING" | "FINISHED" | "CANCELLED" | "ARCHIVED"
 
 export interface ApiStoreProduct {
@@ -23,6 +24,15 @@ export interface ApiStoreProduct {
   name: string
   imageUrl?: string | null
   priceLabel?: string | null
+}
+
+// Regra de pontuação of a Tipo de fato in the Campaign (CampaignScoringRule.java).
+// every only with PER_BLOCK.
+export interface ApiScoringRule {
+  factTypeKey: string
+  mode: ApiScoringMode
+  points: number
+  every?: number | null
 }
 
 export interface ApiSeedingProduct {
@@ -89,6 +99,8 @@ export interface CampaignBody {
   daysToPost?: number
   storeProducts?: ApiStoreProduct[]
   seedingProducts?: ApiSeedingProduct[]
+  // The whole list: what is left out is removed, and none = all inherited.
+  scoringRules?: ApiScoringRule[]
 }
 
 // What the API answers: the content flat, next to id and status. Absent

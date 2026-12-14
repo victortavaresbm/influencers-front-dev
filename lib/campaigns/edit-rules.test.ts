@@ -45,7 +45,7 @@ describe("campaign status rules in the UI", () => {
     assert.equal(blockedChange("em_execucao", { endDate: "2026-12-02" }, TODAY), "endDate")
     assert.equal(blockedChange("em_execucao", { endDate: TODAY }, TODAY), null)
     assert.equal(blockedChange("em_execucao", { description: "nova" }, TODAY), null)
-    assert.deepEqual(lockedSteps("em_execucao"), ["privacy", "terms"])
+    assert.deepEqual(lockedSteps("em_execucao"), ["privacy", "terms", "scoring"])
     assert.deepEqual(lockedSteps("aberta"), [])
   })
 
@@ -129,5 +129,20 @@ describe("publish", () => {
     )
     assert.equal(campaignErrorText(new ApiError(409, "campaign_invalid_transition")), "O status atual não permite esta ação. Recarregue a página.")
     assert.equal(campaignErrorText(new ApiError(0, "network_error")), null)
+  })
+
+  it("Campanha em_execucao trava a etapa e blockedChange devolve scoringRules", () => {
+    const patch = { scoringRules: [{ factTypeKey: "post_stories", mode: "unidade" as const, points: 3 }] }
+
+    assert.equal(blockedChange("em_execucao", patch, TODAY), "scoringRules")
+    assert.equal(blockedChange("aberta", patch, TODAY), null)
+    assert.ok(lockedSteps("em_execucao").includes("scoring"))
+    assert.equal(lockedSteps("rascunho").includes("scoring"), false)
+  })
+
+  it("409 campaign_field_locked com field scoringRules vira texto pt-BR", () => {
+    const locked = new ApiError(409, "campaign_field_locked", "Campo travado", { code: "campaign_field_locked", field: "scoringRules" })
+
+    assert.equal(campaignErrorText(locked), "A pontuação não muda com a Campanha em execução.")
   })
 })
