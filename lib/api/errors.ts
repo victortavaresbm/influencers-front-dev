@@ -1,6 +1,7 @@
 "use client"
 import { ApiError } from "./client"
 import type { MessageKey } from "../i18n"
+import { invitationErrorKey } from "../invitations/creator-invitations"
 
 const KNOWN: Record<string, MessageKey> = {
   module_disabled: "api.error.moduleDisabled",
@@ -37,6 +38,6 @@ export function apiErrorCode(err: unknown) {
 
 export function apiErrorMessage(t: Translate, err: unknown) {
   const code = apiErrorCode(err)
-  const key = KNOWN[code]
+  const key = KNOWN[code] ?? invitationErrorKey(code)
   return key ? t(key) : t("api.error.generic", { code })
 }
