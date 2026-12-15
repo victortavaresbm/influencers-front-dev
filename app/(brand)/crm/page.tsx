@@ -29,10 +29,11 @@ import { Separator } from "@/components/ui/separator"
 import { NewListSheet } from "@/components/crm/new-list-sheet"
 import { toast } from "@/components/ui/toast"
 import { ActionsMenu } from "@/components/ui/actions-menu"
-import { ApproveCreatorDialog } from "@/components/crm/approve-creator-dialog"
+import { OnboardingSheet } from "@/components/crm/approve-creator-dialog"
+import { OnboardingsPanel } from "@/components/crm/onboardings-panel"
 import { useCreatorStore } from "@/lib/stores/creators"
 import { MembershipBadge, NotTracked } from "@/components/members/membership-badge"
-import { CONTENT_TRACKED_EVENTS, MEMBERSHIP_ROLE_LABEL } from "@/lib/membership"
+import { CONTENT_TRACKED_EVENTS } from "@/lib/membership"
 import { useMembershipStore } from "@/lib/stores/membership"
 import { CreatorContact } from "@/components/creators/creator-contact"
 import { InviteCreatorsDialog } from "@/components/crm/invite-creators-dialog"
@@ -674,7 +675,6 @@ export default function CRMPage() {
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
   const roster = useCreatorStore((state) => state.creators)
-  const updateCreator = useCreatorStore((state) => state.updateCreator)
   const [removedIds, setRemovedIds] = useState<Set<string>>(new Set())
   const creators = useMemo(
     () => roster.filter((creator) => !removedIds.has(creator.id)),
@@ -693,14 +693,13 @@ export default function CRMPage() {
   const [profileTab, setProfileTab] = useState("history")
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const roles = useMembershipStore((state) => state.roles)
-  const saveTerms = useMembershipStore((state) => state.saveTerms)
-  const [approvedIds, setApprovedIds] = useState<Set<string>>(new Set())
-  const [approveIds, setApproveIds] = useState<string[] | null>(null)
-  const [approveIntent, setApproveIntent] = useState<"accept" | "edit">("accept")
+  const [approvedIds] = useState<Set<string>>(new Set())
+  const [onboardingId, setOnboardingId] = useState<string | null>(null)
+  const [onboardingsVersion, setOnboardingsVersion] = useState(0)
   const { signedIn, marcaId } = useApi()
   const [inviteIds, setInviteIds] = useState<string[] | null>(null)
   const [invitationsVersion, setInvitationsVersion] = useState(0)
-  const activeTab = tab === "active" || tab === "approval" || tab === "excluded" || tab === "performance" || tab === "invitations" ? tab : "active"
+  const activeTab = tab === "active" || tab === "approval" || tab === "excluded" || tab === "performance" || tab === "invitations" || tab === "onboardings" ? tab : "active"
   const activeListId = listId === ALL_LISTS || lists.some((list) => list.id === listId) ? listId : ALL_LISTS
 
   const communityIds = useMemo(() => {
@@ -808,9 +807,12 @@ export default function CRMPage() {
     setInviteIds(ids)
   }
 
-  function openApproval(ids: string[], intent: "accept" | "edit") {
-    setApproveIntent(intent)
-    setApproveIds(ids)
+  // The real approval is the application's (Formulários → Candidaturas), which
+  // opens the onboarding. This roster is not made of applications, so accepting
+  // here points there; editing opens the onboardings.
+  function openApproval(_ids: string[], intent: "accept" | "edit") {
+    if (intent === "edit") setTab("onboardings")
+    else toast.add({ type: "error", title: t("onboarding.approve.noApplication") })
   }
 
   function excludeCreator(creator: Creator) {
@@ -870,6 +872,7 @@ export default function CRMPage() {
               )}
             </TabsTrigger>
             <TabsTrigger value="invitations">{t("invitations.tab")}</TabsTrigger>
+            <TabsTrigger value="onboardings">{t("onboarding.tab")}</TabsTrigger>
           </TabsList>
           <div className="flex items-center gap-2">
           <TooltipProvider delay={200}>
@@ -1199,6 +1202,10 @@ export default function CRMPage() {
             </div>
           </TabsContent>
 
+          <TabsContent value="onboardings">
+            <OnboardingsPanel version={onboardingsVersion} onOpen={(item) => setOnboardingId(item.id)} />
+          </TabsContent>
+
           {/* Performance dense table */}
           <TabsContent value="invitations">
             <CreatorInvitationsPanel version={invitationsVersion} />
@@ -1335,35 +1342,12 @@ export default function CRMPage() {
         onInvited={() => setInvitationsVersion((version) => version + 1)}
       />
 
-      <ApproveCreatorDialog
-        open={approveIds !== null}
-        intent={approveIntent}
-        creators={creators.filter((creator) => approveIds?.includes(creator.id))}
-        organizationId={user?.organizationId}
+      <OnboardingSheet
+        onboardingId={onboardingId}
         onOpenChange={(open) => {
-          if (!open) setApproveIds(null)
+          if (!open) setOnboardingId(null)
         }}
-        onApprove={(ids, terms) => {
-          saveTerms(ids, terms)
-          if (approveIntent === "accept") {
-            for (const id of ids) updateCreator(id, { approvalStatus: "approved" })
-            setApprovedIds((current) => new Set([...current, ...ids]))
-            setSelected((current) => {
-              const next = new Set(current)
-              for (const id of ids) next.delete(id)
-              return next
-            })
-          }
-          setApproveIds(null)
-          const names = creators.filter((creator) => ids.includes(creator.id)).map((creator) => creator.name)
-          toast.add({
-            type: "success",
-            title: approveIntent === "edit"
-              ? "Condições atualizadas"
-              : ids.length === 1 ? `${MEMBERSHIP_ROLE_LABEL[terms.role]} aceito` : `${MEMBERSHIP_ROLE_LABEL[terms.role]}s aceitos`,
-            description: names.join(", "),
-          })
-        }}
+        onChanged={() => setOnboardingsVersion((version) => version + 1)}
       />
     </div>
   )

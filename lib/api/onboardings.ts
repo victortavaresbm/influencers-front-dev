@@ -1,0 +1,87 @@
+// The Marca's onboardings as the identity answers them (OnboardingController,
+// api/openapi.yaml: Onboarding, OnboardingDetails). Pure, so it runs under
+// `node --test` without Next.
+import type { HttpMethod } from "./client"
+
+export type OnboardingStatus = "awaiting_onboarding" | "awaiting_final_acceptance" | "final_acceptance_declined" | "linked"
+export type BenefitKind = "voucher" | "shipping" | "not_applicable"
+export type NoticeChannel = "email" | "platform" | "not_applicable"
+export type PaymentMode = "platform" | "external"
+export type ContractMode = "has_contract" | "not_applicable"
+
+// The server's own list: the screen never works out "complete" itself (rule 1).
+export type MissingCode =
+  | "manager"
+  | "coupon_code"
+  | "benefit"
+  | "notice_channel"
+  | "payment_mode"
+  | "contract"
+  | "contract_file"
+  | "coupon"
+  | "coupon_manual_pending"
+  | "store_not_connected"
+  | "creator_payment_data"
+  | "delivery_address"
+
+// Fields not filled are left out of the answer.
+export interface Onboarding {
+  id: string
+  creatorId: string
+  applicationId: string
+  status: OnboardingStatus
+  version: number
+  openedAt: string
+  updatedAt: string
+  managerMemberId?: string
+  couponCode?: string
+  trackedLinkId?: string
+  benefitKind?: BenefitKind
+  benefitNote?: string
+  noticeChannel?: NoticeChannel
+  paymentMode?: PaymentMode
+  contractMode?: ContractMode
+  hasContractFile: boolean
+  missing: string[]
+}
+
+// PUT replaces everything the Brand fills: a missing or null field is "not filled".
+export interface OnboardingDetails {
+  managerMemberId: string | null
+  couponCode: string | null
+  trackedLinkId: string | null
+  benefitKind: BenefitKind | null
+  benefitNote: string | null
+  noticeChannel: NoticeChannel | null
+  paymentMode: PaymentMode | null
+  contractMode: ContractMode | null
+}
+
+export const MARCA_ONBOARDINGS = "/v1/identity/marca/onboardings"
+
+type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
+
+export function onboardingPath(id: string) {
+  return `${MARCA_ONBOARDINGS}/${encodeURIComponent(id)}`
+}
+
+function normalize(onboarding: Onboarding): Onboarding {
+  return { ...onboarding, missing: onboarding.missing ?? [] }
+}
+
+export async function listOnboardings(request: Request, status?: OnboardingStatus): Promise<Onboarding[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : ""
+  const page = await request<{ onboardings?: Onboarding[] }>("GET", `${MARCA_ONBOARDINGS}${query}`)
+  return (page?.onboardings ?? []).map(normalize)
+}
+
+// 404 onboarding_not_found.
+export async function getOnboarding(request: Request, id: string): Promise<Onboarding> {
+  return normalize(await request<Onboarding>("GET", onboardingPath(id)))
+}
+
+// 422 invalid_coupon_code, manager_not_member; 409 onboarding_linked. An edit
+// supersedes a pending Final Acceptance: nothing here blocks it.
+export async function updateOnboarding(request: Request, id: string, details: OnboardingDetails): Promise<Onboarding> {
+  return normalize(await request<Onboarding>("PUT", onboardingPath(id), details))
+}

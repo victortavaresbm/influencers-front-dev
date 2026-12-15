@@ -26,6 +26,7 @@ import {
   type ReviewFilters,
 } from "@/lib/api/application-forms"
 import { apiErrorCode, apiErrorMessage } from "@/lib/api/errors"
+import { OnboardingSheet } from "@/components/crm/approve-creator-dialog"
 import { useApi } from "@/lib/api/use-api"
 import { formatDateBR } from "@/lib/dates"
 import { answerRows, exportColumns, REVIEW_COLUMNS, reviewDecision } from "@/lib/forms/application-review"
@@ -72,6 +73,7 @@ export function RemoteLeads({ form }: { form: ApplicationForm }) {
   const { t } = useI18n()
   const api = useApi()
   const campaigns = useCampaignStore((state) => state.campaigns)
+  const [onboarding, setOnboarding] = useState<{ id: string; name: string } | null>(null)
   const [search, setSearch] = useState("")
   const [filters, setFilters] = useState<ReviewFilters>({ status: "", stage: "", q: "" })
   const [page, setPage] = useState<{ rows: ReviewedApplication[]; cursor?: string } | null>(null)
@@ -142,10 +144,12 @@ export function RemoteLeads({ form }: { form: ApplicationForm }) {
     if (busy) return
     setBusy(true)
     try {
-      const { status } = await decideApplication(api.request, app.id, decision)
+      const { status, onboardingId } = await decideApplication(api.request, app.id, decision)
       setPage((current) => current && { ...current, rows: current.rows.map((row) => (row.id === app.id ? { ...row, status } : row)) })
       setDetail((current) => (current?.id === app.id ? { ...current, status } : current))
       toast.add({ type: "success", title: t(decision === "approve" ? "forms.leads.accepted" : "forms.leads.rejected"), description: app.name })
+      // Approving opens the onboarding: the Marca fills it in right away.
+      if (decision === "approve" && onboardingId) setOnboarding({ id: onboardingId, name: app.name })
     } catch (err) {
       const decided = apiErrorCode(err) === "application_not_pending"
       toast.add({ type: "error", title: decided ? "Esta candidatura já foi decidida. Recarregue a lista." : apiErrorMessage(t, err) })
@@ -357,6 +361,13 @@ export function RemoteLeads({ form }: { form: ApplicationForm }) {
           ) : null}
         </SheetContent>
       </Sheet>
+      <OnboardingSheet
+        onboardingId={onboarding?.id ?? null}
+        creatorName={onboarding?.name}
+        onOpenChange={(open) => {
+          if (!open) setOnboarding(null)
+        }}
+      />
     </div>
   )
 }

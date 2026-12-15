@@ -186,9 +186,12 @@ export function applicationAnswers(request: Request, id: string) {
   return request<ApplicationAnswers>("GET", `/v1/identity/marca/applications/${encodeURIComponent(id)}/answers`)
 }
 
-// 409 application_not_pending once the application was decided.
+// 409 application_not_pending once the application was decided. Approving also
+// opens the onboarding (409 onboarding_open, brand_suspended, already_linked,
+// member_cannot_be_creator): `onboardingId` is its id; `linkId` is deprecated
+// and always empty, the Final Acceptance opens the Vínculo.
 export function decideApplication(request: Request, id: string, decision: "approve" | "reject") {
-  return request<{ id: string; status: string }>("POST", `/v1/identity/marca/applications/${encodeURIComponent(id)}/${decision}`)
+  return request<{ id: string; status: string; onboardingId?: string }>("POST", `/v1/identity/marca/applications/${encodeURIComponent(id)}/${decision}`)
 }
 
 // How a form did in a period (identity internal/applicationform/performance.go):

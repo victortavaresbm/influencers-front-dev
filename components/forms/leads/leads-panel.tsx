@@ -3,7 +3,6 @@
 import { useMemo, useState } from "react"
 import { Check, Download, RotateCcw, X } from "lucide-react"
 import { CreatorProfile } from "@/components/discovery/creator-profile"
-import { ApproveCreatorDialog } from "@/components/crm/approve-creator-dialog"
 import { ActionsMenu } from "@/components/ui/actions-menu"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -44,12 +43,9 @@ import {
   type LeadColumn,
   type LeadRange,
 } from "@/lib/forms/leads"
-import { MEMBERSHIP_ROLE_LABEL } from "@/lib/membership"
-import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { useCreatorStore } from "@/lib/stores/creators"
 import { useFormStore } from "@/lib/stores/forms"
-import { useMembershipStore } from "@/lib/stores/membership"
 import { toast } from "@/components/ui/toast"
 import { formatDateBR } from "@/lib/dates"
 import { useI18n, type MessageKey } from "@/lib/i18n"
@@ -99,9 +95,7 @@ export function LeadsPanel({ form, responses }: { form: ApplicationForm; respons
   // A real account reviews the applications identity holds; the demo keeps the mock.
   const api = useApi()
   const decideLead = useFormStore((state) => state.decideLead)
-  const organizationId = useAuthStore((state) => state.user?.organizationId)
   const updateCreator = useCreatorStore((state) => state.updateCreator)
-  const saveTerms = useMembershipStore((state) => state.saveTerms)
   const campaigns = useCampaignStore((state) => state.campaigns)
   const campaign = form.campaignId ? campaigns.find((item) => item.id === form.campaignId) : undefined
   const heatFor = (response: FormResponse) => creatorHeat(form, response, campaign, leadCreator(response))
@@ -113,7 +107,6 @@ export function LeadsPanel({ form, responses }: { form: ApplicationForm; respons
   const [open, setOpen] = useState<FormResponse | null>(null)
   const [pane, setPane] = useState("answers")
   const [profilePane, setProfilePane] = useState(false)
-  const [approveId, setApproveId] = useState<string | null>(null)
   const [resultPageId, setResultPageId] = useState<string | null>(null)
   const labels = { yes: t("forms.yes"), no: t("forms.no"), empty: t("forms.emptyAnswer") }
   const pages = leadPages(form)
@@ -129,8 +122,6 @@ export function LeadsPanel({ form, responses }: { form: ApplicationForm; respons
   const analytics = useMemo(() => presentAnalytics(form, responses), [form, responses])
   const selected = open ? responses.find((response) => response.id === open.id) ?? open : null
   const selectedCreator = selected ? leadCreator(selected) : undefined
-  const approveResponse = approveId ? responses.find((response) => response.id === approveId) : undefined
-  const approveCreator = approveResponse ? leadCreator(approveResponse) : undefined
 
   const decide = (response: FormResponse, decision: LeadDecision) => decideLead(response.id, decision)
 
@@ -140,7 +131,10 @@ export function LeadsPanel({ form, responses }: { form: ApplicationForm; respons
       toast.add({ type: "error", title: t("forms.leads.profileMissing") })
       return
     }
-    setApproveId(response.id)
+    // Demo roster: no identity behind it, so there is no onboarding to open.
+    updateCreator(creator.id, { approvalStatus: "approved" })
+    decideLead(response.id, "aceito")
+    toast.add({ type: "success", title: t("forms.leads.accepted"), description: creator.name })
   }
 
   const openLead = (response: FormResponse) => {
@@ -554,26 +548,6 @@ export function LeadsPanel({ form, responses }: { form: ApplicationForm; respons
           ) : null}
         </SheetContent>
       </Sheet>
-      <ApproveCreatorDialog
-        open={!!approveCreator}
-        creators={approveCreator ? [approveCreator] : []}
-        organizationId={organizationId}
-        onOpenChange={(next) => {
-          if (!next) setApproveId(null)
-        }}
-        onApprove={(ids, terms) => {
-          saveTerms(ids, terms)
-          for (const id of ids) updateCreator(id, { approvalStatus: "approved" })
-          if (approveId) decideLead(approveId, "aceito")
-          const names = ids.map((id) => approveCreator?.id === id ? approveCreator.name : id)
-          toast.add({
-            type: "success",
-            title: `${MEMBERSHIP_ROLE_LABEL[terms.role]} aceito`,
-            description: names.join(", "),
-          })
-          setApproveId(null)
-        }}
-      />
     </Tabs>
   )
 }
