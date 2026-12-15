@@ -1,0 +1,135 @@
+import { describe, it } from "node:test"
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { ApiError, apiFetch, type ApiContext, type HttpMethod } from "../api/client"
+import { confirmManualCoupon, listOnboardingCoupons, type OnboardingCoupon } from "../api/coupons"
+import { decideApplication } from "../api/application-forms"
+import { getOnboarding, listOnboardings, updateOnboarding, type Onboarding } from "../api/onboardings"
+import {
+  FILL_ITEMS,
+  couponCodeInvalid,
+  detailsFromForm,
+  formFromOnboarding,
+  isMissing,
+  manualConfirmationFor,
+  onboardingErrorKey,
+  replaceCoupon,
+  reportedItems,
+  shouldReload,
+} from "./onboarding"
+
+const MARCA = "0f8e6a52-3c1d-4b7e-9a2f-5d6c7b8a9e01"
+const ctx: ApiContext = { baseUrl: "https://api.example.com", token: "tok", marcaId: MARCA }
+
+function onboarding(overrides: Partial<Onboarding> = {}): Onboarding {
+  return {
+    id: "ob-1",
+    creatorId: "cr-1",
+    applicationId: "ap-1",
+    status: "awaiting_onboarding",
+    version: 1,
+    openedAt: "2026-12-15T12:00:00Z",
+    updatedAt: "2026-12-15T12:00:00Z",
+    hasContractFile: false,
+    missing: [],
+    ...overrides,
+  }
+}
+
+// A request wired to apiFetch with a fake fetch, so the path, body and headers
+// are the real ones.
+function recorder(answer: unknown, status = 200) {
+  const calls: { method: string; url: string; body?: unknown; marca?: string }[] = []
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    const headers = init.headers as Record<string, string>
+    calls.push({ method: init.method ?? "GET", url, body: init.body ? JSON.parse(String(init.body)) : undefined, marca: headers["X-Marca-Id"] })
+    return new Response(JSON.stringify(answer), { status, headers: { "Content-Type": status < 400 ? "application/json" : "application/problem+json" } })
+  }) as unknown as typeof fetch
+  const request = <T,>(method: HttpMethod, path: string, body?: unknown) => apiFetch<T>(ctx, method, path, body, fetchImpl) as Promise<T>
+  return { calls, request }
+}
+
+describe("onboarding screen", () => {
+  it("não existe passo Tipo", () => {
+    assert.deepEqual([...FILL_ITEMS], ["manager", "coupon_code", "benefit", "notice_channel", "payment_mode"])
+    const source = readFileSync("components/crm/approve-creator-dialog.tsx", "utf8")
+    assert.doesNotMatch(source, /id: "tipo"|id: "assessoria"|AGENCIES|MembershipRole|affiliate/)
+  })
+
+  it("salvar mostra o que falta vindo do servidor", async () => {
+    const { calls, request } = recorder(onboarding({ version: 2, couponCode: "ANA10", missing: ["payment_mode"] }))
+    const saved = await updateOnboarding(request, "ob-1", detailsFromForm({ ...formFromOnboarding(onboarding()), couponCode: " ana10 " }))
+    assert.equal(calls[0].method, "PUT")
+    assert.equal(calls[0].url, "https://api.example.com/v1/identity/marca/onboardings/ob-1")
+    assert.equal(calls[0].marca, MARCA)
+    assert.equal((calls[0].body as { couponCode: string }).couponCode, "ANA10")
+    assert.deepEqual(saved.missing, ["payment_mode"])
+    assert.equal(isMissing("payment_mode", saved.missing), true)
+    assert.equal(isMissing("manager", saved.missing), false)
+  })
+
+  it("a lista de pendências sem missing vem vazia, nunca calculada no browser", async () => {
+    const { request } = recorder({ ...onboarding(), missing: undefined })
+    assert.deepEqual((await getOnboarding(request, "ob-1")).missing, [])
+  })
+
+  it("campo vazio vai como null e o contrato volta como veio", () => {
+    const details = detailsFromForm(formFromOnboarding(onboarding({ contractMode: "has_contract", benefitKind: "not_applicable" })))
+    assert.equal(details.managerMemberId, null)
+    assert.equal(details.couponCode, null)
+    assert.equal(details.benefitKind, "not_applicable")
+    assert.equal(details.contractMode, "has_contract")
+  })
+
+  it("loja sem API mostra confirmar Cupom manual e chama confirm-manual", async () => {
+    const coupons: OnboardingCoupon[] = [
+      { id: "c-1", connectionId: "s-1", code: "ANA10", state: "unsupported" },
+      { id: "c-2", connectionId: "s-2", code: "ANA10", state: "active" },
+    ]
+    assert.deepEqual(manualConfirmationFor(["coupon_manual_pending"], coupons).map((c) => c.id), ["c-1"])
+    assert.deepEqual(manualConfirmationFor([], coupons), [])
+    const { calls, request } = recorder({ couponId: "c-1", state: "manual_confirmed" })
+    const done = await confirmManualCoupon(request, "c-1")
+    assert.equal(calls[0].method, "POST")
+    assert.equal(calls[0].url, "https://api.example.com/v1/sales/marca/onboarding-coupons/c-1/confirm-manual")
+    assert.equal(done.state, "manual_confirmed")
+    assert.equal(replaceCoupon(coupons, "c-1", done.state)[0].state, "manual_confirmed")
+  })
+
+  it("NO_STORE mostra aviso para conectar loja", () => {
+    assert.deepEqual(reportedItems(["manager", "store_not_connected", "creator_payment_data"]), ["store_not_connected", "creator_payment_data"])
+  })
+
+  it("código inválido mostra invalid_coupon_code", async () => {
+    assert.equal(couponCodeInvalid("a"), true)
+    assert.equal(couponCodeInvalid("ANA-10"), true)
+    assert.equal(couponCodeInvalid("A".repeat(26)), true)
+    assert.equal(couponCodeInvalid("ana10"), false)
+    assert.equal(couponCodeInvalid("  "), false)
+    const { request } = recorder({ code: "invalid_coupon_code", title: "x" }, 422)
+    const err = await updateOnboarding(request, "ob-1", detailsFromForm(formFromOnboarding(onboarding()))).catch((e: unknown) => e)
+    assert.ok(err instanceof ApiError)
+    assert.equal(onboardingErrorKey(err.code), "onboarding.error.invalidCouponCode")
+    assert.equal(onboardingErrorKey("nope"), null)
+    assert.equal(onboardingErrorKey("toString"), null)
+  })
+
+  it("aprovar abre o onboarding e lista filtra por status", async () => {
+    const first = recorder({ id: "ap-1", creatorId: "cr-1", status: "approved", onboardingId: "ob-9", linkId: "" })
+    assert.equal((await decideApplication(first.request, "ap-1", "approve")).onboardingId, "ob-9")
+    assert.equal(first.calls[0].url, "https://api.example.com/v1/identity/marca/applications/ap-1/approve")
+    const second = recorder({ onboardings: [onboarding()] })
+    assert.equal((await listOnboardings(second.request, "awaiting_onboarding")).length, 1)
+    assert.match(second.calls[0].url, /\/onboardings\?status=awaiting_onboarding$/)
+  })
+
+  it("listar Cupons do onboarding sem rota no sales devolve vazio", async () => {
+    const { request } = recorder({ code: "http_404" }, 404)
+    assert.deepEqual(await listOnboardingCoupons(request, "ob-1"), [])
+  })
+
+  it("recarrega quando o onboarding já mudou", () => {
+    assert.equal(shouldReload(new ApiError(409, "onboarding_linked")), true)
+    assert.equal(shouldReload(new ApiError(422, "invalid_coupon_code")), false)
+  })
+})

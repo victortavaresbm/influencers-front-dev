@@ -1,0 +1,129 @@
+// Pure rules of the onboarding screen (CRM). What is "missing" comes from the
+// server (identity, with what sales and finance report): nothing here decides
+// that the onboarding is complete.
+import { ApiError } from "../api/client"
+import type { OnboardingCoupon } from "../api/coupons"
+import type {
+  BenefitKind,
+  ContractMode,
+  NoticeChannel,
+  Onboarding,
+  OnboardingDetails,
+  PaymentMode,
+} from "../api/onboardings"
+
+// The items the Brand fills, in fill order. There is no Creator type and no
+// agency here (rules 4 and 15): the Creator is a Creator.
+export const FILL_ITEMS = ["manager", "coupon_code", "benefit", "notice_channel", "payment_mode"] as const
+export type FillItem = (typeof FILL_ITEMS)[number]
+
+// What sales and finance report; the Brand acts on them elsewhere.
+export const REPORTED_ITEMS = ["coupon", "coupon_manual_pending", "store_not_connected", "creator_payment_data", "delivery_address"] as const
+
+export interface OnboardingForm {
+  managerMemberId: string
+  couponCode: string
+  trackedLinkId: string
+  benefitKind: BenefitKind | ""
+  benefitNote: string
+  noticeChannel: NoticeChannel | ""
+  paymentMode: PaymentMode | ""
+  // Not filled on this screen (the contract is the next card), but PUT
+  // replaces everything: it travels back as it came.
+  contractMode: ContractMode | ""
+}
+
+export function formFromOnboarding(onboarding: Onboarding): OnboardingForm {
+  return {
+    managerMemberId: onboarding.managerMemberId ?? "",
+    couponCode: onboarding.couponCode ?? "",
+    trackedLinkId: onboarding.trackedLinkId ?? "",
+    benefitKind: onboarding.benefitKind ?? "",
+    benefitNote: onboarding.benefitNote ?? "",
+    noticeChannel: onboarding.noticeChannel ?? "",
+    paymentMode: onboarding.paymentMode ?? "",
+    contractMode: onboarding.contractMode ?? "",
+  }
+}
+
+const orNull = <T extends string>(value: T | ""): T | null => (value === "" ? null : value)
+
+// An empty field is "not filled" (null); the coupon code goes as the server
+// keeps it, trimmed and in capitals.
+export function detailsFromForm(form: OnboardingForm): OnboardingDetails {
+  const text = (value: string) => (value.trim() === "" ? null : value.trim())
+  return {
+    managerMemberId: text(form.managerMemberId),
+    couponCode: text(form.couponCode)?.toUpperCase() ?? null,
+    trackedLinkId: text(form.trackedLinkId),
+    benefitKind: orNull(form.benefitKind),
+    benefitNote: text(form.benefitNote),
+    noticeChannel: orNull(form.noticeChannel),
+    paymentMode: orNull(form.paymentMode),
+    contractMode: orNull(form.contractMode),
+  }
+}
+
+// The identity's rule (2 to 25 letters and digits); it is the one that really
+// validates and answers invalid_coupon_code.
+export function isCouponCode(text: string) {
+  return /^[A-Z0-9]{2,25}$/.test(text.trim().toUpperCase())
+}
+
+// A blank code is "not filled", not an error: the server lists it as missing.
+export function couponCodeInvalid(text: string) {
+  return text.trim() !== "" && !isCouponCode(text)
+}
+
+export function isMissing(item: string, missing: string[]) {
+  return missing.includes(item)
+}
+
+// The reported items the Brand sees as notices, in the server's order.
+export function reportedItems(missing: string[]) {
+  return missing.filter((code): code is (typeof REPORTED_ITEMS)[number] => (REPORTED_ITEMS as readonly string[]).includes(code))
+}
+
+// The Coupons waiting for the Brand to say it created them by hand.
+export function awaitingManualConfirmation(coupons: OnboardingCoupon[]) {
+  return coupons.filter((coupon) => coupon.state === "unsupported")
+}
+
+// Only shows the confirmation when the server says a store waits for it.
+export function manualConfirmationFor(missing: string[], coupons: OnboardingCoupon[]) {
+  return isMissing("coupon_manual_pending", missing) ? awaitingManualConfirmation(coupons) : []
+}
+
+export function replaceCoupon(coupons: OnboardingCoupon[], id: string, state: string) {
+  return coupons.map((coupon) => (coupon.id === id ? { ...coupon, state } : coupon))
+}
+
+// The unfilled items keep the order the server gave.
+export function firstMissingFill(missing: string[]): FillItem | null {
+  return (missing.find((code) => (FILL_ITEMS as readonly string[]).includes(code)) as FillItem | undefined) ?? null
+}
+
+const ERROR_KEY = {
+  invalid_coupon_code: "onboarding.error.invalidCouponCode",
+  manager_not_member: "onboarding.error.managerNotMember",
+  onboarding_linked: "onboarding.error.linked",
+  onboarding_not_found: "onboarding.error.notFound",
+  coupon_not_found: "onboarding.error.couponNotFound",
+  coupon_not_confirmable: "onboarding.error.couponNotConfirmable",
+  application_not_pending: "onboarding.error.applicationNotPending",
+  onboarding_open: "onboarding.error.onboardingOpen",
+  brand_suspended: "onboarding.error.brandSuspended",
+  member_cannot_be_creator: "onboarding.error.memberCannotBeCreator",
+  already_linked: "onboarding.error.alreadyLinked",
+} as const
+
+export type OnboardingErrorKey = (typeof ERROR_KEY)[keyof typeof ERROR_KEY]
+
+export function onboardingErrorKey(code: string): OnboardingErrorKey | null {
+  return Object.hasOwn(ERROR_KEY, code) ? ERROR_KEY[code as keyof typeof ERROR_KEY] : null
+}
+
+// After a failed save the screen reloads when the onboarding moved on.
+export function shouldReload(err: unknown) {
+  return err instanceof ApiError && (err.code === "onboarding_linked" || err.code === "coupon_not_found" || err.code === "coupon_not_confirmable")
+}

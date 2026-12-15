@@ -93,3 +93,35 @@ export async function listStoreCoupons(request: Request, connectionId: string, c
   const page = await request<StoreCouponListing>("GET", storeCouponsPath(connectionId, cursor))
   return { supported: page?.supported ?? false, items: page?.items ?? [], nextCursor: page?.nextCursor ?? null }
 }
+
+// A coupon of an onboarding in one store (sales coupon/dto/OnboardingCoupon.java).
+// `unsupported`: the store has no coupon API and waits for the Marca to create
+// it by hand and confirm; `manual_confirmed` once it did.
+export interface OnboardingCoupon {
+  id: string
+  connectionId: string
+  code: string
+  state: string
+}
+
+export const ONBOARDING_COUPONS = "/v1/sales/marca/onboarding-coupons"
+
+// 404 coupon_not_found (reload the list), 409 coupon_not_confirmable (the
+// store creates the coupon by API or it is not waiting yet). Confirming again
+// changes nothing.
+export function confirmManualCoupon(request: Request, couponId: string) {
+  return request<{ couponId: string; state: string }>("POST", `${ONBOARDING_COUPONS}/${encodeURIComponent(couponId)}/confirm-manual`)
+}
+
+// The sales service has no listing of an onboarding's coupons yet (only the
+// confirm above), so this asks the route the listing would take and answers
+// an empty list when it is not there: the screen then still shows the
+// identity's `coupon_manual_pending`, without a button to press.
+export async function listOnboardingCoupons(request: Request, onboardingId: string): Promise<OnboardingCoupon[]> {
+  try {
+    const page = await request<{ items?: OnboardingCoupon[] }>("GET", `${ONBOARDING_COUPONS}?onboardingId=${encodeURIComponent(onboardingId)}`)
+    return page?.items ?? []
+  } catch {
+    return []
+  }
+}
