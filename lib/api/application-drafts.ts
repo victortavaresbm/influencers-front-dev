@@ -12,7 +12,7 @@ export interface ApplicationDraft {
   formId: string
   formVersion: number
   campaignId: string | null
-  origin: "public_link" | "opportunities"
+  origin: "public_link" | "opportunities" | "invitation"
   currentPageId: string
   // Pages already saved, in order.
   visitedPageIds: string[]
