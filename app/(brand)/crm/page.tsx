@@ -35,6 +35,9 @@ import { MembershipBadge, NotTracked } from "@/components/members/membership-bad
 import { CONTENT_TRACKED_EVENTS, MEMBERSHIP_ROLE_LABEL } from "@/lib/membership"
 import { useMembershipStore } from "@/lib/stores/membership"
 import { CreatorContact } from "@/components/creators/creator-contact"
+import { InviteCreatorsDialog } from "@/components/crm/invite-creators-dialog"
+import { CreatorInvitationsPanel } from "@/components/crm/creator-invitations-panel"
+import { useApi } from "@/lib/api/use-api"
 import {
   Plus, ListPlus, Send, UserPlus, FileText, Wallet, MessageSquare, StickyNote,
   Check, X, CheckSquare, Square, Download, Image, Clapperboard, Video, Smartphone, Pencil, Trash2,
@@ -694,7 +697,10 @@ export default function CRMPage() {
   const [approvedIds, setApprovedIds] = useState<Set<string>>(new Set())
   const [approveIds, setApproveIds] = useState<string[] | null>(null)
   const [approveIntent, setApproveIntent] = useState<"accept" | "edit">("accept")
-  const activeTab = tab === "active" || tab === "approval" || tab === "excluded" || tab === "performance" ? tab : "active"
+  const { signedIn, marcaId } = useApi()
+  const [inviteIds, setInviteIds] = useState<string[] | null>(null)
+  const [invitationsVersion, setInvitationsVersion] = useState(0)
+  const activeTab = tab === "active" || tab === "approval" || tab === "excluded" || tab === "performance" || tab === "invitations" ? tab : "active"
   const activeListId = listId === ALL_LISTS || lists.some((list) => list.id === listId) ? listId : ALL_LISTS
 
   const communityIds = useMemo(() => {
@@ -794,6 +800,14 @@ export default function CRMPage() {
     setSelectedCreatorId(id)
   }
 
+  function openInvite(ids: string[]) {
+    if (!signedIn || !marcaId) {
+      toast.add({ type: "error", title: t("invitations.realAccountRequired") })
+      return
+    }
+    setInviteIds(ids)
+  }
+
   function openApproval(ids: string[], intent: "accept" | "edit") {
     setApproveIntent(intent)
     setApproveIds(ids)
@@ -855,6 +869,7 @@ export default function CRMPage() {
                 </span>
               )}
             </TabsTrigger>
+            <TabsTrigger value="invitations">{t("invitations.tab")}</TabsTrigger>
           </TabsList>
           <div className="flex items-center gap-2">
           <TooltipProvider delay={200}>
@@ -942,6 +957,7 @@ export default function CRMPage() {
                       <span className="text-xs text-zinc-500">{listSelected.length} selecionado{listSelected.length !== 1 ? "s" : ""}</span>
                       <ActionsMenu
                         items={[
+                          { label: t("invitations.invite"), icon: Send, onSelect: () => openInvite(listSelected) },
                           { label: "Convidar para campanha", icon: ListPlus },
                           { label: "Aprovar todos", icon: Check, onSelect: () => openApproval(listSelected, "accept") },
                           { label: "Exportar selecionados", icon: Download },
@@ -1184,6 +1200,10 @@ export default function CRMPage() {
           </TabsContent>
 
           {/* Performance dense table */}
+          <TabsContent value="invitations">
+            <CreatorInvitationsPanel version={invitationsVersion} />
+          </TabsContent>
+
           <TabsContent value="performance">
             <div className="flex items-center justify-between mb-3">
               <p className="text-sm text-zinc-500">Creators entram com conteúdo e vendas. Afiliados entram só com as vendas do cupom.</p>
@@ -1303,6 +1323,17 @@ export default function CRMPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      <InviteCreatorsDialog
+        open={inviteIds !== null}
+        creators={creators
+          .filter((creator) => inviteIds?.includes(creator.id))
+          .map((creator) => ({ id: creator.id, name: creator.name, email: creator.email }))}
+        onOpenChange={(open) => {
+          if (!open) setInviteIds(null)
+        }}
+        onInvited={() => setInvitationsVersion((version) => version + 1)}
+      />
 
       <ApproveCreatorDialog
         open={approveIds !== null}
