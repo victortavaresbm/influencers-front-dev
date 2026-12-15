@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useState } from "react"
 import { AlertTriangle, Check } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { FinalAcceptancePanel } from "@/components/crm/final-acceptance-panel"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { confirmManualCoupon, listOnboardingCoupons, type OnboardingCoupon } from "@/lib/api/coupons"
@@ -32,6 +34,7 @@ import {
 const BENEFITS = ["voucher", "shipping", "not_applicable"] as const
 const NOTICES = ["email", "platform", "not_applicable"] as const
 const PAYMENTS = ["platform", "external"] as const
+const CONTRACTS = ["has_contract", "not_applicable"] as const
 
 // The Brand fills the Creator's onboarding (flow 3.1). There is no Creator type
 // and no agency: the Creator is a Creator. What is still missing is the
@@ -157,6 +160,22 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
   const flag = (item: FillItem) => isMissing(item, missing)
 
   return (
+    <Tabs defaultValue="fill" className="flex min-h-0 flex-1 flex-col gap-0">
+      <TabsList className="mx-5 mt-3 h-auto! flex-none justify-start bg-zinc-100">
+        <TabsTrigger value="fill" className="h-7 flex-none px-3">{t("onboarding.tab.fill")}</TabsTrigger>
+        <TabsTrigger value="final" className="h-7 flex-none px-3">{t("onboarding.tab.final")}</TabsTrigger>
+      </TabsList>
+      <TabsContent value="final" className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <FinalAcceptancePanel
+          onboarding={onboarding}
+          onChanged={(next) => {
+            setOnboarding(next)
+            setForm(formFromOnboarding(next))
+            onChanged?.(next)
+          }}
+        />
+      </TabsContent>
+      <TabsContent value="fill" className="flex min-h-0 flex-1 flex-col">
     <form
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
@@ -269,6 +288,17 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
               onChange={(value) => set({ paymentMode: value as OnboardingForm["paymentMode"] })}
             />
           </Field>
+
+          <Field id="contract" label={t("onboarding.contract.label")} flagged={isMissing("contract", missing)}>
+            <Choose
+              id="contract"
+              disabled={locked}
+              value={form.contractMode}
+              options={CONTRACTS.map((value) => ({ value, label: t(`onboarding.contract.${value}` as MessageKey) }))}
+              placeholder={t("onboarding.select")}
+              onChange={(value) => set({ contractMode: value as OnboardingForm["contractMode"] })}
+            />
+          </Field>
         </div>
       </div>
       <SheetFooter className="flex-row justify-end gap-2 border-t px-5 py-3">
@@ -280,6 +310,8 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
         </Button>
       </SheetFooter>
     </form>
+      </TabsContent>
+    </Tabs>
   )
 }
 

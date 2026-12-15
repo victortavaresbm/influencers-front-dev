@@ -28,8 +28,6 @@ export interface OnboardingForm {
   benefitNote: string
   noticeChannel: NoticeChannel | ""
   paymentMode: PaymentMode | ""
-  // Not filled on this screen (the contract is the next card), but PUT
-  // replaces everything: it travels back as it came.
   contractMode: ContractMode | ""
 }
 
@@ -115,6 +113,16 @@ const ERROR_KEY = {
   brand_suspended: "onboarding.error.brandSuspended",
   member_cannot_be_creator: "onboarding.error.memberCannotBeCreator",
   already_linked: "onboarding.error.alreadyLinked",
+  onboarding_incomplete: "onboarding.error.incomplete",
+  final_acceptance_already_sent: "onboarding.error.alreadySent",
+  onboarding_changed: "onboarding.error.changed",
+  signature_provider_unavailable: "onboarding.error.signatureUnavailable",
+  contract_storage_unavailable: "onboarding.error.contractStorage",
+  contract_not_pdf: "onboarding.error.contractNotPdf",
+  contract_empty: "onboarding.error.contractEmpty",
+  contract_too_large: "onboarding.error.contractTooLarge",
+  contract_upload_not_found: "onboarding.error.contractUploadNotFound",
+  contract_upload_failed: "onboarding.error.contractUploadFailed",
 } as const
 
 export type OnboardingErrorKey = (typeof ERROR_KEY)[keyof typeof ERROR_KEY]
@@ -125,5 +133,5 @@ export function onboardingErrorKey(code: string): OnboardingErrorKey | null {
 
 // After a failed save the screen reloads when the onboarding moved on.
 export function shouldReload(err: unknown) {
-  return err instanceof ApiError && (err.code === "onboarding_linked" || err.code === "coupon_not_found" || err.code === "coupon_not_confirmable")
+  return err instanceof ApiError && (err.code === "onboarding_linked" || err.code === "onboarding_changed" || err.code === "final_acceptance_already_sent" || err.code === "coupon_not_found" || err.code === "coupon_not_confirmable")
 }
