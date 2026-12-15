@@ -13,7 +13,7 @@ import { askTermsAcceptance } from "@/lib/api/client"
 import { apiErrorMessage } from "@/lib/api/errors"
 import type { PublicApplicationForm } from "@/lib/api/public-application-forms"
 import { useApi } from "@/lib/api/use-api"
-import { draftScreen, openDraft, savePage, sendDraft, type DraftScreen, type DraftStop } from "@/lib/forms/application-draft"
+import { draftOrigin, draftScreen, openDraft, savePage, sendDraft, type DraftScreen, type DraftStop } from "@/lib/forms/application-draft"
 import { publicFormToForm } from "@/lib/forms/public-page"
 import type { FormAnswer } from "@/lib/mock-data/forms"
 import { useI18n } from "@/lib/i18n"
@@ -56,7 +56,7 @@ export function DraftApply({
 
   useEffect(() => {
     let cancelled = false
-    void openDraft({ request, askTerms: askTermsAcceptance, returnTo: pathname + window.location.search }, formId, campaignId).then(
+    void openDraft({ request, askTerms: askTermsAcceptance, returnTo: pathname + window.location.search }, formId, campaignId, draftOrigin(window.location.search)).then(
       (opened) => {
         if (cancelled) return
         if (opened.status !== "draft") return setView(opened)

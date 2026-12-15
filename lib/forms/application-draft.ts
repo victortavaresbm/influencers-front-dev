@@ -66,11 +66,30 @@ async function withTerms<T>(ctx: DraftCalls, call: () => Promise<T>): Promise<T>
   }
 }
 
-// Starts the application or resumes the one in progress in the Brand.
-export async function openDraft(ctx: DraftCalls, formId: string, campaignId?: string): Promise<DraftOpen> {
+// ?origin=invitation on the form's page: the Creator came from an accepted
+// invitation. Anything else is the public link.
+export function draftOrigin(search: string): ApplicationDraft["origin"] {
+  return new URLSearchParams(search).get("origin") === "invitation" ? "invitation" : "public_link"
+}
+
+// Starts the application or resumes the one in progress in the Brand. An
+// invitation already used (invitation_required) opens as the public link.
+export async function openDraft(
+  ctx: DraftCalls,
+  formId: string,
+  campaignId?: string,
+  origin: ApplicationDraft["origin"] = "public_link",
+): Promise<DraftOpen> {
+  const start = (from: ApplicationDraft["origin"]) =>
+    withTerms(ctx, () => startDraft(ctx.request, formId, campaignId ? { campaignId, origin: from } : { origin: from }))
   try {
-    const body = campaignId ? { campaignId, origin: "public_link" as const } : { origin: "public_link" as const }
-    const answer = await withTerms(ctx, () => startDraft(ctx.request, formId, body))
+    let answer
+    try {
+      answer = await start(origin)
+    } catch (err) {
+      if (origin !== "invitation" || !(err instanceof ApiError) || err.code !== "invitation_required") throw err
+      answer = await start("public_link")
+    }
     if ("status" in answer) return { status: "in_review" }
     return { status: "draft", draft: answer }
   } catch (err) {

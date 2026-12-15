@@ -4,7 +4,7 @@
 //
 // The e-mail is personal data: nothing here stores it or logs it, it only
 // travels in the request body.
-import type { HttpMethod } from "./client"
+import { ApiError, parseError, type HttpMethod } from "./client"
 
 export type EmailSource = "meta" | "typed"
 
@@ -74,4 +74,60 @@ export function getInvitationSettings(request: Request) {
 
 export function saveInvitationSettings(request: Request, deadlineDays: number) {
   return request<InvitationSettings>("PUT", CREATOR_INVITATION_SETTINGS, { deadlineDays })
+}
+
+// The invited Creator's side (me class: token, no Marca). The identity never
+// answers an e-mail here.
+export const MY_CREATOR_INVITATIONS = "/v1/identity/me/creator-invitations"
+export const PUBLIC_CREATOR_INVITATIONS = "/v1/identity/public/creator-invitations"
+
+export interface MyInvitation {
+  id: string
+  brandName: string
+  expiresAt: string
+  // The Brand's application form. Not in the identity's contract yet: when it
+  // arrives, the accept goes straight to it (architecture#23, flow 1).
+  formId?: string
+}
+
+export interface InvitationAnswered {
+  id: string
+  status: "accepted" | "declined"
+  formId?: string
+}
+
+function answerPath(id: string, action: "accept" | "decline") {
+  return `${MY_CREATOR_INVITATIONS}/${encodeURIComponent(id)}/${action}`
+}
+
+// 410 invitation_gone: cancelled (resent included), answered or expired.
+export function openMyInvitation(request: Request, id: string) {
+  return request<MyInvitation>("GET", `${MY_CREATOR_INVITATIONS}/${encodeURIComponent(id)}`)
+}
+
+// 409 invitation_email_unverified, 409 creator_required, 503 while Clerk is down.
+export function acceptMyInvitation(request: Request, id: string) {
+  return request<InvitationAnswered>("POST", answerPath(id, "accept"))
+}
+
+// 409 invitation_email_unverified, 503 while Clerk is down.
+export function declineMyInvitation(request: Request, id: string) {
+  return request<InvitationAnswered>("POST", answerPath(id, "decline"))
+}
+
+// The link in the e-mail: public, no token, always 204 (it reveals nothing).
+// The gateway's public class only lets GET and HEAD through today, so a 405
+// reaches the caller as an ApiError.
+export async function unsubscribePublicInvitation(baseUrl: string, id: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  if (!baseUrl) throw new ApiError(0, "api_not_configured")
+  let res: Response
+  try {
+    res = await fetchImpl(`${baseUrl.replace(/\/+$/, "")}${PUBLIC_CREATOR_INVITATIONS}/${encodeURIComponent(id)}/unsubscribe`, {
+      method: "POST",
+      headers: { Accept: "application/problem+json" },
+    })
+  } catch {
+    throw new ApiError(0, "network_error")
+  }
+  if (!res.ok) throw await parseError(res)
 }

@@ -1,7 +1,7 @@
 // Paths open without a session: the login and the sign-up (and Clerk's
-// returns to them) and the public form page. Everything else, API included,
+// returns to them), the public form page and the invitation's unsubscribe link. Everything else, API included,
 // needs a real session.
-const PUBLIC_PATHS = [/^\/login(\/.*)?$/, /^\/signup(\/.*)?$/, /^\/lp\/[^/]+(\/.*)?$/]
+const PUBLIC_PATHS = [/^\/login(\/.*)?$/, /^\/signup(\/.*)?$/, /^\/lp\/[^/]+(\/.*)?$/, /^\/invites\/[^/]+\/unsubscribe\/?$/]
 
 export function isPublicPath(pathname: string) {
   return PUBLIC_PATHS.some((pattern) => pattern.test(pathname))
