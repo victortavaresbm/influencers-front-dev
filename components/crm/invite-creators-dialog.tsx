@@ -10,7 +10,7 @@ import { apiErrorMessage } from "@/lib/api/errors"
 import { ApiError } from "@/lib/api/client"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n } from "@/lib/i18n"
-import { buildTargets, isEmail, needsEmail } from "@/lib/invitations/creator-invitations"
+import { MAX_BATCH, buildTargets, exceedsBatch, isEmail, needsEmail } from "@/lib/invitations/creator-invitations"
 
 export interface Invitee {
   id: string
@@ -57,12 +57,17 @@ function InviteForm({ creators, onClose, onInvited }: { creators: Invitee[]; onC
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [invalid, setInvalid] = useState(false)
+  // Creators whose Meta e-mail the Member is replacing.
+  const [changing, setChanging] = useState<string[]>([])
+  const tooMany = exceedsBatch(remaining.length)
 
   const asking = needsEmail(remaining, missing)
 
   const send = async () => {
     setError(null)
-    if (asking.some((creator) => !isEmail(typed[creator.id] ?? ""))) {
+    if (tooMany) return
+    const toCheck = [...asking, ...remaining.filter((creator) => changing.includes(creator.id))]
+    if (toCheck.some((creator) => !isEmail(typed[creator.id] ?? ""))) {
       setInvalid(true)
       return
     }
@@ -114,18 +119,56 @@ function InviteForm({ creators, onClose, onInvited }: { creators: Invitee[]; onC
         </div>
       )}
       {asking.length === 0 && (
-        <ul className="space-y-1 text-sm text-zinc-700">
-          {remaining.map((creator) => (
-            <li key={creator.id}>{creator.name}</li>
-          ))}
+        <ul className="space-y-3 text-sm text-zinc-700">
+          {remaining.map((creator) => {
+            const replacing = changing.includes(creator.id)
+            return (
+              <li key={creator.id} className="space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium">{creator.name}</span>
+                  {creator.email.trim() && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setChanging((current) => (replacing ? current.filter((id) => id !== creator.id) : [...current, creator.id]))
+                        if (replacing) setTyped((current) => ({ ...current, [creator.id]: "" }))
+                      }}
+                    >
+                      {replacing ? t("invitations.sheet.useMetaEmail") : t("invitations.sheet.changeEmail")}
+                    </Button>
+                  )}
+                </div>
+                {creator.email.trim() && !replacing && (
+                  <p className="text-xs text-zinc-500">
+                    {t("invitations.sheet.metaEmail")}: {creator.email}
+                  </p>
+                )}
+                {replacing && (
+                  <Input
+                    type="email"
+                    autoComplete="off"
+                    aria-label={t("invitations.sheet.newEmail")}
+                    placeholder={t("invitations.sheet.newEmail")}
+                    value={typed[creator.id] ?? ""}
+                    aria-invalid={invalid && !isEmail(typed[creator.id] ?? "")}
+                    onChange={(event) => setTyped((current) => ({ ...current, [creator.id]: event.target.value }))}
+                  />
+                )}
+              </li>
+            )
+          })}
+          {invalid && <p className="text-sm text-red-600">{t("invitations.sheet.emailInvalid")}</p>}
         </ul>
       )}
+      {tooMany && <p role="alert" className="text-sm text-red-600">{t("invitations.sheet.tooMany", { max: MAX_BATCH, count: remaining.length })}</p>}
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           {t("invitations.sheet.close")}
         </Button>
-        <Button type="button" onClick={send} disabled={sending || remaining.length === 0}>
+        <Button type="button" onClick={send} disabled={sending || tooMany || remaining.length === 0}>
           {sending ? t("invitations.sheet.sending") : t("invitations.sheet.send")}
         </Button>
       </DialogFooter>

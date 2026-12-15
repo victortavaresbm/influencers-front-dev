@@ -19,6 +19,10 @@ import {
   replaceResent,
   resendAvailableAt,
   canResend,
+  effectiveStatus,
+  isOpen,
+  exceedsBatch,
+  MAX_BATCH,
 } from "./creator-invitations"
 
 const MARCA = "0f8e6a52-3c1d-4b7e-9a2f-5d6c7b8a9e01"
@@ -159,5 +163,38 @@ describe("creator invitations", () => {
     const settings = gateway(200, { deadlineDays: 15 })
     assert.deepEqual(await getInvitationSettings(settings.request), { deadlineDays: 15 })
     assert.equal(`${settings.calls[0].method} ${settings.calls[0].path}`, "GET /v1/identity/marca/creator-invitation-settings")
+  })
+
+  it("convite com expiresAt no passado conta como Vencido, sem Reenviar nem Cancelar", () => {
+    const now = new Date("2026-12-31T00:00:00Z")
+    const late = invitation({ status: "sent", expiresAt: "2026-12-30T12:00:00Z" })
+    assert.equal(effectiveStatus(late, now), "expired")
+    assert.equal(isOpen(late, now), false)
+    assert.equal(canResend(late, now), false)
+    const live = invitation({ status: "sent", expiresAt: "2027-01-02T12:00:00Z" })
+    assert.equal(effectiveStatus(live, now), "sent")
+    assert.equal(isOpen(live, now), true)
+    assert.equal(effectiveStatus(invitation({ status: "accepted", expiresAt: "2026-12-30T12:00:00Z" }), now), "accepted")
+  })
+
+  it("mais de 100 selecionados é bloqueado antes de enviar", () => {
+    assert.equal(MAX_BATCH, 100)
+    assert.equal(exceedsBatch(100), false)
+    assert.equal(exceedsBatch(101), true)
+  })
+
+  it("traduz invitation_not_found e member_required", () => {
+    for (const code of ["invitation_not_found", "member_required"]) {
+      const key = invitationErrorKey(code)
+      assert.ok(key, code)
+      assert.ok(ptText(key), key)
+    }
+    assert.match(ptText(invitationErrorKey("invitation_not_found") ?? "") ?? "", /Recarregue a lista/)
+  })
+
+  it("o e-mail da Meta pode ser trocado: o digitado vai como typed", () => {
+    const targets = buildTargets([{ id: "id1", email: "ana@example.com" }], { id1: " Outra@Example.com " })
+    assert.deepEqual(targets, [{ ref: "id1", email: "outra@example.com", emailSource: "typed" }])
+    assert.deepEqual(buildTargets([{ id: "id1", email: "ana@example.com" }], { id1: "  " }), [{ ref: "id1", email: "ana@example.com", emailSource: "meta" }])
   })
 })

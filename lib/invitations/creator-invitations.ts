@@ -7,21 +7,28 @@ import type { CreatorInvitation, InviteTarget } from "../api/creator-invitations
 export const DEADLINE_MIN_DAYS = 7
 export const DEADLINE_MAX_DAYS = 30
 export const MAX_RESENDS = 2
+// The identity refuses more than 100 targets in one request (InviteCreators.maxItems).
+export const MAX_BATCH = 100
+
+export function exceedsBatch(count: number) {
+  return count > MAX_BATCH
+}
 
 interface Invitee {
   id: string
   email: string
 }
 
-// One target per selected Creator. The e-mail the Meta found goes as `meta`;
-// the one the Member typed for a Creator without it goes as `typed`. A Creator
-// still without e-mail goes empty: the identity answers it in missingEmail.
+// One target per selected Creator. An e-mail the Member typed (to fill a gap
+// or to replace the one the Meta found) goes as `typed`; otherwise the Meta's
+// goes as `meta`. A Creator with neither goes empty: the identity answers it
+// in missingEmail.
 export function buildTargets(creators: Invitee[], typed: Record<string, string>): InviteTarget[] {
   return creators.map((creator) => {
-    const known = creator.email.trim()
-    if (known) return { ref: creator.id, email: known.toLowerCase(), emailSource: "meta" }
     const entered = (typed[creator.id] ?? "").trim()
-    return entered ? { ref: creator.id, email: entered.toLowerCase(), emailSource: "typed" } : { ref: creator.id, emailSource: "meta" }
+    if (entered) return { ref: creator.id, email: entered.toLowerCase(), emailSource: "typed" }
+    const known = creator.email.trim()
+    return known ? { ref: creator.id, email: known.toLowerCase(), emailSource: "meta" } : { ref: creator.id, emailSource: "meta" }
   })
 }
 
@@ -46,13 +53,19 @@ export function readDeadline(text: string): DeadlineForm {
   return days >= DEADLINE_MIN_DAYS && days <= DEADLINE_MAX_DAYS ? { ok: true, days } : { ok: false }
 }
 
-// Only a sent invitation can be cancelled or resent; the chain allows 2 resends.
-export function isOpen(invitation: CreatorInvitation) {
-  return invitation.status === "sent"
+// A sent invitation past its expiresAt is expired even when the identity's
+// deadline job has not marked it yet: it cannot be resent nor cancelled.
+export function effectiveStatus(invitation: CreatorInvitation, now: Date = new Date()): CreatorInvitation["status"] {
+  return invitation.status === "sent" && new Date(invitation.expiresAt).getTime() <= now.getTime() ? "expired" : invitation.status
 }
 
-export function canResend(invitation: CreatorInvitation) {
-  return isOpen(invitation) && invitation.resendCount < MAX_RESENDS
+// Only an open invitation can be cancelled or resent; the chain allows 2 resends.
+export function isOpen(invitation: CreatorInvitation, now: Date = new Date()) {
+  return effectiveStatus(invitation, now) === "sent"
+}
+
+export function canResend(invitation: CreatorInvitation, now: Date = new Date()) {
+  return isOpen(invitation, now) && invitation.resendCount < MAX_RESENDS
 }
 
 // A resend cancels the old invitation and creates a new one: the old link is
@@ -80,6 +93,8 @@ const ERROR_KEY = {
   invitation_already_active: "invitations.error.alreadyActive",
   invitation_not_active: "invitations.error.notActive",
   invitation_deadline_out_of_range: "invitations.error.deadlineOutOfRange",
+  invitation_not_found: "invitations.error.notFound",
+  member_required: "invitations.error.memberRequired",
 } as const
 
 export type InvitationErrorKey = (typeof ERROR_KEY)[keyof typeof ERROR_KEY]

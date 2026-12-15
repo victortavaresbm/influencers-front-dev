@@ -25,6 +25,7 @@ import {
   DEADLINE_MAX_DAYS,
   DEADLINE_MIN_DAYS,
   canResend,
+  effectiveStatus,
   isOpen,
   readDeadline,
   replaceInvitation,
@@ -203,7 +204,7 @@ export function CreatorInvitationsPanel({ version }: { version: number }) {
                 <TableRow key={invitation.id}>
                   <TableCell>{invitation.email}</TableCell>
                   <TableCell>
-                    <Badge variant={isOpen(invitation) ? "default" : "secondary"}>{t(STATUS_KEY[invitation.status])}</Badge>
+                    <Badge variant={isOpen(invitation) ? "default" : "secondary"}>{t(STATUS_KEY[effectiveStatus(invitation)])}</Badge>
                   </TableCell>
                   <TableCell>{formatDate(invitation.expiresAt)}</TableCell>
                   <TableCell>{invitation.resendCount}</TableCell>
