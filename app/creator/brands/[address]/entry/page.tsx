@@ -5,7 +5,7 @@ import { EntryPaymentForm } from "@/components/creator/entry-payment-form"
 import { FinalAcceptanceAnswer } from "@/components/creator/final-acceptance-answer"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { getBrandEntry, entryStage, type BrandEntry } from "@/lib/api/brand-entry"
+import { getBrandEntry, entryStage, missingLabelKey, type BrandEntry } from "@/lib/api/brand-entry"
 import { loadLegalData, savedState, type StoredLegalData } from "@/lib/api/creator-legal-data"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
@@ -78,6 +78,22 @@ export default function CreatorBrandEntryPage({ params }: { params: Promise<{ ad
               {stage === "declined" && <p className="text-sm text-zinc-500">{t("entry.stage.declinedHelp")}</p>}
               {stage === "expired" && <p className="text-sm text-zinc-500">{t("entry.stage.expiredHelp")}</p>}
             </Card>
+
+            {stage !== "linked" && (
+              <Card className="grid gap-2 p-6" aria-label={t("entry.missing.title")}>
+                <h2 className="text-sm font-medium text-zinc-900">{t("entry.missing.title")}</h2>
+                {loaded.entry.missing.length === 0 ? (
+                  <p className="text-sm text-zinc-500">{t("entry.missing.none")}</p>
+                ) : (
+                  <ul className="grid gap-0.5 text-sm text-zinc-900">
+                    {loaded.entry.missing.map((code) => {
+                      const key = missingLabelKey(code)
+                      return key ? <li key={code} data-missing={code}>{t(key)}</li> : null
+                    })}
+                  </ul>
+                )}
+              </Card>
+            )}
 
             {stage === "preparing" && (
               <Card className="grid gap-2 p-6" aria-label={t("entry.todo.title")}>

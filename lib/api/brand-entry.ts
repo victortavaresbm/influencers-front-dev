@@ -35,6 +35,22 @@ export interface BrandEntry {
   status: OnboardingStatus
   openedAt: string
   finalAcceptance: EntryFinalAcceptance | null
+  // The server's own list of what is still the Creator's to fill; empty when
+  // nothing is. The browser never works out "complete" itself.
+  missing: EntryMissing[]
+}
+
+export type EntryMissing = "creator_payment_data" | "delivery_address"
+
+export type EntryApplicationStatus = "submitted" | "rejected" | "approved"
+
+// One Brand where the Creator applied or has an onboarding (listMyEntries).
+export interface MyEntry {
+  brandId: string
+  name: string
+  address: string
+  applicationStatus: EntryApplicationStatus | null
+  onboardingStatus: OnboardingStatus | null
 }
 
 export type EntryStage = "preparing" | "pending" | "declined" | "expired" | "linked"
@@ -45,6 +61,28 @@ export function entryPath(address: string) {
 
 export function getBrandEntry(request: Request, address: string) {
   return request<BrandEntry>("GET", `${entryPath(address)}/entry`)
+}
+
+export async function listMyEntries(request: Request) {
+  const body = await request<{ entries?: MyEntry[] }>("GET", "/v1/identity/me/entries")
+  return body.entries ?? []
+}
+
+export function entryHref(address: string) {
+  return `/creator/brands/${encodeURIComponent(address)}/entry`
+}
+
+const MISSING_KEY = {
+  creator_payment_data: "onboarding.missing.creator_payment_data",
+  delivery_address: "onboarding.missing.delivery_address",
+} as const satisfies Record<EntryMissing, MessageKey>
+
+export function missingLabelKey(code: string): MessageKey | null {
+  return Object.hasOwn(MISSING_KEY, code) ? MISSING_KEY[code as EntryMissing] : null
+}
+
+export function applicationStatusKey(status: EntryApplicationStatus | null) {
+  return `applications.status.${status ?? "none"}` as const satisfies MessageKey
 }
 
 // 409 contract_not_signed, onboarding_incomplete (with `missing`),
