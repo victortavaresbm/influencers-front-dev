@@ -12,6 +12,7 @@ import {
   listMyEntries,
   missingLabelKey,
   entryHref,
+  entryLink,
   applicationStatusKey,
   needsSignature,
   type BrandEntry,
@@ -169,6 +170,17 @@ describe("Creator entries list", () => {
   it("o link vai para a entrada da Marca, com o endereço escapado", () => {
     assert.equal(entryHref("acme"), "/creator/brands/acme/entry")
     assert.equal(entryHref("a b"), "/creator/brands/a%20b/entry")
+  })
+
+  it("entrada sem onboarding não vira link", () => {
+    assert.equal(entryLink({ address: "acme", onboardingStatus: null }), null)
+    assert.equal(entryLink({ address: "  ", onboardingStatus: "linked" }), null)
+    assert.equal(entryLink({ address: "acme", onboardingStatus: "awaiting_onboarding" }), "/creator/brands/acme/entry")
+  })
+
+  it("corpo nulo vira lista vazia", async () => {
+    const { request } = recorder({ body: null })
+    assert.deepEqual(await listMyEntries(request), [])
   })
 
   it("candidatura nula tem rótulo próprio", () => {

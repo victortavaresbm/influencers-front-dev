@@ -6,7 +6,7 @@ import { TopBar } from "@/components/layout/top-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { applicationStatusKey, entryHref, listMyEntries, type MyEntry } from "@/lib/api/brand-entry"
+import { applicationStatusKey, entryLink, listMyEntries, type MyEntry } from "@/lib/api/brand-entry"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n, type MessageKey } from "@/lib/i18n"
@@ -58,9 +58,10 @@ export default function ApplicationsPage() {
             {t("applications.empty")}
           </div>
         ) : (
-          entries.map((entry) => (
-            <Link key={entry.brandId} href={entryHref(entry.address)} className="block">
-              <Card className="p-4 transition-colors hover:bg-zinc-50">
+          entries.map((entry) => {
+            const href = entryLink(entry)
+            const card = (
+              <Card className={href ? "p-4 transition-colors hover:bg-zinc-50" : "p-4"}>
                 <div className="flex items-center gap-4">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-zinc-900">{entry.name}</p>
@@ -74,11 +75,16 @@ export default function ApplicationsPage() {
                       )}
                     </div>
                   </div>
-                  <ArrowUpRight size={14} className="shrink-0 text-zinc-400" />
+                  {href && <ArrowUpRight size={14} className="shrink-0 text-zinc-400" />}
                 </div>
               </Card>
-            </Link>
-          ))
+            )
+            return href ? (
+              <Link key={entry.brandId} href={href} className="block">{card}</Link>
+            ) : (
+              <div key={entry.brandId}>{card}</div>
+            )
+          })
         )}
       </div>
     </div>

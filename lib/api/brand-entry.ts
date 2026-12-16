@@ -64,12 +64,18 @@ export function getBrandEntry(request: Request, address: string) {
 }
 
 export async function listMyEntries(request: Request) {
-  const body = await request<{ entries?: MyEntry[] }>("GET", "/v1/identity/me/entries")
-  return body.entries ?? []
+  const body = await request<{ entries?: MyEntry[] } | null>("GET", "/v1/identity/me/entries")
+  return body?.entries ?? []
 }
 
 export function entryHref(address: string) {
   return `/creator/brands/${encodeURIComponent(address)}/entry`
+}
+
+// Only an entry with an onboarding has a page to open; an application alone
+// (or a blank address) is shown without a link.
+export function entryLink(entry: Pick<MyEntry, "address" | "onboardingStatus">) {
+  return entry.onboardingStatus && entry.address.trim() ? entryHref(entry.address) : null
 }
 
 const MISSING_KEY = {
