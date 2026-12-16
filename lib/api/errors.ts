@@ -2,6 +2,7 @@
 import { ApiError } from "./client"
 import type { MessageKey } from "../i18n"
 import { invitationErrorKey } from "../invitations/creator-invitations"
+import { entryErrorKey } from "./brand-entry"
 import { onboardingErrorKey } from "../onboardings/onboarding"
 
 const KNOWN: Record<string, MessageKey> = {
@@ -39,6 +40,6 @@ export function apiErrorCode(err: unknown) {
 
 export function apiErrorMessage(t: Translate, err: unknown) {
   const code = apiErrorCode(err)
-  const key = KNOWN[code] ?? invitationErrorKey(code) ?? onboardingErrorKey(code)
+  const key = KNOWN[code] ?? invitationErrorKey(code) ?? onboardingErrorKey(code) ?? entryErrorKey(code)
   return key ? t(key) : t("api.error.generic", { code })
 }

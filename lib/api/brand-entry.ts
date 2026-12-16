@@ -1,0 +1,111 @@
+// The Creator's own entry into a Brand and the Final Acceptance answer
+// (identity api: getMyBrandEntry, acceptFinalAcceptance, declineFinalAcceptance
+// on the me class: no X-Marca-Id). Pure, so it runs under `node --test`.
+import type { MessageKey } from "../i18n"
+import type { HttpMethod } from "./client"
+import type { FinalAcceptanceOutcome, SignatureStatus } from "./final-acceptance"
+import type { BenefitKind, NoticeChannel, OnboardingStatus, PaymentMode } from "./onboardings"
+
+type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
+
+// What the Creator is shown: the version's snapshot, never a CPF, address or Pix.
+export interface EntryFinalAcceptance {
+  version: number
+  sentAt: string
+  expiresAt: string
+  signatureStatus: SignatureStatus
+  outcome?: FinalAcceptanceOutcome
+  outcomeAt?: string
+  couponCode: string
+  couponStatus: string
+  trackedLinkId?: string
+  benefitKind?: BenefitKind
+  benefitNote?: string
+  noticeChannel?: NoticeChannel
+  paymentMode?: PaymentMode
+  hasContract: boolean
+  paymentDataComplete: boolean
+  // ClickSign e-mails the signing link; the API returns none to show.
+  signerId?: string
+}
+
+export interface BrandEntry {
+  onboardingId: string
+  applicationId: string
+  status: OnboardingStatus
+  openedAt: string
+  finalAcceptance: EntryFinalAcceptance | null
+}
+
+export type EntryStage = "preparing" | "pending" | "declined" | "expired" | "linked"
+
+export function entryPath(address: string) {
+  return `/v1/identity/me/brands/${encodeURIComponent(address)}`
+}
+
+export function getBrandEntry(request: Request, address: string) {
+  return request<BrandEntry>("GET", `${entryPath(address)}/entry`)
+}
+
+// 409 contract_not_signed, onboarding_incomplete (with `missing`),
+// final_acceptance_expired, final_acceptance_not_pending, brand_suspended,
+// brand_not_released, already_linked.
+export function acceptFinalAcceptance(request: Request, address: string) {
+  return request<{ onboardingId: string; status: "linked"; version: number; linkId: string }>(
+    "POST",
+    `${entryPath(address)}/final-acceptance/accept`
+  )
+}
+
+// The reason is optional and trimmed; blank sends no body. Never logged.
+export function declineFinalAcceptance(request: Request, address: string, reason?: string) {
+  const text = reason?.trim()
+  return request<{ onboardingId: string; status: "final_acceptance_declined"; version: number; declinedAt: string }>(
+    "POST",
+    `${entryPath(address)}/final-acceptance/decline`,
+    text ? { reason: text } : undefined
+  )
+}
+
+export function entryStage(entry: BrandEntry): EntryStage {
+  if (entry.status === "linked") return "linked"
+  const sent = entry.finalAcceptance
+  if (!sent) return "preparing"
+  if (sent.outcome === "accepted") return "linked"
+  if (sent.outcome === "declined") return "declined"
+  if (sent.outcome === "expired") return "expired"
+  // superseded: the Brand is editing it again.
+  if (sent.outcome) return "preparing"
+  return entry.status === "awaiting_final_acceptance" ? "pending" : "preparing"
+}
+
+// The buttons exist only while a sent version waits for the Creator; the
+// server still decides on each answer.
+export function canAnswer(entry: BrandEntry) {
+  return entryStage(entry) === "pending"
+}
+
+export function needsSignature(entry: BrandEntry) {
+  const sent = entry.finalAcceptance
+  return !!sent && !sent.outcome && sent.hasContract && sent.signatureStatus === "pending"
+}
+
+const ERROR_KEY = {
+  contract_not_signed: "entry.error.contractNotSigned",
+  onboarding_incomplete: "entry.error.incomplete",
+  final_acceptance_expired: "entry.error.expired",
+  final_acceptance_not_pending: "entry.error.notPending",
+  brand_suspended: "entry.error.brandSuspended",
+  brand_not_released: "entry.error.brandNotReleased",
+  already_linked: "entry.error.alreadyLinked",
+  entry_not_found: "entry.error.notFound",
+} as const satisfies Record<string, MessageKey>
+
+export function entryErrorKey(code: string): MessageKey | null {
+  return Object.hasOwn(ERROR_KEY, code) ? ERROR_KEY[code as keyof typeof ERROR_KEY] : null
+}
+
+// After one of these the screen reads the entry again: it moved on.
+export function entryMoved(code: string) {
+  return ["final_acceptance_expired", "final_acceptance_not_pending", "already_linked", "onboarding_incomplete"].includes(code)
+}
