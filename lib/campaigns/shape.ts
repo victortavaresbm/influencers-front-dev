@@ -352,7 +352,6 @@ export interface PublishInput {
   doList?: string[]
   dontList?: string[]
   successTargets?: Campaign["successTargets"]
-  formId?: string
   visibility?: CampaignVisibility
   coverImage?: string
   brandWebsite?: string
@@ -567,7 +566,6 @@ export function buildPublishedCampaign(
     doList: draft.doList?.filter((item) => item.trim()).length ? draft.doList.filter((item) => item.trim()) : undefined,
     dontList: draft.dontList?.filter((item) => item.trim()).length ? draft.dontList.filter((item) => item.trim()) : undefined,
     participants,
-    formId: draft.formId,
     createdAt: today,
     updatedAt: today,
     coverImage: draft.coverImage,

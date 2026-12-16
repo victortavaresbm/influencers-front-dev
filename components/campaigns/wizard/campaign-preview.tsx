@@ -3,7 +3,6 @@
 import { useState } from "react"
 import { Monitor, Smartphone } from "lucide-react"
 import { SiInstagram, SiTiktok, SiYoutube } from "react-icons/si"
-import { SitePlayer } from "@/components/forms/site-player"
 import { GuidelineLists } from "@/components/campaigns/guideline-list"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -19,7 +18,6 @@ import { formatDateBR, formatDateRangeBR } from "@/lib/dates"
 import { useI18n } from "@/lib/i18n"
 import { CREATORS } from "@/lib/mock-data/creators"
 import { isSocialNetwork, normalizeMentions, SOCIAL_NETWORK_LABEL, type SocialNetwork } from "@/lib/mock-data/campaigns"
-import type { ApplicationForm } from "@/lib/mock-data/forms"
 import { formatSuccessTarget, successMetricById } from "@/lib/success-metrics"
 import type { WizardDraft } from "@/lib/stores/campaigns"
 import { ProductThumb } from "@/components/campaigns/wizard/store-product-card"
@@ -65,7 +63,7 @@ function Chips({ items }: { items: string[] }) {
   )
 }
 
-export function CampaignPreview({ draft, form }: { draft: WizardDraft; form?: ApplicationForm }) {
+export function CampaignPreview({ draft }: { draft: WizardDraft }) {
   const { t } = useI18n()
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop")
   const formats = draft.formatQuantities ?? []
@@ -294,8 +292,6 @@ export function CampaignPreview({ draft, form }: { draft: WizardDraft; form?: Ap
           )}
         </Section>
       </Card>
-
-      {form?.site ? <SitePlayer form={form} preview device={device} /> : null}
     </div>
   )
 

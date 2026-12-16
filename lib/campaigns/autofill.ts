@@ -1053,7 +1053,7 @@ export function autofillSystemPrompt() {
     "Estrutura JSON:",
     '- company: name, summary (3–5 frases: o que faz, para quem, o que vende), products (até 6 linhas reais do site), porte, modeloNegocio, abrangencia, ticketMedio, recorrencia, tomDeVoz, diferenciais, recommendedStrategy (só consultoria).',
     "- Campos fillable do plano: name, niches (array 1–3 ids), niche (rótulos unidos), tactics, audienceCountry, audienceAges, targetNiches, targetNetworks, creatorLocation, creatorLanguage, audienceNotes, audienceTiers, minEngagement, minFollowers, maxFollowers, visibility, commercialTerms, description, doList, dontList, productCategories, formatQuantities, contentFormats, successTargets (metric + target 0), mandatoryHashtags, mandatoryMentions quando houver @ no site, notes.",
-    "- OMITA sempre: strategy, objective, datas, fixedFeePerPost, commission, budget, maxInfluencers, perInfluencerFee, coverImage, inviteIds, requiredCreatorFields, formId, communityLink, produtos da loja.",
+    "- OMITA sempre: strategy, objective, datas, fixedFeePerPost, commission, budget, maxInfluencers, perInfluencerFee, coverImage, inviteIds, requiredCreatorFields, communityLink, produtos da loja.",
     "- recommendToMatching: sempre true (Sim), salvo se visibility for secreta (nesse caso omita — a etapa nem aparece).",
     "- applicationCap: sempre 0 (Não / sem teto), salvo se visibility for secreta (omita — a etapa nem aparece).",
     "",

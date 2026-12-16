@@ -13,6 +13,7 @@ import type { CompanyResearch } from "@/lib/campaigns/autofill"
 import type { SeedingMode, SeedingProduct } from "@/lib/mock-data/seeding"
 import type { StoreProduct } from "@/lib/campaigns/store-products"
 import type { CampaignScoringRule } from "@/lib/campaigns/scoring-step"
+import { stepWithoutForm } from "@/lib/campaigns/wizard-steps"
 
 export type WizardDraft = Partial<Campaign> & {
   audienceTiers?: string[]
@@ -141,7 +142,7 @@ export const useCampaignStore = create<CampaignState>()(
     }),
     {
       name: "wesell-campaign-wizard",
-      version: 6,
+      version: 7,
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as {
           wizardStep?: number
@@ -161,12 +162,14 @@ export const useCampaignStore = create<CampaignState>()(
             delete draft.recommended
             delete draft.notRecommended
           }
+          if (version < 7) delete draft.formId
         }
         if (version < 2 && (state.wizardStep ?? 0) >= 3) state.wizardStep = 5
         if (version < 3 && (state.wizardStep ?? 0) >= 2) state.wizardStep = (state.wizardStep ?? 0) + 1
         if (version < 4 && (state.wizardStep ?? 0) >= 4) state.wizardStep = (state.wizardStep ?? 0) + 1
         if (version < 5 && (state.wizardStep ?? 0) > 6) state.wizardStep = (state.wizardStep ?? 0) - 1
         if (version < 6) state.wizardStep = 0
+        if (version < 7) state.wizardStep = stepWithoutForm(state.wizardStep ?? 0)
         return {
           wizardStep: state.wizardStep ?? 0,
           wizardDraft: draft ?? {},
