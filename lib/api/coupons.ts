@@ -3,7 +3,7 @@
 // CouponCodeView.java) and the coupons already in a store
 // (coupon/dto/StoreCouponListing.java, StoreCouponView.java). Pure, so it runs
 // under `node --test` without Next.
-import type { HttpMethod } from "./client"
+import { ApiError, type HttpMethod } from "./client"
 
 // One coupon per Creator in each store; newest first, ended ones included.
 export interface BrandCouponRow {
@@ -113,15 +113,17 @@ export function confirmManualCoupon(request: Request, couponId: string) {
   return request<{ couponId: string; state: string }>("POST", `${ONBOARDING_COUPONS}/${encodeURIComponent(couponId)}/confirm-manual`)
 }
 
-// The sales service has no listing of an onboarding's coupons yet (only the
-// confirm above), so this asks the route the listing would take and answers
-// an empty list when it is not there: the screen then still shows the
-// identity's `coupon_manual_pending`, without a button to press.
+// GET /v1/sales/marca/onboarding-coupons?onboardingId= → {items} (sales
+// coupon/dto/OnboardingCoupon.java). Only a 404 means "no list" (an older
+// deploy without the route): then the screen still shows the identity's
+// `coupon_manual_pending`, without a button to press. 401, 500 and the rest
+// surface as errors.
 export async function listOnboardingCoupons(request: Request, onboardingId: string): Promise<OnboardingCoupon[]> {
   try {
     const page = await request<{ items?: OnboardingCoupon[] }>("GET", `${ONBOARDING_COUPONS}?onboardingId=${encodeURIComponent(onboardingId)}`)
     return page?.items ?? []
-  } catch {
-    return []
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return []
+    throw err
   }
 }

@@ -15,6 +15,7 @@ import { toast } from "@/components/ui/toast"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { CreatorLegalData } from "@/components/crm/creator-legal-data"
 import { confirmManualCoupon, listOnboardingCoupons, type OnboardingCoupon } from "@/lib/api/coupons"
+import { listBrandMembers, memberOptions, type BrandMember } from "@/lib/api/members"
 import { getOnboarding, updateOnboarding, type Onboarding } from "@/lib/api/onboardings"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n, type MessageKey } from "@/lib/i18n"
@@ -73,6 +74,8 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
   const [form, setForm] = useState<OnboardingForm | null>(null)
   const [coupons, setCoupons] = useState<OnboardingCoupon[]>([])
   const [loadError, setLoadError] = useState<unknown>(null)
+  const [members, setMembers] = useState<BrandMember[]>([])
+  const [membersError, setMembersError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [codeTouched, setCodeTouched] = useState(false)
@@ -94,6 +97,17 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load()
   }, [load])
+
+  useEffect(() => {
+    let alive = true
+    listBrandMembers(request).then(
+      (list) => alive && setMembers(list),
+      (err) => alive && setMembersError(err),
+    )
+    return () => {
+      alive = false
+    }
+  }, [request])
 
   const fail = (err: unknown) => {
     toast.add({ type: "error", title: apiErrorMessage(t, err) })
@@ -135,7 +149,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
       onChanged?.(fresh)
     } catch (err) {
       fail(err)
-      void listOnboardingCoupons(request, id).then(setCoupons)
+      listOnboardingCoupons(request, id).then(setCoupons, () => {})
     } finally {
       setConfirming(null)
     }
@@ -229,7 +243,17 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
           <Separator />
 
           <Field id="manager" label={t("onboarding.manager.label")} help={t("onboarding.manager.help")} flagged={flag("manager")}>
-            <Input id="manager" disabled={locked} value={form.managerMemberId} onChange={(event) => set({ managerMemberId: event.target.value })} />
+            <Choose
+              id="manager"
+              disabled={locked || membersError !== null}
+              value={form.managerMemberId}
+              options={memberOptions(members, form.managerMemberId)}
+              placeholder={t("onboarding.select")}
+              onChange={(value) => set({ managerMemberId: value })}
+            />
+            {membersError !== null && (
+              <p role="alert" className="text-sm text-red-600">{apiErrorMessage(t, membersError)}</p>
+            )}
           </Field>
 
           <Field
