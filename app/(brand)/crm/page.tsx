@@ -31,6 +31,7 @@ import { toast } from "@/components/ui/toast"
 import { ActionsMenu } from "@/components/ui/actions-menu"
 import { OnboardingSheet } from "@/components/crm/approve-creator-dialog"
 import { CreatorLegalData } from "@/components/crm/creator-legal-data"
+import { isCreatorUuid } from "@/lib/api/brand-legal-data"
 import { EntryFunnelPanel } from "@/components/crm/entry-funnel-panel"
 import { OnboardingsPanel } from "@/components/crm/onboardings-panel"
 import { useCreatorStore } from "@/lib/stores/creators"
@@ -199,7 +200,7 @@ function ProfilePanel({ creator }: { creator: Creator }) {
   return (
     <div className="space-y-5 pb-2">
       <p className="text-sm leading-6 text-zinc-600">{creator.bio}</p>
-      <CreatorLegalData creatorId={creator.id} />
+      {isCreatorUuid(creator.id) && <CreatorLegalData creatorId={creator.id} />}
       <div className="grid grid-cols-2 gap-2">
         {[
           { label: "Local", value: creator.location },

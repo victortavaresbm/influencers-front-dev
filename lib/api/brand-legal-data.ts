@@ -25,13 +25,21 @@ export interface BrandCreatorLegalData {
   deliveryAddress?: BrandAddress
 }
 
-// null on 404 creator_not_visible (in analysis, or not the Marca's): the screen
-// shows no block at all. Any other failure surfaces.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// Demo creators of the CRM roster have ids that are not UUIDs: no block for them.
+export function isCreatorUuid(id: string) {
+  return UUID.test(id)
+}
+
+// null on 404 creator_not_visible (in analysis, or not the Marca's) and on 400
+// (an id finance cannot read): the screen shows no block at all. Any other
+// failure surfaces.
 export async function getBrandCreatorLegalData(request: Request, creatorId: string): Promise<BrandCreatorLegalData | null> {
   try {
     return await request<BrandCreatorLegalData>("GET", `/v1/finance/marca/creators/${encodeURIComponent(creatorId)}/legal-data`)
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404) return null
+    if (err instanceof ApiError && (err.status === 404 || err.status === 400)) return null
     throw err
   }
 }

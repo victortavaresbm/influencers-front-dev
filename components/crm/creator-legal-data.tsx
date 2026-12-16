@@ -5,14 +5,13 @@ import {
   formatCpf,
   formatPostalCode,
   getBrandCreatorLegalData,
+  isCreatorUuid,
   legalAddressOf,
   type BrandCreatorLegalData,
 } from "@/lib/api/brand-legal-data"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n } from "@/lib/i18n"
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // The Creator's CPF and one address, for a Creator in onboarding or linked.
 // Fetched when the block opens and kept in this component's state only: never
@@ -23,7 +22,7 @@ export function CreatorLegalData({ creatorId }: { creatorId: string }) {
   const { marcaId, request } = useApi()
   const [data, setData] = useState<BrandCreatorLegalData | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const enabled = Boolean(marcaId) && UUID.test(creatorId)
+  const enabled = Boolean(marcaId) && isCreatorUuid(creatorId)
 
   useEffect(() => {
     if (!enabled) return

@@ -2,7 +2,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError, apiFetch, type ApiContext, type HttpMethod } from "../api/client"
 import { blockCreator, getEntryFunnel, type EntryFunnel } from "../api/entry-funnel"
-import { getBrandCreatorLegalData, legalAddressOf, type BrandCreatorLegalData } from "../api/brand-legal-data"
+import { getBrandCreatorLegalData, isCreatorUuid, legalAddressOf, type BrandCreatorLegalData } from "../api/brand-legal-data"
 import { openDraft } from "../forms/application-draft"
 import { reapplyWaitAt, blockReasonProblem, formatWaitDate } from "./entry-funnel"
 
@@ -49,6 +49,11 @@ describe("Entry funnel, legal data and waits (front#118)", () => {
     const { calls, request } = recorder({ status: 404, body: { code: "creator_not_visible", title: "x" } })
     assert.equal(await getBrandCreatorLegalData(request, CREATOR), null)
     assert.equal(calls[0].url, `https://api.example.com/v1/finance/marca/creators/${CREATOR}/legal-data`)
+    // A mock id finance rejects (400) is hidden too, and never asked for.
+    assert.equal(isCreatorUuid("creator-12"), false)
+    assert.equal(isCreatorUuid(CREATOR), true)
+    const bad = recorder({ status: 400, body: { code: "invalid_creator_id", title: "x" } })
+    assert.equal(await getBrandCreatorLegalData(bad.request, "creator-12"), null)
     // Another failure is not "hidden": it surfaces.
     const failing = recorder({ status: 500, body: { code: "internal_error", title: "x" } })
     await assert.rejects(getBrandCreatorLegalData(failing.request, CREATOR), (err: unknown) => err instanceof ApiError && err.status === 500)
