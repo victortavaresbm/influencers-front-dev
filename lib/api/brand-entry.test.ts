@@ -1,5 +1,6 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
+import { missingFromError } from "../onboardings/final-acceptance"
 import { ApiError, apiFetch, type ApiContext, type HttpMethod } from "./client"
 import {
   acceptFinalAcceptance,
@@ -102,6 +103,13 @@ describe("Creator entry page", () => {
     for (const code of ["onboarding_incomplete", "brand_suspended", "brand_not_released", "final_acceptance_expired", "final_acceptance_not_pending", "already_linked", "entry_not_found"]) {
       assert.notEqual(entryErrorKey(code), null, code)
     }
+  })
+
+  it("aceitar com pendência mostra o que falta pela lista do servidor", async () => {
+    const { request } = recorder({ status: 409, body: { code: "onboarding_incomplete", title: "x", missing: ["creator_payment_data", "delivery_address"] } })
+    const err = await acceptFinalAcceptance(request, "marca").catch((e: unknown) => e)
+    assert.deepEqual(missingFromError(err), ["creator_payment_data", "delivery_address"])
+    assert.equal(entryErrorKey("onboarding_incomplete"), "entry.error.incomplete")
   })
 
   it("aceitar devolve o vínculo", async () => {

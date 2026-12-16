@@ -49,10 +49,30 @@ export async function loadLegalData(request: Request): Promise<StoredLegalData |
   }
 }
 
-// What the Creator still owes, as the identity's own `missing` codes name it:
-// the entry answer carries no list, so it comes from the Creator's own data.
-export function creatorTodo(data: StoredLegalData | null): "creator_payment_data"[] {
-  return data?.civilName && data.personType && data.pix ? [] : ["creator_payment_data"]
+// The saved state, to show and never to judge: whether the data is complete
+// is finance's rule (legal address, and for PJ the CNPJ and corporate name),
+// so the screen claims nothing and the server's 409 onboarding_incomplete
+// lists what is missing.
+export interface SavedState {
+  civilName: string | null
+  personType: PersonType | null
+  corporateName: string | null
+  hasAddress: boolean
+  hasCnpj: boolean
+  pix: string | null
+  hasDeliveryAddress: boolean
+}
+
+export function savedState(data: StoredLegalData | null): SavedState {
+  return {
+    civilName: data?.civilName ?? null,
+    personType: data?.personType ?? null,
+    corporateName: data?.corporateName ?? null,
+    hasAddress: !!data?.address,
+    hasCnpj: !!data?.cnpj,
+    pix: maskedPixLabel(data?.pix ?? null),
+    hasDeliveryAddress: !!data?.deliveryAddress,
+  }
 }
 
 export function maskedPixLabel(pix: StoredLegalData["pix"]) {

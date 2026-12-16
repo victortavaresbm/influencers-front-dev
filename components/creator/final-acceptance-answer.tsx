@@ -16,6 +16,7 @@ import {
   needsSignature,
   type BrandEntry,
 } from "@/lib/api/brand-entry"
+import { missingFromError } from "@/lib/onboardings/final-acceptance"
 import { apiErrorCode, apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { formatDateBR } from "@/lib/dates"
@@ -110,9 +111,18 @@ export function FinalAcceptanceAnswer({ address, entry, onChanged }: { address: 
       )}
 
       {error ? (
-        <p role="alert" className="text-sm text-red-600">
-          {apiErrorMessage(t, error)}
-        </p>
+        <div role="alert" className="grid gap-1 text-sm text-red-600">
+          <p>{apiErrorMessage(t, error)}</p>
+          {missingFromError(error).length > 0 && (
+            <ul className="grid gap-0.5" aria-label={t("onboarding.missing.title")}>
+              {missingFromError(error).map((code) => (
+                <li key={code} data-missing={code}>
+                  {t(`onboarding.missing.${code}` as MessageKey)}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
       ) : null}
 
       {answerable && (

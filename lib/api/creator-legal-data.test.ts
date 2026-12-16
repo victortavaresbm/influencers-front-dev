@@ -2,13 +2,13 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError, apiFetch, type ApiContext, type HttpMethod } from "./client"
 import {
-  creatorTodo,
   emptyPaymentForm,
   loadLegalData,
   maskedPixLabel,
   paymentFormFrom,
   paymentMissing,
   paymentStepError,
+  savedState,
   savePayment,
   toPaymentRequest,
   type StoredLegalData,
@@ -140,9 +140,12 @@ describe("Creator payment data", () => {
     assert.equal(paymentStepError(new ApiError(500, "http_500")), null)
   })
 
-  it("o que falta do Creator some quando nome, tipo e Pix estão salvos", () => {
-    assert.deepEqual(creatorTodo(null), ["creator_payment_data"])
-    assert.deepEqual(creatorTodo(stored()), ["creator_payment_data"])
-    assert.deepEqual(creatorTodo(stored({ civilName: "Ana", personType: "PF", pix: { type: "EVP", maskedKey: "****1a2b" } })), [])
+  it("mostra o estado salvo sem declarar o cadastro completo", () => {
+    assert.deepEqual(savedState(null), { civilName: null, personType: null, corporateName: null, hasAddress: false, hasCnpj: false, pix: null, hasDeliveryAddress: false })
+    const full = savedState(stored({ civilName: "Ana", personType: "PJ", corporateName: "Ana Ltda", cnpj: "11222333000181", noCnpj: false, pix: { type: "EVP", maskedKey: "****1a2b" } }))
+    assert.deepEqual(full, { civilName: "Ana", personType: "PJ", corporateName: "Ana Ltda", hasAddress: true, hasCnpj: true, pix: "EVP ****1a2b", hasDeliveryAddress: false })
+    // No "complete"/"nothing pending" verdict exists on the browser side.
+    assert.equal("complete" in full, false)
+    assert.equal(JSON.stringify(full).includes("52998224725"), false)
   })
 })
