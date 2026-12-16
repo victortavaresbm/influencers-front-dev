@@ -55,6 +55,10 @@ export function campaignListQuery(input: { query: string; status: StatusFilter; 
 }
 
 // Every saved Campaign opens in the wizard, which loads it by id.
+export function campaignHref(id: string) {
+  return `/campaigns/create?id=${encodeURIComponent(id)}`
+}
+
 export function rowFromApi(item: CampaignListItem): CampaignRow {
   return {
     id: item.id,
@@ -63,7 +67,7 @@ export function rowFromApi(item: CampaignListItem): CampaignRow {
     status: FROM_API[item.status] ?? "rascunho",
     startDate: item.startDate ?? "",
     endDate: item.endDate ?? "",
-    href: `/campaigns/create?id=${encodeURIComponent(item.id)}`,
+    href: campaignHref(item.id),
   }
 }
 
