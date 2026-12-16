@@ -4,7 +4,7 @@ import { create } from "zustand"
 import { scoreApplication } from "@/lib/forms/brief-check"
 import { DEFAULT_FORM_COLOR, cloneSite, defaultSite, type FormSite } from "@/lib/mock-data/form-site"
 import type { SaveLeadInput } from "@/lib/forms/lead-save"
-import { listForms, type FormOwner } from "@/lib/forms/form-api"
+import { listForms, withDefaultForm, type FormOwner } from "@/lib/forms/form-api"
 import type { HttpMethod } from "@/lib/api/client"
 import {
   FORM_RESPONSES,
@@ -76,6 +76,8 @@ interface FormState {
   loadFromApi: (request: Request, owner: FormOwner) => Promise<void>
   // Puts a form identity answered (opened, created, saved or duplicated).
   putForm: (form: ApplicationForm) => void
+  // After identity made the form the Brand's default.
+  markDefault: (id: string) => void
   createForm: (input: CreateFormInput) => ApplicationForm
   updateForm: (id: string, patch: Partial<ApplicationForm>) => void
   duplicateForm: (id: string, title: string) => ApplicationForm | null
@@ -106,6 +108,7 @@ export const useFormStore = create<FormState>()((set, get) => ({
   },
   putForm: (form) =>
     set((state) => ({ forms: [form, ...state.forms.filter((item) => item.id !== form.id)] })),
+  markDefault: (id) => set((state) => ({ forms: withDefaultForm(state.forms, id) })),
   createForm: (input) => {
     const stamp = today()
     const color = DEFAULT_FORM_COLOR

@@ -101,6 +101,12 @@ export function archiveApplicationForm(request: Request, id: string) {
   return request<ApplicationFormView>("POST", `${formPath(id)}/archive`)
 }
 
+// Every Campaign uses the default form; drafts already started keep theirs.
+// 409 application_form_not_published for a form that was never published.
+export function setDefaultApplicationForm(request: Request, id: string) {
+  return request<ApplicationFormView>("POST", `${formPath(id)}/default`)
+}
+
 // The body is the image itself: PNG, JPEG or WebP up to 5 MB, sniffed by
 // identity. The form's draft is unchanged: save publicUrl in its content.
 export function uploadApplicationFormImage(request: Request, id: string, image: Blob) {

@@ -31,6 +31,7 @@ const KNOWN: Record<string, MessageKey> = {
   invalid_brand_name: "api.error.invalidBrandName",
   brand_already_released: "demo.closed",
   creator_not_found: "crm.block.error.creator_not_found",
+  application_form_not_published: "forms.setDefaultNotPublished",
   block_reason_required: "crm.block.error.block_reason_required",
 }
 

@@ -1,8 +1,8 @@
 "use client"
 
 import { toast } from "@/components/ui/toast"
-import { apiErrorMessage } from "@/lib/api/errors"
-import { duplicateApplicationForm } from "@/lib/api/application-forms"
+import { apiErrorCode, apiErrorMessage } from "@/lib/api/errors"
+import { duplicateApplicationForm, setDefaultApplicationForm } from "@/lib/api/application-forms"
 import { archiveForm, formErrorText, fromView } from "@/lib/forms/form-api"
 import type { useI18n } from "@/lib/i18n"
 import type { ApplicationForm } from "@/lib/mock-data/forms"
@@ -41,4 +41,17 @@ export async function archiveRemote(request: Request, form: ApplicationForm, put
     toast.add({ type: "error", title: apiErrorMessage(t, err) })
   }
   return false
+}
+
+// The list only changes after identity answers.
+export async function setDefaultRemote(request: Request, form: ApplicationForm, markDefault: (id: string) => void, t: Translate) {
+  try {
+    await setDefaultApplicationForm(request, form.id)
+    markDefault(form.id)
+    toast.add({ type: "success", title: t("forms.setDefaultDone", { title: form.title }) })
+    return true
+  } catch (err) {
+    toast.add({ type: "error", title: formErrorText(apiErrorCode(err)) ?? apiErrorMessage(t, err) })
+    return false
+  }
 }
