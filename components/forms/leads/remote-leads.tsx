@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Check, Download, X } from "lucide-react"
+import { Ban, Check, Download, X } from "lucide-react"
 import { ActionsMenu } from "@/components/ui/actions-menu"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -27,6 +27,7 @@ import {
 } from "@/lib/api/application-forms"
 import { apiErrorCode, apiErrorMessage } from "@/lib/api/errors"
 import { OnboardingSheet } from "@/components/crm/approve-creator-dialog"
+import { BlockCreatorDialog } from "@/components/crm/block-creator-dialog"
 import { useApi } from "@/lib/api/use-api"
 import { formatDateBR } from "@/lib/dates"
 import { answerRows, exportColumns, REVIEW_COLUMNS, reviewDecision } from "@/lib/forms/application-review"
@@ -81,6 +82,7 @@ export function RemoteLeads({ form }: { form: ApplicationForm }) {
   const [hidden, setHidden] = useState<string[]>(storedHidden)
   const [detail, setDetail] = useState<ApplicationAnswers | null>(null)
   const [busy, setBusy] = useState(false)
+  const [blocking, setBlocking] = useState<{ id: string; name: string } | null>(null)
   const pages = form.site?.pages ?? []
   const visible = REVIEW_COLUMNS.filter((column) => !hidden.includes(column))
   const labels = { yes: t("forms.yes"), no: t("forms.no"), empty: t("forms.emptyAnswer") }
@@ -175,6 +177,7 @@ export function RemoteLeads({ form }: { form: ApplicationForm }) {
   const actions = (app: ReviewedApplication) => [
     { label: t("forms.leads.accept"), icon: Check, disabled: busy || app.status !== "submitted", onSelect: () => void decide(app, "approve") },
     { label: t("forms.leads.reject"), icon: X, destructive: true, disabled: busy || app.status !== "submitted", onSelect: () => void decide(app, "reject") },
+    { label: t("crm.block.action"), icon: Ban, destructive: true, disabled: busy, onSelect: () => setBlocking({ id: app.creatorId, name: app.name }) },
   ]
 
   return (
@@ -294,6 +297,7 @@ export function RemoteLeads({ form }: { form: ApplicationForm }) {
         </div>
       ) : null}
 
+      <BlockCreatorDialog creator={blocking} onClose={() => setBlocking(null)} />
       <Sheet open={!!detail} onOpenChange={(next) => !next && setDetail(null)}>
         <SheetContent className="w-full gap-0 p-0">
           {detail ? (

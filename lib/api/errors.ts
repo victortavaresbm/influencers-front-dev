@@ -30,6 +30,8 @@ const KNOWN: Record<string, MessageKey> = {
   brand_address_taken: "api.error.brandAddressTaken",
   invalid_brand_name: "api.error.invalidBrandName",
   brand_already_released: "demo.closed",
+  creator_not_found: "crm.block.error.creator_not_found",
+  block_reason_required: "crm.block.error.block_reason_required",
 }
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string

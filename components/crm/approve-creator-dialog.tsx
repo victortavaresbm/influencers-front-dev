@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 import { apiErrorMessage } from "@/lib/api/errors"
+import { CreatorLegalData } from "@/components/crm/creator-legal-data"
 import { confirmManualCoupon, listOnboardingCoupons, type OnboardingCoupon } from "@/lib/api/coupons"
 import { getOnboarding, updateOnboarding, type Onboarding } from "@/lib/api/onboardings"
 import { useApi } from "@/lib/api/use-api"
@@ -185,6 +186,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
     >
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-5 px-5 py-4">
+          <CreatorLegalData creatorId={onboarding.creatorId} />
           <section aria-label={t("onboarding.missing.title")} className="grid gap-2">
             <h3 className="text-sm font-medium text-zinc-900">{t("onboarding.missing.title")}</h3>
             {missing.length === 0 ? (

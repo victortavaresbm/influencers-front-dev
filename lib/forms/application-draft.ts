@@ -4,6 +4,7 @@
 // rule reaches the browser (rule 8), and the answers live on the server, not
 // in storage. Pure, for `node --test`.
 import { ApiError } from "../api/client"
+import { reapplyWaitAt } from "../crm/entry-funnel"
 import { saveDraftPage, startDraft, submitDraft, type ApiAnswer, type ApplicationDraft, type Request } from "../api/application-drafts"
 import { afterSignUpUrl } from "../auth/creator-routing"
 import type { MessageKey } from "../i18n"
@@ -27,6 +28,8 @@ export type DraftStop =
   | { status: "not_found" }
   // The Campaign is not registered for applications yet.
   | { status: "retry" }
+  // The Brand rejected this Creator: waits until then to apply again.
+  | { status: "wait"; retryAfter: string | null }
   | { status: "closed"; message: MessageKey }
   | { status: "failed"; error: unknown }
 
@@ -41,6 +44,7 @@ const RETRY = new Set(["campaign_pending", "campaign_not_ready"])
 const CLOSED: Record<string, MessageKey> = {
   application_form_archived: "forms.noLongerAccepting",
   application_closed: "forms.noLongerAccepting",
+  creator_blocked: "forms.creatorBlocked",
   brand_suspended: "forms.brandSuspended",
 }
 
@@ -50,6 +54,7 @@ function stop(err: unknown, returnTo: string): DraftStop {
   if (BLOCKED.has(code)) return { status: "blocked" }
   if (IN_REVIEW.has(code)) return { status: "in_review" }
   if (NOT_FOUND.has(code)) return { status: "not_found" }
+  if (code === "reapply_not_yet") return { status: "wait", retryAfter: reapplyWaitAt(err) }
   if (RETRY.has(code)) return { status: "retry" }
   if (CLOSED[code]) return { status: "closed", message: CLOSED[code] }
   return { status: "failed", error: err }

@@ -16,6 +16,7 @@ import { useApi } from "@/lib/api/use-api"
 import { draftOrigin, draftScreen, openDraft, savePage, sendDraft, type DraftScreen, type DraftStop } from "@/lib/forms/application-draft"
 import { publicFormToForm } from "@/lib/forms/public-page"
 import type { FormAnswer } from "@/lib/mock-data/forms"
+import { formatWaitDate } from "@/lib/crm/entry-funnel"
 import { useI18n } from "@/lib/i18n"
 
 type View = { status: "loading" } | DraftStop | { status: "draft"; draft: ApplicationDraft; screen: DraftScreen }
@@ -35,7 +36,7 @@ export function DraftApply({
   // Reads the page again, for the current application terms.
   onReload: () => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { request } = useApi()
   const router = useRouter()
   const pathname = usePathname()
@@ -82,7 +83,11 @@ export function DraftApply({
         ? t("forms.inReview")
         : view.status === "blocked"
           ? t("forms.cannotApply")
-          : view.status === "not_found"
+          : view.status === "wait"
+            ? view.retryAfter
+              ? t("forms.reapplyWait", { date: formatWaitDate(view.retryAfter, locale) })
+              : t("forms.reapplyWaitNoDate")
+            : view.status === "not_found"
             ? t("forms.unavailable")
             : view.status === "retry"
               ? t("forms.campaignPending")
