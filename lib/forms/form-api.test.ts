@@ -1,10 +1,11 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError, type HttpMethod } from "../api/client"
-import type { ApiFormContent, ApplicationFormView } from "../api/application-forms"
+import { setDefaultApplicationForm, type ApiFormContent, type ApplicationFormView } from "../api/application-forms"
 import { defaultSite, DEFAULT_FORM_COLOR } from "../mock-data/form-site"
 import { canPublish, createQuestion, type ApplicationForm } from "../mock-data/forms"
-import { archiveForm, createForm, formWarningText, fromView, listForms, listSections, listTemplates, publishForm, saveForm, toContent } from "./form-api"
+import { apiErrorMessage } from "../api/errors"
+import { archiveForm, canSetDefault, createForm, formWarningText, fromView, listForms, listSections, listTemplates, publishForm, saveForm, toContent, withDefaultForm } from "./form-api"
 
 const MARCA = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 const FORM = "0193a1b2-0000-7e5f-8a9b-0c1d2e3f4a5b"
@@ -254,5 +255,44 @@ describe("publicar formulário, modelos e seções pela API (front#64)", () => {
       sections.map((section) => [section.id, section.name, section.category, section.blocks.map((block) => block.type)]),
       [["hero-dark", "Destaque escuro", "hero", ["heading"]]],
     )
+  })
+})
+
+describe("formulário padrão da Marca (front#128)", () => {
+  const form = (id: string, patch: Partial<ApplicationFormView> = {}) => fromView(view({ id, status: "published", ...patch }), OWNER)
+
+  it("a ação aparece só em formulário publicado que não é o padrão", () => {
+    assert.equal(canSetDefault(form("a")), true)
+    assert.equal(canSetDefault(form("a", { isDefault: true })), false)
+    assert.equal(canSetDefault(form("a", { status: "draft" })), false)
+    assert.equal(canSetDefault(form("a", { status: "archived" })), false)
+  })
+
+  it("depois da troca, só o novo aparece como padrão", async () => {
+    const forms = [form("a", { isDefault: true }), form("b"), form("c")]
+    const { calls, request } = fakeRequest([view({ id: "b", status: "published", isDefault: true })])
+
+    await setDefaultApplicationForm(request, "b")
+    const next = withDefaultForm(forms, "b")
+
+    assert.deepEqual(calls, [{ method: "POST", path: "/v1/identity/marca/application-forms/b/default", body: undefined }])
+    assert.deepEqual(next.map((item) => [item.id, item.isDefault]), [["a", false], ["b", true], ["c", false]])
+  })
+
+  it("a troca não mexe no padrão de outra Marca", () => {
+    const other = { ...form("x", { isDefault: true }), organizationId: "outra-marca" }
+
+    const next = withDefaultForm([other, form("a", { isDefault: true }), form("b")], "b")
+
+    assert.deepEqual(next.map((item) => [item.id, item.isDefault]), [["x", true], ["a", false], ["b", true]])
+  })
+
+  it("erro application_form_not_published mostra mensagem própria", async () => {
+    const { request } = fakeRequest([new ApiError(409, "application_form_not_published")])
+    const err = await setDefaultApplicationForm(request, FORM).then(() => null, (reason: unknown) => reason)
+
+    const message = apiErrorMessage((key) => key, err)
+
+    assert.equal(message, "forms.setDefaultNotPublished")
   })
 })

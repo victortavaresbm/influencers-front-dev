@@ -201,6 +201,16 @@ export async function archiveForm(request: Request, id: string): Promise<Archive
   }
 }
 
+export function canSetDefault(form: Pick<ApplicationForm, "status" | "isDefault">) {
+  return form.status === "publicado" && !form.isDefault
+}
+
+// A Brand has one default form: the new one replaces the old one.
+export function withDefaultForm(forms: ApplicationForm[], id: string): ApplicationForm[] {
+  const organizationId = forms.find((form) => form.id === id)?.organizationId
+  return forms.map((form) => (form.organizationId === organizationId ? { ...form, isDefault: form.id === id } : form))
+}
+
 const WARNINGS: Record<string, string> = {
   long_form: "Este formulário tem mais de 8 perguntas. Formulários longos convertem menos, mas você pode publicar assim mesmo.",
 }

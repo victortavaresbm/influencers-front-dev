@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Archive, ChevronDown, Copy, Plus } from "lucide-react"
+import { Archive, ChevronDown, Copy, Plus, Star } from "lucide-react"
 import { TopBar } from "@/components/layout/top-bar"
 import { FormCardPreview } from "@/components/forms/form-card-preview"
 import { ActionsMenu, type ActionMenuItem } from "@/components/ui/actions-menu"
@@ -26,7 +26,9 @@ import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { archiveRemote, duplicateRemote } from "@/components/forms/remote-actions"
 import { ApplicationTermsButton } from "@/components/forms/application-terms-dialog"
+import { SetDefaultDialog } from "@/components/forms/set-default-dialog"
 import { Badge } from "@/components/ui/badge"
+import { canSetDefault } from "@/lib/forms/form-api"
 import { completionText } from "@/lib/forms/form-performance"
 
 const STATUS_META: Record<FormStatus, { key: MessageKey; dot: string }> = {
@@ -145,6 +147,7 @@ function FunnelCard({
   const duplicateForm = useFormStore((state) => state.duplicateForm)
   const archiveLocal = useFormStore((state) => state.archiveForm)
   const putForm = useFormStore((state) => state.putForm)
+  const [defaultOpen, setDefaultOpen] = useState(false)
   // A real account shows the completion rate identity counts for the last 30 days.
   const [perf, setPerf] = useState<ApplicationFormPerformance | null>(null)
 
@@ -178,6 +181,10 @@ function FunnelCard({
       if (copyId) router.push(`/forms/${copyId}`)
     },
   })
+  // The default form lives in identity: demo logins have none.
+  if (api.signedIn && canSetDefault(form)) {
+    items.push({ label: t("forms.setDefault"), icon: Star, onSelect: () => setDefaultOpen(true) })
+  }
   items.push({
     label: t("forms.archive"),
     icon: Archive,
@@ -216,6 +223,7 @@ function FunnelCard({
           {form.scope === "campaign" ? <span className="text-zinc-300"> · {campaign?.name ?? t("forms.scopeCampaign")}</span> : null}
         </p>
         <ActionsMenu trigger="ellipsis" items={items} />
+        <SetDefaultDialog form={form} open={defaultOpen} onOpenChange={setDefaultOpen} />
       </CardContent>
     </Card>
   )
