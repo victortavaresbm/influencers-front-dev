@@ -10,7 +10,6 @@ import { BannerCoverField } from "@/components/campaigns/wizard/banner-cover-fie
 import { LocationSuggest } from "@/components/campaigns/wizard/location-suggest"
 import { ScoringStep } from "@/components/campaigns/wizard/scoring-step"
 import { StoreProductPicker } from "@/components/campaigns/wizard/store-product-picker"
-import { WizardFormStep } from "@/components/forms/wizard-form-step"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -519,17 +518,6 @@ export function WizardQuestion({
           </Sentence>
         ) : null}
       </div>
-    )
-  }
-
-  if (step === "form") {
-    return (
-      <WizardFormStep
-        organizationId={organizationId}
-        formId={draft.formId}
-        onFormId={(formId) => onChange({ formId })}
-        pulse={pulse}
-      />
     )
   }
 

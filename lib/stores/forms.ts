@@ -114,7 +114,7 @@ export const useFormStore = create<FormState>()((set, get) => ({
     const questions = input.questions ?? (input.landingOnly || input.site ? [] : questionsFromTemplate(input.template))
     const site = input.site ?? defaultSite(color, questions.map((question) => question.id))
     const form: ApplicationForm = {
-      // A plain UUID, like identity's: the Campaign sends it as applicationFormId.
+      // A plain UUID, like identity's.
       id: crypto.randomUUID(),
       organizationId: input.organizationId,
       organizationName: input.organizationName,

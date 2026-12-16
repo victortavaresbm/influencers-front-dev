@@ -8,7 +8,6 @@ export const WIZARD_STEPS = [
   { id: "privacy", group: "marketplace", title: "Privacidade", optional: false },
   { id: "recommend", group: "marketplace", title: "Recomendação", optional: true },
   { id: "cap", group: "marketplace", title: "Teto de candidaturas", optional: true },
-  { id: "form", group: "marketplace", title: "Formulário de candidatura", optional: true },
   { id: "community", group: "marketplace", title: "Vínculo da comunidade", optional: true },
   { id: "terms", group: "condicoes", title: "Condições comerciais", optional: true },
   { id: "budget", group: "condicoes", title: "Valores e oferta", optional: false },
@@ -21,6 +20,15 @@ export const WIZARD_STEPS = [
 ] as const
 
 export type WizardStepId = (typeof WIZARD_STEPS)[number]["id"]
+
+// The browser keeps the current step as an index. The form step sat at 9 until
+// the form became the Brand's (architecture#65): whoever stopped on it lands on
+// the next step, and the later steps move one back.
+const REMOVED_FORM_INDEX = 9
+
+export function stepWithoutForm(index: number) {
+  return index > REMOVED_FORM_INDEX ? index - 1 : index
+}
 
 export const WIZARD_GROUPS = [
   { id: "campanha", label: "Campanha" },

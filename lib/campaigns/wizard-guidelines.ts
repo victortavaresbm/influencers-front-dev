@@ -100,14 +100,6 @@ export const WIZARD_GUIDELINES: WizardGuideline[] = [
     blocked: ["startDate", "endDate", "applicationStart", "applicationEnd", "coverImage"],
   },
   {
-    id: "form",
-    prompt: "NUNCA PREENCHE NADA: o formulário de candidatura é escolha da Marca. Sem escolha, vale o padrão da Marca.",
-    card:
-      "Sem escolha, quem chega pela campanha vê o formulário padrão da Marca. Um formulário próprio ajuda a filtrar pelo que esta campanha pede.",
-    fields: [],
-    blocked: ["formId"],
-  },
-  {
     id: "community",
     prompt: "NUNCA PREENCHE. O vínculo da comunidade é gerado pela plataforma.",
     card: "O link da comunidade é criado ao salvar e aponta para a campanha.",
@@ -148,7 +140,7 @@ export const WIZARD_GUIDELINES: WizardGuideline[] = [
     card:
       "Mostre como a abordagem evita cara de anúncio frio e lembre a marca de reservar aprovação prévia antes da publicação.",
     fields: ["description", "doList", "dontList", "productCategories"],
-    blocked: ["seedingProducts", "formId"],
+    blocked: ["seedingProducts"],
   },
   {
     id: "scope",

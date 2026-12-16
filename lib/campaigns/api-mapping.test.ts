@@ -103,8 +103,7 @@ describe("campaign draft mapping", () => {
 
   it("leaves absent fields out instead of sending empty values", () => {
     const body = toApi({ name: "Só o nome", strategy: "alcance", visibility: "secreta" })
-    // applicationFormId is the exception: null is the answer "Brand's default".
-    assert.deepEqual(body, { name: "Só o nome", strategy: "REACH", visibility: "SECRET", applicationFormId: null, scoringRules: [] })
+    assert.deepEqual(body, { name: "Só o nome", strategy: "REACH", visibility: "SECRET", scoringRules: [] })
   })
 
   it("reads the server defaults (empty lists, false flags, nulls) as unanswered", () => {

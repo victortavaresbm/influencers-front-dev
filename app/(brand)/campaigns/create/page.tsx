@@ -40,7 +40,6 @@ import type { ContentFormat } from "@/lib/mock-data/campaigns"
 import { CREATORS } from "@/lib/mock-data/creators"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
-import { useFormStore } from "@/lib/stores/forms"
 import { useSeedingStore } from "@/lib/stores/seeding"
 import { cn } from "@/lib/utils"
 
@@ -60,7 +59,6 @@ export default function CreateCampaignPage() {
   const router = useRouter()
   const user = useAuthStore((state) => state.user)
   const { wizardStep, setWizardStep, wizardDraft, updateWizardDraft, resetWizard, createCampaign, campaigns } = useCampaignStore()
-  const forms = useFormStore((state) => state.forms)
   const draft = wizardDraft
   const step = stepByIndex(wizardStep)
   const [note, setNote] = useState<string | null>(null)
@@ -131,7 +129,6 @@ export default function CreateCampaignPage() {
   const hint = continueHint(step.id, draft)
   const guide = guidelineById(step.id)
   const summary = step.id === "preview" ? null : stepSummary(step.id, draft)
-  const linkedForm = forms.find((form) => form.id === draft.formId)
   const rationale = stepRationale(step.id, draft, draft.research?.suggestion, company ?? draft.research?.company)
   const showRationale = Boolean(draft.aiAccompaniment)
 
@@ -307,7 +304,6 @@ export default function CreateCampaignPage() {
     "audienceTiers",
     "targetNiches",
     "minEngagement",
-    "formId",
     "niche",
     "niches",
   ])
@@ -879,7 +875,7 @@ export default function CreateCampaignPage() {
           <fieldset disabled={stepLocked} className="contents">
           <div key={step.id} className="animate-in fade-in duration-300">
             {step.id === "preview" ? (
-              <CampaignPreview draft={draft} form={linkedForm} />
+              <CampaignPreview draft={draft} />
             ) : (
               <WizardQuestion
                 step={step.id}

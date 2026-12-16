@@ -110,8 +110,6 @@ export function stepDone(id: WizardStepId, draft: WizardDraft) {
   if (id === "privacy") return Boolean(draft.visibility)
   if (id === "recommend") return draft.recommendToMatching !== undefined
   if (id === "cap") return draft.applicationCap !== undefined
-  // No choice is an answer: the Brand's default form.
-  if (id === "form") return true
   if (id === "community") return Boolean(draft.communityLink) || skipped(draft, id)
   if (id === "terms") return Boolean(draft.commercialTerms?.length)
   if (id === "budget") return Boolean(draft.budget || draft.fixedFeePerPost || draft.maxInfluencers || draft.commission)
@@ -144,7 +142,6 @@ const STEP_KEYS: Record<WizardStepId, (keyof AutofillSuggestion)[]> = {
   privacy: ["visibility"],
   recommend: ["recommendToMatching"],
   cap: ["applicationCap"],
-  form: [],
   community: [],
   terms: ["commercialTerms"],
   budget: [],
