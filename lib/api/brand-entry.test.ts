@@ -9,6 +9,11 @@ import {
   entryStage,
   entryErrorKey,
   getBrandEntry,
+  listMyEntries,
+  missingLabelKey,
+  entryHref,
+  entryLink,
+  applicationStatusKey,
   needsSignature,
   type BrandEntry,
   type EntryFinalAcceptance,
@@ -49,6 +54,7 @@ const entry = (overrides: Partial<BrandEntry> = {}): BrandEntry => ({
   status: "awaiting_final_acceptance",
   openedAt: "2026-11-30T12:00:00Z",
   finalAcceptance: summary(),
+  missing: [],
   ...overrides,
 })
 
@@ -128,5 +134,59 @@ describe("Creator entry page", () => {
     const none = recorder({ body: {} })
     await declineFinalAcceptance(none.request, "marca")
     assert.equal(none.calls[0].body, undefined)
+  })
+})
+
+describe("What the Creator still has to fill (missing)", () => {
+  it("a lista vem do servidor: o navegador só mapeia o código para o rótulo", () => {
+    assert.equal(missingLabelKey("creator_payment_data"), "onboarding.missing.creator_payment_data")
+    assert.equal(missingLabelKey("delivery_address"), "onboarding.missing.delivery_address")
+    // A code this build does not know is not shown as a made-up label.
+    assert.equal(missingLabelKey("manager"), null)
+  })
+
+  it("getBrandEntry devolve o missing do servidor sem recalcular", async () => {
+    const { request } = recorder({ body: { ...entry({ status: "awaiting_onboarding", finalAcceptance: null }), missing: ["delivery_address"] } })
+    const got = await getBrandEntry(request, "acme")
+    assert.deepEqual(got.missing, ["delivery_address"])
+  })
+})
+
+describe("Creator entries list", () => {
+  it("lê GET /me/entries sem Marca e devolve a lista", async () => {
+    const rows = [{ brandId: "b-1", name: "Acme", address: "acme", applicationStatus: "approved", onboardingStatus: "awaiting_onboarding" }]
+    const { calls, request } = recorder({ body: { entries: rows } })
+    const got = await listMyEntries(request)
+    assert.equal(calls[0].method, "GET")
+    assert.ok(calls[0].url.endsWith("/v1/identity/me/entries"))
+    assert.deepEqual(got, rows)
+  })
+
+  it("trata resposta sem entries como lista vazia", async () => {
+    const { request } = recorder({ body: {} })
+    assert.deepEqual(await listMyEntries(request), [])
+  })
+
+  it("o link vai para a entrada da Marca, com o endereço escapado", () => {
+    assert.equal(entryHref("acme"), "/creator/brands/acme/entry")
+    assert.equal(entryHref("a b"), "/creator/brands/a%20b/entry")
+  })
+
+  it("entrada sem onboarding não vira link", () => {
+    assert.equal(entryLink({ address: "acme", onboardingStatus: null }), null)
+    assert.equal(entryLink({ address: "  ", onboardingStatus: "linked" }), null)
+    assert.equal(entryLink({ address: "acme", onboardingStatus: "awaiting_onboarding" }), "/creator/brands/acme/entry")
+  })
+
+  it("corpo nulo vira lista vazia", async () => {
+    const { request } = recorder({ body: null })
+    assert.deepEqual(await listMyEntries(request), [])
+  })
+
+  it("candidatura nula tem rótulo próprio", () => {
+    assert.equal(applicationStatusKey("approved"), "applications.status.approved")
+    assert.equal(applicationStatusKey("rejected"), "applications.status.rejected")
+    assert.equal(applicationStatusKey("submitted"), "applications.status.submitted")
+    assert.equal(applicationStatusKey(null), "applications.status.none")
   })
 })
