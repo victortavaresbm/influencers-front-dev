@@ -75,23 +75,44 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
   const [coupons, setCoupons] = useState<OnboardingCoupon[]>([])
   const [loadError, setLoadError] = useState<unknown>(null)
   const [members, setMembers] = useState<BrandMember[]>([])
+  const [couponsError, setCouponsError] = useState(false)
   const [membersError, setMembersError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [codeTouched, setCodeTouched] = useState(false)
 
+  // Sales answers the store side; its failure leaves the list empty with a
+  // small notice and never takes the whole sheet down.
+  const loadCoupons = useCallback(
+    async (missing: string[]) => {
+      setCouponsError(false)
+      if (!missing.includes("coupon_manual_pending")) {
+        setCoupons([])
+        return
+      }
+      try {
+        setCoupons(await listOnboardingCoupons(request, id))
+      } catch {
+        setCoupons([])
+        setCouponsError(true)
+      }
+    },
+    [id, request],
+  )
+
   const load = useCallback(async () => {
+    let current: Onboarding
     try {
-      const current = await getOnboarding(request, id)
-      setOnboarding(current)
-      setForm(formFromOnboarding(current))
-      setLoadError(null)
-      // Sales answers the store side; the list only matters while a store waits.
-      setCoupons(current.missing.includes("coupon_manual_pending") ? await listOnboardingCoupons(request, id) : [])
+      current = await getOnboarding(request, id)
     } catch (err) {
       setLoadError(err)
+      return
     }
-  }, [id, request])
+    setOnboarding(current)
+    setForm(formFromOnboarding(current))
+    setLoadError(null)
+    await loadCoupons(current.missing)
+  }, [id, request, loadCoupons])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -127,7 +148,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
       const saved = await updateOnboarding(request, id, detailsFromForm(form))
       setOnboarding(saved)
       setForm(formFromOnboarding(saved))
-      setCoupons(saved.missing.includes("coupon_manual_pending") ? await listOnboardingCoupons(request, id) : [])
+      await loadCoupons(saved.missing)
       toast.add({ type: "success", title: t("onboarding.saved") })
       onChanged?.(saved)
     } catch (err) {
@@ -149,7 +170,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
       onChanged?.(fresh)
     } catch (err) {
       fail(err)
-      listOnboardingCoupons(request, id).then(setCoupons, () => {})
+      void loadCoupons(["coupon_manual_pending"])
     } finally {
       setConfirming(null)
     }
@@ -172,6 +193,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
   const reported = reportedItems(missing)
   const manual = manualConfirmationFor(missing, coupons)
   const locked = onboarding.status === "linked"
+  const roleLabel = (role: string) => (role === "owner" ? t("marca.roleOwner") : role === "manager" ? t("marca.roleManager") : role)
   const flag = (item: FillItem) => isMissing(item, missing)
 
   return (
@@ -226,6 +248,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
           {isMissing("coupon_manual_pending", missing) && (
             <section className="grid gap-2" aria-label={t("onboarding.manual.title")}>
               <h3 className="text-sm font-medium text-zinc-900">{t("onboarding.manual.title")}</h3>
+              {couponsError && <p role="status" className="text-sm text-amber-700">{t("onboarding.manual.loadError")}</p>}
               {manual.length === 0 && <p className="text-sm text-zinc-500">{t("onboarding.manual.noList")}</p>}
               {manual.map((coupon) => (
                 <div key={coupon.id} className="grid gap-2 rounded-md border px-3 py-2">
@@ -247,7 +270,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
               id="manager"
               disabled={locked || membersError !== null}
               value={form.managerMemberId}
-              options={memberOptions(members, form.managerMemberId)}
+              options={memberOptions(members, form.managerMemberId, roleLabel)}
               placeholder={t("onboarding.select")}
               onChange={(value) => set({ managerMemberId: value })}
             />

@@ -19,10 +19,10 @@ export async function listBrandMembers(request: Request): Promise<BrandMember[]>
   return page?.members ?? []
 }
 
-// Name and role of each Member. A saved id the list does not carry (a Member
+// Name and (translated) role of each Member. A saved id the list does not carry (a Member
 // who left) stays selectable, shown by its id, so saving does not drop it silently.
-export function memberOptions(members: BrandMember[], selected: string): { value: string; label: string }[] {
-  const options = members.map((member) => ({ value: member.id, label: member.role ? `${member.name} · ${member.role}` : member.name }))
+export function memberOptions(members: BrandMember[], selected: string, roleLabel: (role: string) => string = (role) => role): { value: string; label: string }[] {
+  const options = members.map((member) => ({ value: member.id, label: member.role ? `${member.name} · ${roleLabel(member.role)}` : member.name }))
   if (selected && !options.some((option) => option.value === selected)) options.push({ value: selected, label: selected })
   return options
 }

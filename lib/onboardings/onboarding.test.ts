@@ -166,6 +166,17 @@ describe("onboarding screen", () => {
       { value: "m-9", label: "m-9" },
     ])
     assert.deepEqual(memberOptions(members, ""), [{ value: "m-1", label: "Ana · owner" }])
+    assert.equal(memberOptions(members, "m-1", (role) => (role === "owner" ? "Dono" : "Gestor"))[0].label, "Ana · Dono")
+  })
+
+  it("sales 500 não derruba a folha", () => {
+    const source = readFileSync("components/crm/approve-creator-dialog.tsx", "utf8")
+    const load = source.slice(source.indexOf("const loadCoupons = useCallback"), source.indexOf("useEffect(() => {"))
+    // The coupons call has its own try/catch; only the onboarding's own GET sets loadError.
+    assert.match(load, /try \{\s*setCoupons\(await listOnboardingCoupons/)
+    assert.match(load, /catch \{\s*setCoupons\(\[\]\)\s*setCouponsError\(true\)/)
+    assert.equal(load.match(/setLoadError\(err\)/g)?.length, 1)
+    assert.ok(load.indexOf("setCouponsError(true)") < load.indexOf("setLoadError(err)"))
   })
 
   it("recarrega quando o onboarding já mudou", () => {
