@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { ApiError, apiFetch, type ApiContext, type HttpMethod } from "../api/client"
 import { confirmManualCoupon, listOnboardingCoupons, type OnboardingCoupon } from "../api/coupons"
+import { listBrandMembers, memberOptions } from "../api/members"
 import { decideApplication } from "../api/application-forms"
 import { getOnboarding, listOnboardings, updateOnboarding, type Onboarding } from "../api/onboardings"
 import {
@@ -126,6 +127,56 @@ describe("onboarding screen", () => {
   it("listar Cupons do onboarding sem rota no sales devolve vazio", async () => {
     const { request } = recorder({ code: "http_404" }, 404)
     assert.deepEqual(await listOnboardingCoupons(request, "ob-1"), [])
+  })
+
+  it("só 404 é lista vazia de Cupons; 401 e 500 sobem como erro", async () => {
+    for (const status of [401, 500]) {
+      const { request } = recorder({ code: `http_${status}` }, status)
+      const err = await listOnboardingCoupons(request, "ob-1").catch((e: unknown) => e)
+      assert.ok(err instanceof ApiError)
+      assert.equal(err.status, status)
+    }
+  })
+
+  it("lista Cupons do onboarding pela rota real do sales", async () => {
+    const item = { id: "c-1", connectionId: "s-1", code: "ANA10", state: "unsupported" }
+    const { request, calls } = recorder({ items: [item] })
+    assert.deepEqual(await listOnboardingCoupons(request, "ob 1"), [item])
+    assert.equal(calls[0].url, "https://api.example.com/v1/sales/marca/onboarding-coupons?onboardingId=ob%201")
+  })
+
+  it("lista os Membros da Marca para escolher o gestor", async () => {
+    const members = [
+      { id: "m-1", userId: "u-1", role: "owner", name: "Ana" },
+      { id: "m-2", userId: "u-2", role: "manager", name: "Bia" },
+    ]
+    const { request, calls } = recorder({ members })
+    assert.deepEqual(await listBrandMembers(request), members)
+    assert.equal(calls[0].url, "https://api.example.com/v1/identity/marca/members")
+    assert.deepEqual(await listBrandMembers(recorder({}).request), [])
+    const failed = await listBrandMembers(recorder({ code: "x" }, 500).request).catch((e: unknown) => e)
+    assert.ok(failed instanceof ApiError)
+  })
+
+  it("opções do gestor mostram nome e papel e mantêm o valor salvo", () => {
+    const members = [{ id: "m-1", userId: "u-1", role: "owner", name: "Ana" }]
+    assert.deepEqual(memberOptions(members, "m-1"), [{ value: "m-1", label: "Ana · owner" }])
+    assert.deepEqual(memberOptions(members, "m-9"), [
+      { value: "m-1", label: "Ana · owner" },
+      { value: "m-9", label: "m-9" },
+    ])
+    assert.deepEqual(memberOptions(members, ""), [{ value: "m-1", label: "Ana · owner" }])
+    assert.equal(memberOptions(members, "m-1", (role) => (role === "owner" ? "Dono" : "Gestor"))[0].label, "Ana · Dono")
+  })
+
+  it("sales 500 não derruba a folha", () => {
+    const source = readFileSync("components/crm/approve-creator-dialog.tsx", "utf8")
+    const load = source.slice(source.indexOf("const loadCoupons = useCallback"), source.indexOf("useEffect(() => {"))
+    // The coupons call has its own try/catch; only the onboarding's own GET sets loadError.
+    assert.match(load, /try \{\s*setCoupons\(await listOnboardingCoupons/)
+    assert.match(load, /catch \{\s*setCoupons\(\[\]\)\s*setCouponsError\(true\)/)
+    assert.equal(load.match(/setLoadError\(err\)/g)?.length, 1)
+    assert.ok(load.indexOf("setCouponsError(true)") < load.indexOf("setLoadError(err)"))
   })
 
   it("recarrega quando o onboarding já mudou", () => {
