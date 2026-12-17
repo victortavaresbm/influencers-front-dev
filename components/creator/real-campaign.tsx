@@ -1,0 +1,153 @@
+"use client"
+import { useEffect, useState } from "react"
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { ArrowLeft } from "lucide-react"
+import { TopBar } from "@/components/layout/top-bar"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card } from "@/components/ui/card"
+import { Markdown } from "@/components/ui/markdown"
+import { ApiError } from "@/lib/api/client"
+import { loadCreatorCampaign, participate, type CampaignDetail, type ParticipationStatus } from "@/lib/api/creator-campaigns"
+import { apiErrorMessage } from "@/lib/api/errors"
+import { useApi } from "@/lib/api/use-api"
+import { formatDateRangeBR } from "@/lib/dates"
+import { useI18n, type MessageKey } from "@/lib/i18n"
+import { formatCents } from "@/lib/sales/sales"
+
+type Load = { status: "loading" } | { status: "ready"; campaign: CampaignDetail } | { status: "failed"; error: unknown }
+
+const STATUS_KEY: Partial<Record<ParticipationStatus, MessageKey>> = {
+  PENDING: "creatorCampaigns.pending",
+  AWAITING_LINK: "forms.campaignRequested",
+  SELECTED: "creatorCampaigns.joined",
+  PARTICIPATING: "creatorCampaigns.joined",
+  REJECTED: "creatorCampaigns.error.refused",
+  REMOVED: "creatorCampaigns.error.refused",
+}
+
+// A Campaign from the services, opened inside its Marca when the Creator is
+// linked (?marca=), else from the showcase. The button follows nextStep:
+// the Marca's form, a direct entry or a request (architecture#65).
+export function RealCampaign({ id, marcaId }: { id: string; marcaId: string | null }) {
+  const { t } = useI18n()
+  const router = useRouter()
+  const { requestIn } = useApi()
+  const [load, setLoad] = useState<Load>({ status: "loading" })
+  const [attempt, setAttempt] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    loadCreatorCampaign(requestIn, id, marcaId).then(
+      (campaign) => !cancelled && setLoad({ status: "ready", campaign }),
+      (error: unknown) => !cancelled && setLoad({ status: "failed", error }),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [requestIn, id, marcaId, attempt])
+
+  const back = (
+    <Link href="/creator/opportunities">
+      <Button variant="outline" size="sm" className="gap-1.5">
+        <ArrowLeft size={14} /> {t("pages.back")}
+      </Button>
+    </Link>
+  )
+
+  if (load.status === "loading") return <TopBar title="…" leading={back} />
+  if (load.status === "failed") {
+    const gone = load.error instanceof ApiError && load.error.status === 404
+    return (
+      <div className="flex flex-1 flex-col">
+        <TopBar title="" leading={back} />
+        <div className="flex flex-col items-center gap-3 p-16 text-center text-sm text-zinc-500">
+          {gone ? t("creatorCampaigns.unavailable") : apiErrorMessage(t, load.error)}
+          {gone ? null : (
+            <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+              {t("marca.retry")}
+            </Button>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  const { campaign } = load
+  const statusKey = campaign.participationStatus ? STATUS_KEY[campaign.participationStatus] : undefined
+
+  const join = async () => {
+    setBusy(true)
+    setMessage(null)
+    const result = await participate(requestIn, campaign)
+    setBusy(false)
+    if (result.kind === "apply") return router.push(result.href)
+    if (result.kind === "refused") return setMessage(t(result.message))
+    if (result.kind === "failed") return setMessage(apiErrorMessage(t, result.error))
+    setAttempt((n) => n + 1)
+  }
+
+  const offer = campaign.offer
+  const req = campaign.requirements
+  return (
+    <div className="flex flex-1 flex-col">
+      <TopBar title={campaign.name} subtitle={campaign.brand.name} leading={back} />
+      <div className="mx-auto w-full max-w-3xl space-y-4 p-6">
+        <Card className="space-y-3 p-5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-center gap-2">
+              <p className="text-sm text-zinc-500">{campaign.brand.name}</p>
+              {campaign.visibility === "PRIVATE" ? <Badge variant="secondary">Comunidade</Badge> : null}
+            </div>
+            <div className="text-right">
+              <p className="text-xs text-zinc-400">Período</p>
+              <p className="text-sm font-medium text-zinc-800">{formatDateRangeBR(campaign.startDate, campaign.endDate)}</p>
+            </div>
+          </div>
+          {offer?.type === "SHOW" ? (
+            <p className="text-sm text-zinc-700">
+              {[
+                offer.fixedFeePerPostCents != null ? `${formatCents(offer.fixedFeePerPostCents)} por post` : null,
+                offer.commissionPercent != null ? `${offer.commissionPercent}% de comissão` : null,
+                offer.commissionFixedCents != null ? `${formatCents(offer.commissionFixedCents)} por venda` : null,
+              ].filter(Boolean).join(" · ")}
+            </p>
+          ) : null}
+          {req && (req.minFollowers || req.minEngagement || req.niches?.length) ? (
+            <div>
+              <p className="text-xs text-zinc-500">
+                {[
+                  req.minFollowers ? `${req.minFollowers.toLocaleString("pt-BR")}+ seguidores` : null,
+                  req.minEngagement ? `${req.minEngagement}%+ engajamento` : null,
+                  req.niches?.length ? req.niches.join(", ") : null,
+                ].filter(Boolean).join(" · ")}
+              </p>
+              <p className="text-[11px] text-zinc-400">{t("creatorCampaigns.requirementsNote")}</p>
+            </div>
+          ) : null}
+        </Card>
+
+        <Card className="flex items-center justify-between gap-4 border-zinc-900 p-4">
+          <p className="text-sm text-zinc-700">
+            {message ?? (statusKey ? t(statusKey) : campaign.nextStep ? null : t("creatorCampaigns.error.closed"))}
+          </p>
+          {campaign.nextStep ? (
+            <Button disabled={busy} onClick={join}>
+              {campaign.nextStep === "APPLY" ? t("forms.apply") : t("creatorCampaigns.join")}
+            </Button>
+          ) : null}
+        </Card>
+
+        {campaign.description ? (
+          <Card className="p-4">
+            <p className="mb-1 text-xs text-zinc-400">Descrição</p>
+            <Markdown value={campaign.description} />
+          </Card>
+        ) : null}
+      </div>
+    </div>
+  )
+}

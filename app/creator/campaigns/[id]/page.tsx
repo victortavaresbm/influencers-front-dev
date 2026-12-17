@@ -1,6 +1,8 @@
 "use client"
 import { use, useMemo, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
+import { useApi } from "@/lib/api/use-api"
+import { RealCampaign } from "@/components/creator/real-campaign"
 import { TopBar } from "@/components/layout/top-bar"
 import { creatorFor } from "@/lib/mock-data/creators"
 import { useAuthStore } from "@/lib/stores/auth"
@@ -13,7 +15,7 @@ import { Card } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Markdown } from "@/components/ui/markdown"
 import { Separator } from "@/components/ui/separator"
-import { ArrowLeft, Check, DollarSign, Users, Target } from "lucide-react"
+import { ArrowLeft, Check, Users, Target } from "lucide-react"
 import Link from "next/link"
 import { CampaignTypeBadge } from "@/components/campaigns/campaign-type-badge"
 import { campaignIsVisibleTo, creatorCanApply, creatorRequirementBlock } from "@/lib/campaign-access"
@@ -27,8 +29,15 @@ import { MEMBERSHIP_ROLE_HELP } from "@/lib/membership"
 import { membershipRoleOf, trackedSale, useMembershipStore } from "@/lib/stores/membership"
 import { buildSchedule } from "@/lib/schedule"
 
+// Signed in, the Campaign comes from the services; a demo login sees the prototype.
 export default function CreatorCampaignDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params)
+  const { signedIn } = useApi()
+  const marcaId = useSearchParams().get("marca")
+  return signedIn ? <RealCampaign id={id} marcaId={marcaId} /> : <MockCampaignDetail id={id} />
+}
+
+function MockCampaignDetail({ id }: { id: string }) {
   const router = useRouter()
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
@@ -95,9 +104,8 @@ export default function CreatorCampaignDetailPage({ params }: { params: Promise<
 
           <Separator className="my-4" />
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+          <div className="grid grid-cols-3 gap-3 text-center">
             {[
-              { label: "Orçamento", value: `R$ ${(campaign.budget / 1000).toFixed(0)}k`, icon: DollarSign },
               { label: "Creators", value: campaign.participants.length, icon: Users },
               { label: "Min. seguidores", value: `${(campaign.minFollowers / 1000).toFixed(0)}k`, icon: Target },
               { label: "Min. engajamento", value: `${campaign.minEngagement}%`, icon: Target },
