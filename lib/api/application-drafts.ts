@@ -22,10 +22,10 @@ export interface ApplicationDraft {
   nextPageId?: string
 }
 
-// 200 instead of a draft: the application in the Brand is in review, and the
-// Campaign, if any, was noted as one more interest.
+// 200 instead of a draft: the application in the Brand is in review, or
+// approved and in onboarding, and the Campaign, if any, became one more request.
 export interface ApplicationInReview {
-  status: "already_in_review"
+  status: "already_in_review" | "already_in_onboarding"
 }
 
 export type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>

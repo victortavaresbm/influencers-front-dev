@@ -37,12 +37,17 @@ export interface PublicPageLock {
   message: MessageKey
   // Only for whoever may still apply after signing in.
   loginHref?: string
+  // A Campaign closed to applications: the Brand's own form may still take one.
+  brandHref?: string
 }
 
 // A notice closes the page to everyone. Otherwise the Brand previews and an
 // anonymous visitor signs in first, coming back to this page. A signed-in
 // Creator answers and sends through identity (architecture#49, flow 3).
-export function publicPageLock(notice: PublicNotice, viewer: PublicViewer, pathname: string, search: string): PublicPageLock {
+export function publicPageLock(notice: PublicNotice, viewer: PublicViewer, pathname: string, search: string, formId?: string): PublicPageLock {
+  if (notice === "campaign_unavailable") {
+    return { locked: true, message: "forms.campaignUnavailable", brandHref: formId ? `/lp/${encodeURIComponent(formId)}` : undefined }
+  }
   if (notice === "campaign_pending") return { locked: true, message: "forms.campaignPending" }
   if (notice === "closed") return { locked: true, message: "forms.noLongerAccepting" }
   if (notice === "brand_suspended") return { locked: true, message: "forms.brandSuspended" }
