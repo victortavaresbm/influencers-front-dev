@@ -56,8 +56,17 @@ export interface OpportunityItem {
   linked: boolean
 }
 
+// What the Marca asks of who takes part (CreatorCampaignDetail.Briefing).
+export interface CampaignBriefing {
+  doList?: string[] | null
+  dontList?: string[] | null
+  productCategories?: string[] | null
+  mandatoryHashtags?: string[] | null
+  mandatoryMentions?: { handle?: string | null; network?: string | null }[] | null
+}
+
 // ShowcaseDetail or CreatorCampaignDetail; the second also brings the
-// briefing to who takes part, which this screen does not show yet.
+// briefing, only to who takes part (SELECTED or PARTICIPATING).
 export interface CampaignDetail {
   id: string
   name: string
@@ -75,6 +84,7 @@ export interface CampaignDetail {
   // APPLY: apply to the Marca through the Campaign. JOIN: linked, join or ask.
   // null: nothing to ask now.
   nextStep: "APPLY" | "JOIN" | null
+  briefing?: CampaignBriefing | null
 }
 
 const ME = "/v1/gamification/me/campaigns"
@@ -127,6 +137,87 @@ export async function loadCreatorCampaign(requestIn: RequestIn, id: string, marc
   const path = `${marcaId ? CREATOR : ME}/${encodeURIComponent(id)}`
   const detail = await requestIn(marcaId)<CampaignDetail>("GET", path)
   return { ...detail, visibility: detail.visibility ?? "PUBLIC" }
+}
+
+// The server sends the briefing only to who takes part: never decide it here
+// from the status. One with every list empty has nothing to show.
+export function campaignBriefing(campaign: Pick<CampaignDetail, "briefing">): CampaignBriefing | null {
+  const b = campaign.briefing
+  if (!b) return null
+  const filled = [b.doList, b.dontList, b.productCategories, b.mandatoryHashtags, b.mandatoryMentions].some((list) => list?.length)
+  return filled ? b : null
+}
+
+// Why a Campaign did not open: the Marca is suspended (the gateway's 403),
+// it is gone or not open to this Creator, or something to try again.
+export function campaignLoadIssue(error: unknown): "suspended" | "gone" | "retry" {
+  if (error instanceof ApiError && error.code === "brand_suspended") return "suspended"
+  if (error instanceof ApiError && error.status === 404) return "gone"
+  return "retry"
+}
+
+export interface OwnParticipation {
+  id: string
+  campaignId: string
+  campaignName: string
+  brandId: string
+  // Null while the Marca is not projected in the gamification service.
+  brandName: string | null
+  status: ParticipationStatus
+  updatedAt: string
+}
+
+const MINE = "/v1/gamification/me/participations"
+const CURRENT: ParticipationStatus[] = ["PENDING", "AWAITING_LINK", "SELECTED", "PARTICIPATING"]
+
+// Every request and participation of the Creator, in every Marca, last
+// changed first; what ended goes to the history. The status is the server's.
+export async function listMyParticipations(request: Request) {
+  const body = await request<{ items?: OwnParticipation[] | null } | null>("GET", MINE)
+  const items = body?.items ?? []
+  return {
+    current: items.filter((p) => CURRENT.includes(p.status)),
+    history: items.filter((p) => !CURRENT.includes(p.status)),
+  }
+}
+
+// Withdraw a request or leave the Campaign, then read the list again.
+export async function leaveParticipation(request: Request, id: string) {
+  await request<{ status: ParticipationStatus }>("POST", `${MINE}/${encodeURIComponent(id)}/leave`)
+  return listMyParticipations(request)
+}
+
+// A request is withdrawn, a participation is left; both ask first.
+export function leaveAction(status: ParticipationStatus): { label: MessageKey; confirm: MessageKey } | null {
+  if (status === "PENDING" || status === "AWAITING_LINK") {
+    return { label: "creatorCampaigns.withdraw", confirm: "creatorCampaigns.withdrawConfirm" }
+  }
+  if (status === "SELECTED" || status === "PARTICIPATING") {
+    return { label: "creatorCampaigns.leave", confirm: "creatorCampaigns.leaveConfirm" }
+  }
+  return null
+}
+
+const STATUS_KEY: Record<ParticipationStatus, MessageKey> = {
+  PENDING: "creatorCampaigns.status.pending",
+  AWAITING_LINK: "creatorCampaigns.status.awaitingLink",
+  SELECTED: "creatorCampaigns.status.selected",
+  PARTICIPATING: "creatorCampaigns.status.participating",
+  REJECTED: "creatorCampaigns.status.rejected",
+  WITHDRAWN: "creatorCampaigns.status.withdrawn",
+  LEFT: "creatorCampaigns.status.left",
+  REMOVED: "creatorCampaigns.status.removed",
+  LINK_ENDED: "creatorCampaigns.status.linkEnded",
+  CLOSED: "creatorCampaigns.status.closed",
+}
+
+export function participationStatusKey(status: ParticipationStatus): MessageKey {
+  return STATUS_KEY[status]
+}
+
+// Inside the Marca when linked to it, else the showcase.
+export function participationHref(item: Pick<OwnParticipation, "campaignId" | "brandId">, linkedBrandIds: ReadonlySet<string>) {
+  return opportunityHref({ id: item.campaignId, brand: { id: item.brandId, name: "" }, linked: linkedBrandIds.has(item.brandId) })
 }
 
 export type Participation =
