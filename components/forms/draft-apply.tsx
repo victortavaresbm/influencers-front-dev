@@ -81,6 +81,8 @@ export function DraftApply({
     const message =
       view.status === "in_review"
         ? t("forms.inReview")
+        : view.status === "requested"
+        ? t("forms.campaignRequested")
         : view.status === "blocked"
           ? t("forms.cannotApply")
           : view.status === "wait"

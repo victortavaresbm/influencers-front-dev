@@ -2,7 +2,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError, type HttpMethod } from "../api/client"
 import type { ApplicationDraft } from "../api/application-drafts"
-import { draftScreen, openDraft, savePage, sendDraft, type DraftCalls } from "./application-draft"
+import { draftOrigin, draftScreen, openDraft, savePage, sendDraft, type DraftCalls } from "./application-draft"
 
 const FORM = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 const DRAFT = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a60"
@@ -131,10 +131,29 @@ describe("application draft", () => {
     assert.deepEqual(await sendDraft(ctx, DRAFT, 3, "fim"), { status: "terms_outdated" })
   })
 
-  it("already_in_review mostra que a Campanha foi anotada", async () => {
+  it("already_in_review sem Campanha mostra a candidatura em análise", async () => {
     const { ctx } = fakeCalls([{ status: "already_in_review" }])
 
-    assert.deepEqual(await openDraft(ctx, FORM, CAMPAIGN), { status: "in_review" })
+    assert.deepEqual(await openDraft(ctx, FORM), { status: "in_review" })
+  })
+
+  it("em análise ou onboarding, mostra pedido enviado, sem formulário", async () => {
+    const { calls, ctx } = fakeCalls([{ status: "already_in_review" }, { status: "already_in_onboarding" }])
+
+    assert.deepEqual(await openDraft(ctx, FORM, CAMPAIGN, "opportunities"), { status: "requested" })
+    assert.deepEqual(await openDraft(ctx, FORM, CAMPAIGN, "opportunities"), { status: "requested" })
+    assert.deepEqual(calls[0].body, { campaignId: CAMPAIGN, origin: "opportunities" })
+  })
+
+  it("?origin=opportunities chega à identity como Oportunidades", () => {
+    assert.equal(draftOrigin("?origin=opportunities"), "opportunities")
+    assert.equal(draftOrigin("?origin=outra"), "public_link")
+  })
+
+  it("409 campaign_unavailable fecha a candidatura pela Campanha", async () => {
+    const { ctx } = fakeCalls([new ApiError(409, "campaign_unavailable")])
+
+    assert.deepEqual(await openDraft(ctx, FORM, CAMPAIGN), { status: "closed", message: "forms.campaignUnavailable" })
   })
 
   it("409 linked_creator não mostra formulário", async () => {

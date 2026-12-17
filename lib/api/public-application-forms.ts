@@ -5,8 +5,9 @@
 import { publicFetch } from "./client"
 
 // null when the page takes applications. closed wins over brand_suspended;
-// campaign_pending comes alone, with no form.
-export type PublicNotice = "brand_suspended" | "closed" | "campaign_pending" | null
+// campaign_pending comes alone, with no form. campaign_unavailable (a Private
+// or Secret Campaign) wins over both; the form's own link may still take one.
+export type PublicNotice = "brand_suspended" | "closed" | "campaign_pending" | "campaign_unavailable" | null
 
 export interface PublicFormContent {
   pages: { id: string; name: string; kind: string; final: boolean; blocks: ({ id: string; type: string } & Record<string, unknown>)[] }[]

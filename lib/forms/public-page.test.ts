@@ -116,6 +116,12 @@ describe("public application form page", () => {
     assert.equal(lock.loginHref, undefined)
   })
 
+  it("link de Campanha Privada mostra indisponível e o caminho pela Marca", () => {
+    const lock = publicPageLock("campaign_unavailable", "creator", `/lp/campaign/${CAMPAIGN}`, "", FORM)
+
+    assert.deepEqual(lock, { locked: true, message: "forms.campaignUnavailable", brandHref: `/lp/${FORM}` })
+  })
+
   it("a Marca vê a prévia, sem login", () => {
     const lock = publicPageLock(null, "brand", `/lp/${FORM}`, "")
 

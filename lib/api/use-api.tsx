@@ -26,8 +26,21 @@ export function useApi() {
       ),
     [auth, marcaId]
   )
+  // A call inside another Marca than the active one, or none: a Creator reads
+  // the Campaigns of each Marca it is linked to.
+  const requestIn = useCallback(
+    (inMarca: string | null) =>
+      async <T,>(method: HttpMethod, path: string, body?: unknown) =>
+        apiFetch<T>(
+          { baseUrl: process.env.NEXT_PUBLIC_API_URL ?? "", token: await auth.getToken(), marcaId: inMarca },
+          method,
+          path,
+          body
+        ),
+    [auth]
+  )
   return useMemo(
-    () => ({ signedIn: auth.signedIn, marcaId, request, getToken: auth.getToken }),
-    [auth.signedIn, marcaId, request, auth.getToken]
+    () => ({ signedIn: auth.signedIn, marcaId, request, requestIn, getToken: auth.getToken }),
+    [auth.signedIn, marcaId, request, requestIn, auth.getToken]
   )
 }

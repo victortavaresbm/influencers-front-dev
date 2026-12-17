@@ -15,6 +15,8 @@ import { creatorCanApply } from "@/lib/campaign-access"
 import { useFormStore } from "@/lib/stores/forms"
 import { useI18n } from "@/lib/i18n"
 import { stripMarkdown } from "@/lib/markdown"
+import { useApi } from "@/lib/api/use-api"
+import { RealOpportunities } from "@/components/creator/real-opportunities"
 
 function fmt(n: number) {
   if (n >= 1000000) return `${(n / 1000000).toFixed(1)}M`
@@ -24,6 +26,7 @@ function fmt(n: number) {
 
 export default function CreatorOpportunitiesPage() {
   const { t } = useI18n()
+  const { signedIn } = useApi()
   const user = useAuthStore((s) => s.user)
   const campaigns = useCampaignStore((s) => s.campaigns)
   const forms = useFormStore((s) => s.forms)
@@ -53,7 +56,7 @@ export default function CreatorOpportunitiesPage() {
           />
         </div>
 
-        <div>
+        {signedIn ? <RealOpportunities search={search} /> : <div>
             {openCampaigns.length === 0 ? (
               <div className="py-16 text-center text-sm text-zinc-400">Nenhuma campanha aberta no momento.</div>
             ) : (
@@ -108,7 +111,7 @@ export default function CreatorOpportunitiesPage() {
                 })}
               </div>
             )}
-        </div>
+        </div>}
       </div>
     </div>
   )

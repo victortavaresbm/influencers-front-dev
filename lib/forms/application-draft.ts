@@ -24,6 +24,8 @@ export type DraftStop =
   // A Member of the Brand or a Creator with an active Vínculo: no form.
   | { status: "blocked" }
   | { status: "in_review" }
+  // In review or in onboarding: the Campaign became one more request.
+  | { status: "requested" }
   // Also a Brand lead's form.
   | { status: "not_found" }
   // The Campaign is not registered for applications yet.
@@ -46,6 +48,7 @@ const CLOSED: Record<string, MessageKey> = {
   application_closed: "forms.noLongerAccepting",
   creator_blocked: "forms.creatorBlocked",
   brand_suspended: "forms.brandSuspended",
+  campaign_unavailable: "forms.campaignUnavailable",
 }
 
 function stop(err: unknown, returnTo: string): DraftStop {
@@ -71,10 +74,11 @@ async function withTerms<T>(ctx: DraftCalls, call: () => Promise<T>): Promise<T>
   }
 }
 
-// ?origin=invitation on the form's page: the Creator came from an accepted
-// invitation. Anything else is the public link.
+// ?origin= on the form's page: an accepted invitation, or Opportunities.
+// Anything else is the public link.
 export function draftOrigin(search: string): ApplicationDraft["origin"] {
-  return new URLSearchParams(search).get("origin") === "invitation" ? "invitation" : "public_link"
+  const origin = new URLSearchParams(search).get("origin")
+  return origin === "invitation" || origin === "opportunities" ? origin : "public_link"
 }
 
 // Starts the application or resumes the one in progress in the Brand. An
@@ -95,7 +99,7 @@ export async function openDraft(
       if (origin !== "invitation" || !(err instanceof ApiError) || err.code !== "invitation_required") throw err
       answer = await start("public_link")
     }
-    if ("status" in answer) return { status: "in_review" }
+    if ("status" in answer) return { status: campaignId ? "requested" : "in_review" }
     return { status: "draft", draft: answer }
   } catch (err) {
     return stop(err, ctx.returnTo)

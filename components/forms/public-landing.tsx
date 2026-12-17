@@ -67,7 +67,7 @@ export function PublicLanding({ formRef }: { formRef: PublicFormRef }) {
   }
 
   const { page } = load
-  const lock = publicPageLock(page.notice, viewer, pathname, window.location.search)
+  const lock = publicPageLock(page.notice, viewer, pathname, window.location.search, page.formId)
 
   // A Campaign not registered yet has no form to show.
   if (!page.content) {
@@ -90,6 +90,11 @@ export function PublicLanding({ formRef }: { formRef: PublicFormRef }) {
       {page.notice ? (
         <p role="status" className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900">
           {t(lock.message)}
+          {lock.brandHref ? (
+            <Link href={lock.brandHref} className="ml-2 font-medium underline">
+              {t("forms.applyToBrand")}
+            </Link>
+          ) : null}
         </p>
       ) : null}
       {!lock.locked && signedIn && page.formId ? (
