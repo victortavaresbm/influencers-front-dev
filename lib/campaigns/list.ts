@@ -54,9 +54,12 @@ export function campaignListQuery(input: { query: string; status: StatusFilter; 
   return query
 }
 
-// Every saved Campaign opens in the wizard, which loads it by id.
-export function campaignHref(id: string) {
-  return `/campaigns/create?id=${encodeURIComponent(id)}`
+// A draft opens in the wizard, which loads it by id; a published Campaign
+// opens in its page, with the Creators who asked or are in. Without the
+// status, the wizard, which opens any Campaign.
+export function campaignHref(id: string, status = "DRAFT") {
+  if (status === "DRAFT") return `/campaigns/create?id=${encodeURIComponent(id)}`
+  return `/campaigns/${encodeURIComponent(id)}`
 }
 
 export function rowFromApi(item: CampaignListItem): CampaignRow {
@@ -67,7 +70,7 @@ export function rowFromApi(item: CampaignListItem): CampaignRow {
     status: FROM_API[item.status] ?? "rascunho",
     startDate: item.startDate ?? "",
     endDate: item.endDate ?? "",
-    href: campaignHref(item.id),
+    href: campaignHref(item.id, item.status),
   }
 }
 

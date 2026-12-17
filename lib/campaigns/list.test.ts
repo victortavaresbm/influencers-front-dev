@@ -41,11 +41,17 @@ describe("campaign list", () => {
       status: "em_execucao",
       startDate: "2026-11-20",
       endDate: "2026-12-05",
-      href: "/campaigns/create?id=0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
+      href: "/campaigns/0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
     })
     assert.equal(rows[1].coverUrl, undefined)
     assert.equal(rows[1].endDate, "")
     for (const row of rows) assert.ok(!("participants" in row) && !("creators" in row))
+  })
+
+  it("opens a draft in the wizard and a published Campaign in its page (front#132)", () => {
+    const draft = rowFromApi({ ...page.items[0], status: "DRAFT" })
+    assert.equal(draft.href, "/campaigns/create?id=0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b")
+    assert.equal(rowFromApi({ ...page.items[0], status: "OPEN" }).href, "/campaigns/0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b")
   })
 
   it("leaves q and status out when the Member has not filtered", () => {

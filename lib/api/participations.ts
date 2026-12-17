@@ -74,3 +74,38 @@ export function approveParticipation(request: Request, id: string) {
 export function rejectParticipation(request: Request, id: string) {
   return request<{ id: string; campaignId: string; status: ParticipationStatus }>("POST", decisionPath(id, "reject"))
 }
+
+// Seats taken (participating or waiting for the Vínculo) and the maximum,
+// null when the Campaign has none (CampaignSeats.java).
+export interface CampaignSeats {
+  taken: number
+  max: number | null
+}
+
+export interface CampaignParticipations {
+  items: MarcaParticipation[]
+  seats: CampaignSeats
+}
+
+// Every request and participant of one Campaign, with its seats. 404
+// campaign_not_found when the Campaign is not this Marca's.
+export async function listCampaignParticipations(request: Request, campaignId: string): Promise<CampaignParticipations> {
+  const items: MarcaParticipation[] = []
+  let seats: CampaignSeats = { taken: 0, max: null }
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const result = await request<ParticipationPage & { seats?: CampaignSeats | null }>(
+      "GET",
+      `${MARCA_PARTICIPATIONS}?campaignId=${encodeURIComponent(campaignId)}&page=${page}&size=100`,
+    )
+    items.push(...(result?.items ?? []))
+    if (result?.seats) seats = result.seats
+    if (!result?.hasNext) break
+  }
+  return { items, seats }
+}
+
+// Frees the seat; the Vínculo with the Marca stays. 409
+// participation_invalid_transition outside AWAITING_LINK, SELECTED, PARTICIPATING.
+export function removeParticipation(request: Request, id: string) {
+  return request<{ id: string; campaignId: string; status: ParticipationStatus }>("POST", `${MARCA_PARTICIPATIONS}/${encodeURIComponent(id)}/remove`)
+}
