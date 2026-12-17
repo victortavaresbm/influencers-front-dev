@@ -12,7 +12,6 @@ import { CREATORS, type Creator, type CreatorNetwork } from "@/lib/mock-data/cre
 import { CreatorHeatCard } from "@/components/forms/creator-heat-card"
 import { creatorHeat } from "@/lib/forms/creator-heat"
 import { answerText } from "@/lib/mock-data/forms"
-import { formPublicPath } from "@/lib/forms/brief-check"
 import { useFormStore } from "@/lib/stores/forms"
 import { brandCreatorIds } from "@/lib/discovery/scope"
 import { PeriodFilter } from "@/components/ui/period-filter"
@@ -34,6 +33,7 @@ import { CreatorLegalData } from "@/components/crm/creator-legal-data"
 import { isCreatorUuid } from "@/lib/api/brand-legal-data"
 import { EntryFunnelPanel } from "@/components/crm/entry-funnel-panel"
 import { OnboardingsPanel } from "@/components/crm/onboardings-panel"
+import { ApprovalQueue } from "@/components/crm/approval-queue"
 import { useCreatorStore } from "@/lib/stores/creators"
 import { MembershipBadge, NotTracked } from "@/components/members/membership-badge"
 import { CONTENT_TRACKED_EVENTS } from "@/lib/membership"
@@ -45,7 +45,7 @@ import { useApi } from "@/lib/api/use-api"
 import {
   Plus, ListPlus, Send, UserPlus, FileText, Wallet, MessageSquare, StickyNote,
   Check, X, CheckSquare, Square, Download, Image, Clapperboard, Video, Smartphone, Pencil, Trash2,
-  CircleDot, Radio, AtSign, MousePointerClick, Ticket, ExternalLink, Inbox, BarChart3,
+  CircleDot, Radio, AtSign, MousePointerClick, Ticket, Inbox, BarChart3,
 } from "lucide-react"
 import { VerifiedBadge } from "@/components/ui/verified-badge"
 import { SiInstagram, SiTiktok, SiYoutube } from "react-icons/si"
@@ -152,46 +152,6 @@ const ORIGIN_LABEL = {
   brand_page: "Página da marca",
   organic: "Orgânico",
 } as const
-
-const ORIGIN_SHORT = {
-  invite: "Convite",
-  brand_page: "Pág. marca",
-  organic: "Orgânico",
-} as const
-
-function OriginCell({ creator }: { creator: Creator }) {
-  const organizationId = useAuthStore((state) => state.user?.organizationId)
-  const forms = useFormStore((state) => state.forms)
-  const responses = useFormStore((state) => state.responses)
-  const label = ORIGIN_SHORT[creator.origin]
-  const page = useMemo(() => {
-    if (creator.origin !== "brand_page" || !organizationId) return null
-    const orgForms = forms.filter((form) => form.organizationId === organizationId)
-    const response = responses
-      .filter((item) => item.creatorId === creator.id && orgForms.some((form) => form.id === item.formId))
-      .sort((a, b) => b.submittedAt.localeCompare(a.submittedAt))[0]
-    const fromResponse = response ? orgForms.find((form) => form.id === response.formId) : undefined
-    const brandPage = orgForms.find((form) => form.scope === "brand" && form.status === "publicado")
-    const form = fromResponse ?? brandPage
-    return form ? formPublicPath(form.id) : null
-  }, [creator.id, creator.origin, forms, organizationId, responses])
-
-  if (!page) return <span className="text-xs text-zinc-600">{label}</span>
-
-  return (
-    <a
-      href={page}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={(event) => event.stopPropagation()}
-      className="inline-flex items-center gap-1.5 text-xs text-zinc-600 hover:text-zinc-900"
-      aria-label={`Abrir ${label}`}
-    >
-      {label}
-      <ExternalLink className="size-3 shrink-0" aria-hidden />
-    </a>
-  )
-}
 
 function ProfilePanel({ creator }: { creator: Creator }) {
   const fraudLabel = creator.fraudScore <= 2 ? "Baixo" : creator.fraudScore <= 4 ? "Médio" : "Alto"
@@ -699,6 +659,7 @@ export default function CRMPage() {
   const roles = useMembershipStore((state) => state.roles)
   const [approvedIds] = useState<Set<string>>(new Set())
   const [onboardingId, setOnboardingId] = useState<string | null>(null)
+  const [pendingCount, setPendingCount] = useState(0)
   const [onboardingsVersion, setOnboardingsVersion] = useState(0)
   const { signedIn, marcaId } = useApi()
   const [inviteIds, setInviteIds] = useState<string[] | null>(null)
@@ -790,10 +751,6 @@ export default function CRMPage() {
       })
     : []
 
-  // Approval queue: all creators with pending status in this org's lists
-  const pendingCreators = creators.filter(
-    (c) => allCreatorIds.has(c.id) && c.approvalStatus === "pending" && !approvedIds.has(c.id)
-  )
   const rejectedCreators = creators.filter(
     (c) => allCreatorIds.has(c.id) && c.approvalStatus === "rejected" && !approvedIds.has(c.id)
   )
@@ -891,8 +848,8 @@ export default function CRMPage() {
                     variant="outline"
                     size="icon"
                     aria-label={
-                      pendingCreators.length > 0
-                        ? `Fila de aprovação, ${pendingCreators.length} pendentes`
+                      pendingCount > 0
+                        ? `Fila de aprovação, ${pendingCount} pendentes`
                         : "Fila de aprovação"
                     }
                     aria-pressed={activeTab === "approval"}
@@ -902,9 +859,9 @@ export default function CRMPage() {
                 }
               >
                 <Inbox />
-                {pendingCreators.length > 0 && (
+                {pendingCount > 0 && (
                   <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-semibold leading-none text-white">
-                    {pendingCreators.length}
+                    {pendingCount}
                   </span>
                 )}
               </TooltipTrigger>
@@ -1081,78 +1038,9 @@ export default function CRMPage() {
                 </div>
           </TabsContent>
 
-          {/* Approval Queue */}
-          <TabsContent value="approval" className="space-y-4">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-zinc-800">Aguardando aprovação ({pendingCreators.length})</h3>
-                {pendingCreators.length > 0 && (
-                  <ActionsMenu
-                    items={[
-                      { label: "Aprovar todos", icon: Check, onSelect: () => openApproval(pendingCreators.map((creator) => creator.id), "accept") },
-                      { label: "Recusar todos", icon: X, destructive: true },
-                    ]}
-                  />
-                )}
-              </div>
-              <div className="rounded-xl border border-zinc-200 overflow-x-auto bg-white">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="bg-zinc-50">
-                      {["Creator", "Nicho", "Seguidores", "Engaj.%", "Score", "Contato", "Origem"].map((h) => (
-                        <th key={h} className="py-2.5 px-4 text-xs font-medium text-zinc-500">{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pendingCreators.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="py-10 text-center text-sm text-zinc-400">
-                          Nenhum creator aguardando aprovação.
-                        </td>
-                      </tr>
-                    ) : (
-                      pendingCreators.map((c) => (
-                        <tr
-                          key={c.id}
-                          className="cursor-pointer border-t border-zinc-100 hover:bg-zinc-50"
-                          onClick={() => openProfile(c.id, "profile")}
-                        >
-                          <td className="py-2.5 px-4">
-                            <div className="flex items-center gap-2">
-                              {c.photo ? (
-                                <img src={c.photo} alt={c.name} className="h-8 w-8 rounded-full object-cover shrink-0" onError={(e) => { (e.target as HTMLImageElement).style.display = "none" }} />
-                              ) : (
-                                <div className="h-8 w-8 rounded-full bg-zinc-200 flex items-center justify-center text-xs font-semibold text-zinc-700 shrink-0">{c.avatar}</div>
-                              )}
-                              <div>
-                                <p className="text-sm font-medium text-zinc-900">{c.name}</p>
-                                <p className="text-xs text-zinc-400">{c.handle}</p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <div className="flex gap-1">
-                              {c.niche.slice(0, 2).map((n) => <Badge key={n} variant="outline" className="text-xs capitalize">{n}</Badge>)}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-4 text-sm text-zinc-700">{fmt(c.totalFollowers)}</td>
-                          <td className="py-2.5 px-4 text-sm text-zinc-700">{c.avgEngagement.toFixed(1)}%</td>
-                          <td className="py-2.5 px-4 text-sm text-zinc-700">{c.score}/100</td>
-                          <td className="py-2.5 px-4">
-                            <CreatorContact email={c.email} phone={c.phone} />
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <OriginCell creator={c} />
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
+          {/* Approval Queue: kept mounted so the count shows on the button */}
+          <TabsContent value="approval" keepMounted className="[[hidden]]:hidden">
+            <ApprovalQueue onCount={setPendingCount} onOnboarding={setOnboardingId} />
           </TabsContent>
 
           <TabsContent value="excluded">

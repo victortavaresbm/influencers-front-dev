@@ -195,9 +195,18 @@ export function applicationAnswers(request: Request, id: string) {
 // 409 application_not_pending once the application was decided. Approving also
 // opens the onboarding (409 onboarding_open, brand_suspended, already_linked,
 // member_cannot_be_creator): `onboardingId` is its id; `linkId` is deprecated
-// and always empty, the Final Acceptance opens the Vínculo.
-export function decideApplication(request: Request, id: string, decision: "approve" | "reject") {
-  return request<{ id: string; status: string; onboardingId?: string }>("POST", `/v1/identity/marca/applications/${encodeURIComponent(id)}/${decision}`)
+// and always empty, the Final Acceptance opens the Vínculo. `campaignIds`
+// approves, with the entry, Campaigns asked for in this application (422
+// campaign_not_requested otherwise); an empty list approves the entry alone.
+export function decideApplication(request: Request, id: string, decision: "approve" | "reject", campaignIds?: string[]) {
+  const body = decision === "approve" && campaignIds ? { campaignIds } : undefined
+  return request<{ id: string; status: string; onboardingId?: string }>("POST", `/v1/identity/marca/applications/${encodeURIComponent(id)}/${decision}`, body)
+}
+
+// Every application of the Brand, decided ones included, newest first.
+export async function listMarcaApplications(request: Request) {
+  const result = await request<{ applications: Omit<ReviewedApplication, "score">[] }>("GET", "/v1/identity/marca/applications")
+  return result?.applications ?? []
 }
 
 // How a form did in a period (identity internal/applicationform/performance.go):
