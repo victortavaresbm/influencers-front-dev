@@ -43,6 +43,8 @@ import { PostCard, PostDetailSheet } from "@/components/posts/post-card"
 import { CreatorContact } from "@/components/creators/creator-contact"
 import { MembershipBadge, NotTracked } from "@/components/members/membership-badge"
 import { memberTracksContent, useMembershipStore } from "@/lib/stores/membership"
+import { ServerCampaignDetail } from "@/components/campaigns/server-campaign-detail"
+import { useApi } from "@/lib/api/use-api"
 
 const CREATOR_PHOTOS: Record<string, string> = Object.fromEntries(
   CREATORS.map((c: { id: string; photo: string }) => [c.id, c.photo])
@@ -315,8 +317,11 @@ export default function CampaignDetailPage({ params }: { params: Promise<{ id: s
   const [tab, setTab] = useState("overview")
   const [aiFilter, setAiFilter] = useState<MonitorPost["aiStatus"] | null>(null)
   const [selectedPost, setSelectedPost] = useState<MonitorPost | null>(null)
+  const { signedIn } = useApi()
 
   if (!campaign) {
+    // Not a prototype Campaign: with a real login, the one saved on the server.
+    if (signedIn) return <ServerCampaignDetail id={id} />
     return (
       <div className="flex flex-col flex-1 items-center justify-center">
         <p className="text-zinc-500">{t("pages.notFound")}</p>
