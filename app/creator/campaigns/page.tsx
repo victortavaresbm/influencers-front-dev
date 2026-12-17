@@ -1,5 +1,7 @@
 "use client"
 import { TopBar } from "@/components/layout/top-bar"
+import { RealMyCampaigns } from "@/components/creator/real-my-campaigns"
+import { useApi } from "@/lib/api/use-api"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { useAuthStore } from "@/lib/stores/auth"
 import { creatorFor } from "@/lib/mock-data/creators"
@@ -23,7 +25,25 @@ function statusClass(status: string) {
   return "bg-zinc-100 text-zinc-600"
 }
 
+// Signed in, the requests and participations come from the services; a demo
+// login sees the prototype.
 export default function CreatorCampaignsPage() {
+  const { t } = useI18n()
+  const { signedIn } = useApi()
+  if (signedIn) {
+    return (
+      <div className="flex flex-col flex-1">
+        <TopBar title={t("nav.myCampaigns")} subtitle={t("pages.myCampaigns")} />
+        <div className="p-6">
+          <RealMyCampaigns />
+        </div>
+      </div>
+    )
+  }
+  return <MockCreatorCampaigns />
+}
+
+function MockCreatorCampaigns() {
   const { t } = useI18n()
   const user = useAuthStore((s) => s.user)
   const campaigns = useCampaignStore((s) => s.campaigns)

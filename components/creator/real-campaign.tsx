@@ -8,24 +8,22 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Markdown } from "@/components/ui/markdown"
-import { ApiError } from "@/lib/api/client"
-import { loadCreatorCampaign, participate, type CampaignDetail, type ParticipationStatus } from "@/lib/api/creator-campaigns"
+import {
+  campaignBriefing,
+  campaignLoadIssue,
+  loadCreatorCampaign,
+  participate,
+  participationStatusKey,
+  type CampaignBriefing,
+  type CampaignDetail,
+} from "@/lib/api/creator-campaigns"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { formatDateRangeBR } from "@/lib/dates"
-import { useI18n, type MessageKey } from "@/lib/i18n"
+import { useI18n } from "@/lib/i18n"
 import { formatCents } from "@/lib/sales/sales"
 
 type Load = { status: "loading" } | { status: "ready"; campaign: CampaignDetail } | { status: "failed"; error: unknown }
-
-const STATUS_KEY: Partial<Record<ParticipationStatus, MessageKey>> = {
-  PENDING: "creatorCampaigns.pending",
-  AWAITING_LINK: "forms.campaignRequested",
-  SELECTED: "creatorCampaigns.joined",
-  PARTICIPATING: "creatorCampaigns.joined",
-  REJECTED: "creatorCampaigns.error.refused",
-  REMOVED: "creatorCampaigns.error.refused",
-}
 
 // A Campaign from the services, opened inside its Marca when the Creator is
 // linked (?marca=), else from the showcase. The button follows nextStep:
@@ -60,13 +58,18 @@ export function RealCampaign({ id, marcaId }: { id: string; marcaId: string | nu
 
   if (load.status === "loading") return <TopBar title="…" leading={back} />
   if (load.status === "failed") {
-    const gone = load.error instanceof ApiError && load.error.status === 404
+    // A suspended Marca denies the Campaign: say so; the row stays in the list.
+    const issue = campaignLoadIssue(load.error)
     return (
       <div className="flex flex-1 flex-col">
         <TopBar title="" leading={back} />
         <div className="flex flex-col items-center gap-3 p-16 text-center text-sm text-zinc-500">
-          {gone ? t("creatorCampaigns.unavailable") : apiErrorMessage(t, load.error)}
-          {gone ? null : (
+          {issue === "suspended"
+            ? t("creatorCampaigns.suspended")
+            : issue === "gone"
+              ? t("creatorCampaigns.unavailable")
+              : apiErrorMessage(t, load.error)}
+          {issue !== "retry" ? null : (
             <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
               {t("marca.retry")}
             </Button>
@@ -77,7 +80,8 @@ export function RealCampaign({ id, marcaId }: { id: string; marcaId: string | nu
   }
 
   const { campaign } = load
-  const statusKey = campaign.participationStatus ? STATUS_KEY[campaign.participationStatus] : undefined
+  const status = campaign.participationStatus
+  const briefing = campaignBriefing(campaign)
 
   const join = async () => {
     setBusy(true)
@@ -132,7 +136,12 @@ export function RealCampaign({ id, marcaId }: { id: string; marcaId: string | nu
 
         <Card className="flex items-center justify-between gap-4 border-zinc-900 p-4">
           <p className="text-sm text-zinc-700">
-            {message ?? (statusKey ? t(statusKey) : campaign.nextStep ? null : t("creatorCampaigns.error.closed"))}
+            {message ??
+              (status
+                ? t("creatorCampaigns.status", { status: t(participationStatusKey(status)) })
+                : campaign.nextStep
+                  ? null
+                  : t("creatorCampaigns.error.closed"))}
           </p>
           {campaign.nextStep ? (
             <Button disabled={busy} onClick={join}>
@@ -147,7 +156,37 @@ export function RealCampaign({ id, marcaId }: { id: string; marcaId: string | nu
             <Markdown value={campaign.description} />
           </Card>
         ) : null}
+
+        {briefing ? <BriefingCard briefing={briefing} /> : null}
       </div>
     </div>
+  )
+}
+
+// Sent by the server only to who takes part (SELECTED or PARTICIPATING).
+function BriefingCard({ briefing }: { briefing: CampaignBriefing }) {
+  const { t } = useI18n()
+  const mentions = (briefing.mandatoryMentions ?? []).map((m) => m.handle).filter((h): h is string => !!h)
+  const sections = [
+    { label: t("creatorCampaigns.briefing.do"), items: briefing.doList ?? [] },
+    { label: t("creatorCampaigns.briefing.dont"), items: briefing.dontList ?? [] },
+    { label: t("creatorCampaigns.briefing.categories"), items: briefing.productCategories ?? [] },
+    { label: t("creatorCampaigns.briefing.hashtags"), items: briefing.mandatoryHashtags ?? [] },
+    { label: t("creatorCampaigns.briefing.mentions"), items: mentions },
+  ].filter((section) => section.items.length > 0)
+  return (
+    <Card className="space-y-3 p-4">
+      <p className="text-sm font-semibold text-zinc-900">{t("creatorCampaigns.briefing")}</p>
+      {sections.map((section) => (
+        <div key={section.label}>
+          <p className="mb-1 text-xs text-zinc-400">{section.label}</p>
+          <ul className="list-disc space-y-0.5 pl-4 text-sm text-zinc-700">
+            {section.items.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </Card>
   )
 }

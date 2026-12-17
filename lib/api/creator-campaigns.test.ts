@@ -1,7 +1,21 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError, type HttpMethod } from "./client"
-import { listOpportunities, loadCreatorCampaign, participate, type CampaignDetail, type RequestIn } from "./creator-campaigns"
+import {
+  campaignBriefing,
+  campaignLoadIssue,
+  leaveAction,
+  leaveParticipation,
+  listMyParticipations,
+  listOpportunities,
+  loadCreatorCampaign,
+  participate,
+  participationHref,
+  participationStatusKey,
+  type CampaignDetail,
+  type ParticipationStatus,
+  type RequestIn,
+} from "./creator-campaigns"
 
 const PUBLIC = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a01"
 const PRIVATE = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a02"
@@ -132,5 +146,117 @@ describe("Campanhas reais do Creator", () => {
     assert.equal((await loadCreatorCampaign(requestIn, PRIVATE, BRAND_A)).visibility, "PRIVATE")
     assert.equal((await loadCreatorCampaign(requestIn, PUBLIC, null)).visibility, "PUBLIC")
     assert.deepEqual(calls.map((c) => c.marcaId), [BRAND_A, null])
+  })
+})
+
+const BRAND_C = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4b03"
+const MINE = "/v1/gamification/me/participations"
+const row = (id: string, status: ParticipationStatus, over: object = {}) => ({
+  id,
+  campaignId: PUBLIC,
+  campaignName: "Verão",
+  brandId: BRAND_A,
+  brandName: "Marca A",
+  status,
+  updatedAt: "2026-12-17T12:00:00Z",
+  ...over,
+})
+
+describe("Minhas Campanhas do Creator", () => {
+  it("mostra Aguardando aprovação, Aguardando entrada na Marca, Selecionado e Participando", async () => {
+    const { calls, requestIn } = fake({
+      [`me GET ${MINE}`]: {
+        items: [row("p1", "PENDING"), row("p2", "AWAITING_LINK"), row("p3", "SELECTED"), row("p4", "PARTICIPATING")],
+      },
+    })
+
+    const result = await listMyParticipations(requestIn(null))
+
+    assert.deepEqual(result.current.map((p) => participationStatusKey(p.status)), [
+      "creatorCampaigns.status.pending",
+      "creatorCampaigns.status.awaitingLink",
+      "creatorCampaigns.status.selected",
+      "creatorCampaigns.status.participating",
+    ])
+    assert.deepEqual(result.history, [])
+    assert.deepEqual(calls, [{ marcaId: null, method: "GET", path: MINE }])
+  })
+
+  it("briefing aparece só para quem participa", async () => {
+    const briefing = { doList: ["Mostrar o produto"], dontList: [], mandatoryHashtags: ["#verao"] }
+    const { requestIn } = fake({
+      [`${BRAND_A} GET /v1/gamification/creator/campaigns/${PUBLIC}`]: detail({ participationStatus: "SELECTED", briefing }),
+      [`${BRAND_A} GET /v1/gamification/creator/campaigns/${PRIVATE}`]: detail({ id: PRIVATE, participationStatus: "PENDING", briefing: null }),
+    })
+
+    const joined = await loadCreatorCampaign(requestIn, PUBLIC, BRAND_A)
+    const waiting = await loadCreatorCampaign(requestIn, PRIVATE, BRAND_A)
+
+    assert.deepEqual(campaignBriefing(joined), briefing)
+    assert.equal(campaignBriefing(waiting), null)
+    assert.equal(campaignBriefing(detail({ participationStatus: "SELECTED", briefing: { doList: [], dontList: [] } })), null)
+  })
+
+  it("desistir e sair pedem confirmação e atualizam a lista", async () => {
+    const { calls, requestIn } = fake({
+      [`me POST ${MINE}/p1/leave`]: { id: "p1", campaignId: PUBLIC, status: "WITHDRAWN" },
+      [`me GET ${MINE}`]: { items: [row("p1", "WITHDRAWN"), row("p2", "PARTICIPATING")] },
+    })
+
+    assert.deepEqual(leaveAction("PENDING"), { label: "creatorCampaigns.withdraw", confirm: "creatorCampaigns.withdrawConfirm" })
+    assert.deepEqual(leaveAction("AWAITING_LINK"), { label: "creatorCampaigns.withdraw", confirm: "creatorCampaigns.withdrawConfirm" })
+    assert.deepEqual(leaveAction("SELECTED"), { label: "creatorCampaigns.leave", confirm: "creatorCampaigns.leaveConfirm" })
+    assert.deepEqual(leaveAction("PARTICIPATING"), { label: "creatorCampaigns.leave", confirm: "creatorCampaigns.leaveConfirm" })
+    assert.equal(leaveAction("REJECTED"), null)
+
+    const result = await leaveParticipation(requestIn(null), "p1")
+
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.path}`), [`POST ${MINE}/p1/leave`, `GET ${MINE}`])
+    assert.deepEqual(result.current.map((p) => p.id), ["p2"])
+    assert.deepEqual(result.history.map((p) => [p.id, p.status]), [["p1", "WITHDRAWN"]])
+  })
+
+  it("recusado, removido e encerrado aparecem no histórico", async () => {
+    const { requestIn } = fake({
+      [`me GET ${MINE}`]: {
+        items: [
+          row("p1", "REJECTED"),
+          row("p2", "SELECTED", { brandId: BRAND_B }),
+          row("p3", "REMOVED"),
+          row("p4", "CLOSED", { brandId: BRAND_C, brandName: null }),
+          row("p5", "LEFT"),
+          row("p6", "LINK_ENDED"),
+        ],
+      },
+    })
+
+    const result = await listMyParticipations(requestIn(null))
+
+    assert.deepEqual(result.current.map((p) => p.id), ["p2"])
+    assert.deepEqual(result.history.map((p) => p.id), ["p1", "p3", "p4", "p5", "p6"])
+    assert.deepEqual(result.history.map((p) => participationStatusKey(p.status)).slice(0, 3), [
+      "creatorCampaigns.status.rejected",
+      "creatorCampaigns.status.removed",
+      "creatorCampaigns.status.closed",
+    ])
+  })
+
+  it("abre a participação pela Marca quando há Vínculo, senão pela vitrine", () => {
+    const linked = new Set([BRAND_A])
+
+    assert.equal(participationHref(row("p1", "SELECTED"), linked), `/creator/campaigns/${PUBLIC}?marca=${BRAND_A}`)
+    assert.equal(participationHref(row("p2", "AWAITING_LINK", { brandId: BRAND_B }), linked), `/creator/campaigns/${PUBLIC}`)
+  })
+
+  it("Marca suspensa nega o detalhe com aviso próprio", async () => {
+    const { requestIn } = fake({
+      [`${BRAND_A} GET /v1/gamification/creator/campaigns/${PUBLIC}`]: new ApiError(403, "brand_suspended"),
+    })
+
+    const error = await loadCreatorCampaign(requestIn, PUBLIC, BRAND_A).catch((e: unknown) => e)
+
+    assert.equal(campaignLoadIssue(error), "suspended")
+    assert.equal(campaignLoadIssue(new ApiError(404, "campaign_not_found")), "gone")
+    assert.equal(campaignLoadIssue(new ApiError(503, "upstream_unavailable")), "retry")
   })
 })
