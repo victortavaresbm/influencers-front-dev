@@ -35,8 +35,22 @@ import {
   type SearchResponse,
   type Share,
 } from "@/lib/meta-discovery/api"
+import {
+  NETWORKS,
+  NOTICE_TEXT,
+  filtersFor,
+  priceLabel,
+  searchBody,
+  searchProblem,
+  switchNetwork,
+  youtubeNotices,
+  type SearchNetwork,
+} from "@/lib/meta-discovery/network"
+import type { YouTubeConnection } from "@/lib/meta-discovery/youtube"
 
-type Err = { code: string; detail: string } | null
+const PRICES_PATH = "/v1/finance/marca/coin-prices"
+
+type Err = { code: string; detail: string; action?: "settings" } | null
 
 const FOLLOWER_TIERS = [0, 2000, 10000, 50000, 100000, 500000, 1000000]
 
@@ -53,6 +67,9 @@ interface Form {
   audienceAgeBucket: string
   audienceGender: string
   verifiedOnly: boolean
+  minAvgViews: string
+  minEngagement: string
+  language: string
 }
 
 const EMPTY: Form = {
@@ -68,7 +85,14 @@ const EMPTY: Form = {
   audienceAgeBucket: "",
   audienceGender: "",
   verifiedOnly: false,
+  minAvgViews: "",
+  minEngagement: "",
+  language: "",
 }
+
+// Form fields only one network has; switching drops the other network's.
+const META_ONLY_FIELDS: (keyof Form)[] = ["states", "gender", "ageBucket", "audienceCountries", "audienceAgeBucket", "audienceGender", "verifiedOnly"]
+const YOUTUBE_ONLY_FIELDS: (keyof Form)[] = ["minAvgViews", "minEngagement", "language"]
 
 const list = (s: string) =>
   s
@@ -90,6 +114,10 @@ function toFilters(f: Form): CreatorFilters {
   if (f.audienceAgeBucket) out.audienceAgeBucket = f.audienceAgeBucket as AgeBucket
   if (f.audienceGender) out.audienceGender = f.audienceGender
   if (f.verifiedOnly) out.verifiedOnly = true
+  if (f.minAvgViews) out.minAvgViews = Number(f.minAvgViews)
+  // The form takes a percentage; the API takes a fraction (0.03 is 3%).
+  if (f.minEngagement) out.minEngagement = Number(f.minEngagement) / 100
+  if (f.language.trim()) out.language = f.language.trim().toLowerCase()
   return out
 }
 
@@ -100,7 +128,10 @@ const selectClass = "h-8 w-full rounded-lg border border-input bg-background px-
 // quota while the Marca is a lead.
 export function MetaDiscoveryScreen() {
   const { signedIn, marcaId, request } = useApi()
+  const [network, setNetwork] = useState<SearchNetwork>("instagram")
   const [conn, setConn] = useState<InstagramConnection | null>(null)
+  const [ytConn, setYtConn] = useState<YouTubeConnection | null>(null)
+  const [prices, setPrices] = useState<Record<string, number>>({})
   const [connErr, setConnErr] = useState<Err>(null)
   const [form, setForm] = useState<Form>(EMPTY)
   const [sent, setSent] = useState<CreatorFilters | null>(null)
@@ -119,6 +150,11 @@ export function MetaDiscoveryScreen() {
       },
       (e) => setConnErr(describeError(e))
     )
+    request<YouTubeConnection>("GET", `${SL}/youtube/connection`).then(setYtConn, () => {})
+    request<{ prices: { action: string; priceCoins: number }[] }>("GET", PRICES_PATH).then(
+      (res) => setPrices(Object.fromEntries((res.prices ?? []).map((p) => [p.action, p.priceCoins]))),
+      () => {}
+    )
     // Only a Marca lead has a free quota; anything else waits for the first paid call.
     fetchFreeQuota(request).then(
       (q) => setBalance((b) => b ?? q),
@@ -128,16 +164,28 @@ export function MetaDiscoveryScreen() {
 
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }))
 
+  const pick = (to: SearchNetwork) => {
+    if (to === network) return
+    const next = switchNetwork({ network, filters: toFilters(form), creators: pages }, to)
+    const drop = to === "youtube" ? META_ONLY_FIELDS : YOUTUBE_ONLY_FIELDS
+    setForm((f) => ({ ...f, ...Object.fromEntries(drop.map((k) => [k, EMPTY[k]])) }))
+    setNetwork(next.network)
+    setPages([])
+    setSent(null)
+    setErr(null)
+  }
+
   const run = async (filters: CreatorFilters, cursor?: string) => {
     setSearching(true)
     setErr(null)
     try {
-      const page = await request<SearchResponse>("POST", `${SL}/creators/search`, cursor ? { filters, cursor } : { filters })
+      const page = await request<SearchResponse>("POST", `${SL}/creators/search`, searchBody(network, filters, cursor))
       setPages((prev) => (cursor ? [...prev, page] : [page]))
       setBalance(balanceOf(page))
       setSent(filters)
     } catch (e) {
-      setErr(describeError(e))
+      const problem = searchProblem(e)
+      setErr(problem ? { code: describeError(e).code, detail: problem.message, action: problem.action } : describeError(e))
       // The server says no searches are left; mirror it so the search locks.
       if (isFreeQuotaExhausted(e)) setBalance((b) => (b?.kind === "quota" ? { ...b, searchesLeft: 0 } : b))
     } finally {
@@ -147,7 +195,10 @@ export function MetaDiscoveryScreen() {
 
   const onQuota = balance?.kind === "quota"
   const quotaOut = onQuota && balance.searchesLeft === 0
-  const cost = onQuota ? "gasta cota grátis" : "cobra coins"
+  const price = priceLabel(prices, network)
+  const cost = onQuota ? "gasta cota grátis" : price ? `cobra ${price}` : "cobra coins"
+  const isYouTube = network === "youtube"
+  const notices = isYouTube ? youtubeNotices(filtersFor("youtube", toFilters(form))) : []
   const creators = pages.flatMap((p) => p.creators)
   const last = pages.at(-1)
   const blocked = !signedIn
@@ -160,7 +211,9 @@ export function MetaDiscoveryScreen() {
     <div className="flex min-h-screen flex-1 flex-col">
       <TopBar title="Descoberta · Meta (real)" subtitle="Creator Marketplace via social-listening" />
       <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-white px-6 py-2 text-xs text-zinc-600">
-        {conn ? (
+        {isYouTube ? (
+          <span>YouTube: {ytConn?.status === "connected" ? (ytConn.username ?? "conectado") : "não conectado"}</span>
+        ) : conn ? (
           <>
             <span>Instagram: {conn.username ? `@${conn.username}` : "não conectado"}</span>
             <Badge variant={conn.discovery.status === "available" ? "secondary" : "destructive"}>
@@ -185,7 +238,7 @@ export function MetaDiscoveryScreen() {
           <DemoCall size="sm" />
         </div>
       )}
-      {conn?.discovery.instruction && (
+      {!isYouTube && conn?.discovery.instruction && (
         <p className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-800">{conn.discovery.instruction}</p>
       )}
 
@@ -197,17 +250,26 @@ export function MetaDiscoveryScreen() {
             void run(toFilters(form))
           }}
         >
+          <div role="group" aria-label="Rede" className="flex gap-1">
+            {NETWORKS.map((n) => (
+              <Button key={n.id} type="button" size="sm" variant={network === n.id ? "default" : "outline"} aria-pressed={network === n.id} onClick={() => pick(n.id)}>
+                {n.label}
+              </Button>
+            ))}
+          </div>
           <Field label="Texto livre">
             <Input value={form.text} onChange={(e) => set("text", e.target.value)} placeholder="moda, skincare…" />
           </Field>
-          <Field label="Países do creator (ISO, vírgula)">
+          <Field label={`Países do creator (ISO, vírgula)${notices.includes("countries") ? ` · ${NOTICE_TEXT}` : ""}`}>
             <Input value={form.countries} onChange={(e) => set("countries", e.target.value)} placeholder="BR,PT" />
           </Field>
-          <Field label="Estados (exige 1 país)">
-            <Input value={form.states} onChange={(e) => set("states", e.target.value)} placeholder="São Paulo" />
-          </Field>
+          {!isYouTube && (
+            <Field label="Estados (exige 1 país)">
+              <Input value={form.states} onChange={(e) => set("states", e.target.value)} placeholder="São Paulo" />
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Seguidores mín.">
+            <Field label={isYouTube ? "Inscritos mín." : "Seguidores mín."}>
               <select className={selectClass} value={form.minFollowers} onChange={(e) => set("minFollowers", e.target.value)}>
                 <option value="">—</option>
                 {FOLLOWER_TIERS.map((n) => (
@@ -217,7 +279,7 @@ export function MetaDiscoveryScreen() {
                 ))}
               </select>
             </Field>
-            <Field label="Seguidores máx.">
+            <Field label={isYouTube ? "Inscritos máx." : "Seguidores máx."}>
               <select className={selectClass} value={form.maxFollowers} onChange={(e) => set("maxFollowers", e.target.value)}>
                 <option value="">—</option>
                 {FOLLOWER_TIERS.slice(1).map((n) => (
@@ -228,9 +290,26 @@ export function MetaDiscoveryScreen() {
               </select>
             </Field>
           </div>
-          <Field label="Interesses (até 5, vírgula)">
+          {notices.includes("followers") && <p className="text-xs text-amber-700">Inscritos: {NOTICE_TEXT}.</p>}
+          <Field label={`Interesses (até 5, vírgula)${notices.includes("interests") ? ` · ${NOTICE_TEXT}` : ""}`}>
             <Input value={form.interests} onChange={(e) => set("interests", e.target.value)} placeholder="BEAUTY,FASHION" />
           </Field>
+          {isYouTube && (
+            <>
+              <Field label="Views médios mín.">
+                <Input type="number" min={0} value={form.minAvgViews} onChange={(e) => set("minAvgViews", e.target.value)} placeholder="10000" />
+              </Field>
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="Engajamento mín. (%)">
+                  <Input type="number" min={0} step="0.1" value={form.minEngagement} onChange={(e) => set("minEngagement", e.target.value)} placeholder="3" />
+                </Field>
+                <Field label="Idioma (ISO 639-1)">
+                  <Input value={form.language} onChange={(e) => set("language", e.target.value)} placeholder="pt" />
+                </Field>
+              </div>
+            </>
+          )}
+          {!isYouTube && (<>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Gênero">
               <Input value={form.gender} onChange={(e) => set("gender", e.target.value)} placeholder="female" />
@@ -255,6 +334,7 @@ export function MetaDiscoveryScreen() {
             <input type="checkbox" checked={form.verifiedOnly} onChange={(e) => set("verifiedOnly", e.target.checked)} />
             Só verificados
           </label>
+          </>)}
           <div className="flex gap-2 pt-1">
             <Button type="submit" className="flex-1" disabled={!!blocked || searching || quotaOut}>
               {searching ? <Loader2 className="animate-spin" /> : <Search />}
@@ -279,7 +359,7 @@ export function MetaDiscoveryScreen() {
           {err && <ErrorBox err={err} />}
           {last && (
             <p className="text-xs text-zinc-500">
-              {creators.length} creators em {pages.length} página(s) · última página gerada pela Meta em{" "}
+              {creators.length} {isYouTube ? "canais" : "creators"} em {pages.length} página(s) · última página gerada {isYouTube ? "pelo YouTube" : "pela Meta"} em{" "}
               {formatDateTime(last.fetchedAt)}
             </p>
           )}
@@ -287,29 +367,33 @@ export function MetaDiscoveryScreen() {
             <p className="text-sm text-zinc-500">Preencha os filtros e busque. Cada página entregue {cost}, mesmo do cache.</p>
           )}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {creators.map((c) => (
-              <Card key={`${c.id}-${c.username}`} className="cursor-pointer p-4 transition-colors hover:bg-zinc-50" onClick={() => setOpen(c)}>
-                <div className="flex items-center gap-3">
-                  <Image src={c.pictureUrl} alt="" width={48} height={48} className="size-12 shrink-0 rounded-full bg-zinc-200 object-cover" />
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-1 truncate text-sm font-semibold text-zinc-900">
-                      @{c.username} {c.verified && <BadgeCheck size={14} className="text-sky-500" />}
-                    </p>
-                    <p className="truncate text-xs text-zinc-500">
-                      {formatNumber(c.followers)} seguidores · {c.country || "—"} · {c.category || "—"}
-                    </p>
+            {creators.map((c) =>
+              c.network === "youtube" ? (
+                <YouTubeCard key={c.id} c={c} />
+              ) : (
+                <Card key={`${c.id}-${c.username}`} className="cursor-pointer p-4 transition-colors hover:bg-zinc-50" onClick={() => setOpen(c)}>
+                  <div className="flex items-center gap-3">
+                    <Image src={c.pictureUrl} alt="" width={48} height={48} className="size-12 shrink-0 rounded-full bg-zinc-200 object-cover" />
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1 truncate text-sm font-semibold text-zinc-900">
+                        @{c.username} {c.verified && <BadgeCheck size={14} className="text-sky-500" />}
+                      </p>
+                      <p className="truncate text-xs text-zinc-500">
+                        {formatNumber(c.followers)} seguidores · {c.country || "—"} · {c.category || "—"}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-1">
-                  <Badge variant={c.onboarded ? "secondary" : "outline"}>{c.onboarded ? "No Marketplace" : "Fora do Marketplace"}</Badge>
-                  {c.badges.map((b) => (
-                    <Badge key={b} variant="outline">
-                      {b}
-                    </Badge>
-                  ))}
-                </div>
-              </Card>
-            ))}
+                  <div className="mt-3 flex flex-wrap gap-1">
+                    <Badge variant={c.onboarded ? "secondary" : "outline"}>{c.onboarded ? "No Marketplace" : "Fora do Marketplace"}</Badge>
+                    {c.badges.map((b) => (
+                      <Badge key={b} variant="outline">
+                        {b}
+                      </Badge>
+                    ))}
+                  </div>
+                </Card>
+              )
+            )}
           </div>
           {last?.nextCursor && sent && (
             <Button variant="outline" disabled={searching || quotaOut} onClick={() => run(sent, last.nextCursor)}>
@@ -540,11 +624,47 @@ function Media({ title, items }: { title: string; items: { id: string; permalink
   )
 }
 
+function YouTubeCard({ c }: { c: CreatorSummary }) {
+  return (
+    <Card className="p-4">
+      <div className="flex items-center gap-3">
+        <Image src={c.pictureUrl} alt="" width={48} height={48} className="size-12 shrink-0 rounded-full bg-zinc-200 object-cover" />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-zinc-900">{c.username}</p>
+          <p className="truncate text-xs text-zinc-500">
+            {c.subscribersHidden || c.subscribers === undefined ? "Inscritos ocultos" : `${formatNumber(c.subscribers)} inscritos`} · {c.country || "—"}
+          </p>
+        </div>
+      </div>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <Stat label="Views" value={c.views !== undefined ? formatNumber(c.views) : "—"} />
+        <Stat label="Vídeos" value={c.videoCount !== undefined ? formatNumber(c.videoCount) : "—"} />
+        <Stat label="Engajamento" value={c.engagementRate !== undefined ? `${(c.engagementRate * 100).toFixed(1)}%` : "—"} />
+      </div>
+      {c.avgViews !== undefined && <p className="mt-2 text-xs text-zinc-500">Views médios: {formatNumber(c.avgViews)} · engajamento calculado pela Plataforma</p>}
+      {!!c.topics?.length && (
+        <div className="mt-2 flex flex-wrap gap-1">
+          {c.topics.map((t) => (
+            <Badge key={t} variant="outline">
+              {t}
+            </Badge>
+          ))}
+        </div>
+      )}
+    </Card>
+  )
+}
+
 function ErrorBox({ err }: { err: NonNullable<Err> }) {
   return (
     <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
       <span className="font-mono text-xs">{err.code}</span>
       <p>{err.detail}</p>
+      {err.action === "settings" && (
+        <Link href="/settings" className="mt-1 inline-block underline">
+          Ir para Configurações
+        </Link>
+      )}
     </div>
   )
 }

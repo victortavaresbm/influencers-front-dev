@@ -47,6 +47,10 @@ export interface CreatorFilters {
   minEngagedAccounts?: number
   maxEngagedAccounts?: number
   verifiedOnly?: boolean
+  // YouTube only.
+  minAvgViews?: number
+  minEngagement?: number
+  language?: string
 }
 
 export interface CreatorSummary {
@@ -59,6 +63,15 @@ export interface CreatorSummary {
   followers: number
   badges: string[]
   onboarded: boolean
+  // YouTube channels only (network is absent on Instagram creators).
+  network?: "youtube"
+  subscribers?: number
+  subscribersHidden?: boolean
+  views?: number
+  videoCount?: number
+  avgViews?: number
+  engagementRate?: number
+  topics?: string[]
 }
 
 // What a paid call leaves: a Marca lead (Plano brand_lead) gets freeQuota and
