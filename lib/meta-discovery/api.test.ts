@@ -1,7 +1,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { apiFetch, type ApiContext } from "../api/client"
-import { FREE_QUOTA_PATH, SL, balanceLabel, balanceOf, describeError, fetchFreeQuota, isFreeQuotaExhausted, type SearchResponse } from "./api"
+import { FREE_QUOTA_PATH, SL, balanceLabel, formatNumber, balanceOf, describeError, fetchFreeQuota, isFreeQuotaExhausted, type SearchResponse } from "./api"
 
 const MARCA = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 const ctx: ApiContext = { baseUrl: "https://api.example.com", token: "tok", marcaId: MARCA }
@@ -55,5 +55,22 @@ describe("free quota", () => {
   it("cota zerada mostra zero, não some", () => {
     assert.equal(balanceLabel({ kind: "quota", searchesLeft: 0, profilesLeft: 0 }), "0 pesquisas · 0 perfis grátis")
     assert.equal(balanceLabel({ kind: "quota", searchesLeft: 1, profilesLeft: 1 }), "1 pesquisa · 1 perfil grátis")
+  })
+})
+
+describe("QA do YouTube: cota e números", () => {
+  it("Marca que paga coins não recebe saldo de cota grátis", async () => {
+    const { impl } = gateway(200, { searchesLeft: 10, profilesLeft: 10, plan: "brand_pro" })
+    const balance = await fetchFreeQuota((method, path, body) => apiFetch(ctx, method, path, body, impl))
+    assert.equal(balance, null)
+    const empty = gateway(200, { searchesLeft: 0, profilesLeft: 0, plan: "" })
+    assert.equal(await fetchFreeQuota((m, p, b) => apiFetch(ctx, m, p, b, empty.impl)), null)
+  })
+
+  it("formatNumber usa um só formato: inteiro abaixo de mil, compacto a partir de mil", () => {
+    assert.equal(formatNumber(999), "999")
+    assert.equal(formatNumber(3700), "3,7\u00a0mil")
+    assert.equal(formatNumber(12700), "12,7\u00a0mil")
+    assert.equal(formatNumber(1_500_000), "1,5\u00a0mi")
   })
 })

@@ -55,6 +55,7 @@ export interface CreatorFilters {
 
 export interface CreatorSummary {
   id: string
+  // Instagram: the @username. YouTube: the @handle (the title when the channel has none).
   username: string
   pictureUrl: string
   verified: boolean
@@ -65,6 +66,8 @@ export interface CreatorSummary {
   onboarded: boolean
   // YouTube channels only (network is absent on Instagram creators).
   network?: "youtube"
+  // The channel title.
+  displayName?: string
   subscribers?: number
   subscribersHidden?: boolean
   views?: number
@@ -106,8 +109,11 @@ export function balanceLabel(b: Balance): string {
 export type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
 
 // Owner or manager only; a released Marca has no free quota to show.
-export async function fetchFreeQuota(request: Request): Promise<Balance> {
+// The quota counts only on the brand_lead Plan; on any other Plan the call
+// answers anyway, but discovery charges coins, so there is no quota to show.
+export async function fetchFreeQuota(request: Request): Promise<Balance | null> {
   const q = await request<FreeQuota & { plan: string }>("GET", FREE_QUOTA_PATH)
+  if (q.plan !== "brand_lead") return null
   return { kind: "quota", searchesLeft: q.searchesLeft, profilesLeft: q.profilesLeft }
 }
 
@@ -213,7 +219,7 @@ const KNOWN: Record<string, string> = {
 }
 
 export function formatNumber(n: number) {
-  return new Intl.NumberFormat("pt-BR", { notation: n >= 10000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(n)
+  return new Intl.NumberFormat("pt-BR", { notation: n >= 1000 ? "compact" : "standard", maximumFractionDigits: 1 }).format(n)
 }
 
 export function formatDateTime(iso: string) {

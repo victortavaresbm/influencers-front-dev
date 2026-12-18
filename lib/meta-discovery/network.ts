@@ -1,7 +1,7 @@
 // Network choice of the Creators Search: one network per search, each with its
 // own filters, price action and problems. Pure, so it runs under `node --test`.
 import { ApiError } from "../api/client"
-import type { CreatorFilters } from "./api"
+import type { Balance, CreatorFilters } from "./api"
 
 export type SearchNetwork = "instagram" | "youtube"
 export const NETWORKS: { id: SearchNetwork; label: string }[] = [
@@ -99,4 +99,27 @@ export function searchProblem(err: unknown, timeZone?: string): SearchProblem | 
     default:
       return null
   }
+}
+
+export const PROFILE_PRICE_ACTION: Partial<Record<SearchNetwork, string>> = {
+  youtube: "youtube_creator_profile_open",
+}
+
+export function discoveryTitle(network: SearchNetwork) {
+  return network === "youtube" ? "Descoberta · YouTube (real)" : "Descoberta · Meta (real)"
+}
+
+// What a page costs. The free quota shows only once the server has said the
+// Marca is on it; until then (or on any paid Plan) it is coins.
+export function searchCost(balance: Balance | null, prices: Record<string, number>, network: SearchNetwork) {
+  if (balance?.kind === "quota") return "gasta cota grátis"
+  const price = priceLabel(prices, network)
+  return price ? `cobra ${price}` : "cobra coins"
+}
+
+export function profileCost(onQuota: boolean, prices: Record<string, number>, network: SearchNetwork = "youtube") {
+  if (onQuota) return "gasta 1 perfil grátis"
+  const action = PROFILE_PRICE_ACTION[network]
+  const price = action ? prices[action] : undefined
+  return price === undefined ? "cobra coins" : `cobra ${price} coins`
 }

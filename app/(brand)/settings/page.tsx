@@ -11,6 +11,7 @@ import { startCircleThemeTransition } from "@/components/lightswind/toggle-theme
 import { usePreferencesStore, type Locale, type Theme } from "@/lib/stores/preferences"
 import { CreatorLevelsPanel } from "@/components/settings/creator-levels-panel"
 import { ScoringRulesPanel } from "@/components/settings/scoring-rules-panel"
+import { genericIntegrations } from "@/lib/settings/integrations"
 import { StoreIntegrations } from "@/components/settings/store-integrations"
 import { CreatorSocialAccounts } from "@/components/settings/creator-social-accounts"
 import { InstagramIntegration } from "@/components/meta-discovery/instagram-integration"
@@ -179,7 +180,7 @@ export default function SettingsPage() {
               <CreatorSocialAccounts />
             ) : (
             <div className="grid gap-3 sm:grid-cols-2">
-              {INTEGRATIONS.map((item) => {
+              {genericIntegrations(INTEGRATIONS, role).map((item) => {
                 const Icon = item.icon
                 const isConnected = connected.includes(item.id)
                 return (
