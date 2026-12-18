@@ -44,7 +44,12 @@ export function YouTubeCallback() {
       <Card className="w-full max-w-md p-6">
         <h1 className="text-base font-semibold text-zinc-900">Conectando YouTube</h1>
         {!signedIn || !marcaId ? (
-          <p className="mt-2 text-sm text-zinc-500">Aguardando sessão real e Marca ativa…</p>
+          <div className="mt-2 space-y-3">
+            <p className="text-sm text-zinc-500">Aguardando sessão real e Marca ativa…</p>
+            <Button variant="outline" render={<Link href="/settings" />}>
+              Voltar para Configurações
+            </Button>
+          </div>
         ) : state.kind === "working" ? (
           <p className="mt-2 text-sm text-zinc-500">Finalizando login com o Google…</p>
         ) : (

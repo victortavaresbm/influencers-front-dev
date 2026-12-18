@@ -31,6 +31,7 @@ const MESSAGES: Record<string, string> = {
   oauth_state_used: "Esse login já foi usado. Volte às Configurações e conecte de novo.",
   oauth_state_missing: "O login não pôde ser confirmado. Volte às Configurações e conecte de novo.",
   oauth_state_mismatch: "O login não pôde ser confirmado. Volte às Configurações e conecte de novo.",
+  forbidden: "Só o dono ou um gerente da Marca pode conectar o YouTube.",
   network_not_supported: "A conexão com o YouTube ainda não está disponível.",
 }
 

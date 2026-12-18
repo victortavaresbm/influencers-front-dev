@@ -5,11 +5,11 @@ import { YOUTUBE_CALLBACK_PATH, youtubeCallbackBody, youtubeConnectError, youtub
 
 describe("youtube brand connection", () => {
   it("maps youtube problem codes to messages", () => {
-    const codes = ["youtube_login_cancelled", "youtube_scopes_missing", "youtube_channel_missing", "oauth_state_expired"]
+    const codes = ["forbidden", "youtube_login_cancelled", "youtube_scopes_missing", "youtube_channel_missing", "oauth_state_expired"]
     const messages = codes.map((code) => youtubeConnectError(new ApiError(400, code)))
     for (const m of messages) assert.ok(m && m.length > 10)
     assert.equal(new Set(messages).size, codes.length)
-    assert.match(messages[2]!, /canal/i)
+    assert.match(messages[3]!, /canal/i)
   })
 
   it("falls back to null for codes without a dedicated message", () => {
