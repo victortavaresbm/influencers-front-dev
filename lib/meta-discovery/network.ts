@@ -94,6 +94,8 @@ export function searchProblem(err: unknown, timeZone?: string): SearchProblem | 
       return { message: at ? `A cota diária do YouTube acabou. A busca volta às ${at}.` : "A cota diária do YouTube acabou. Tente amanhã." }
     case "discovery_rate_limited":
       return { message: at ? `Limite de buscas da Marca atingido. Tente depois de ${at}.` : "Limite de buscas da Marca atingido. Tente mais tarde." }
+    case "invalid_filter":
+      return { message: "Algum filtro não vale nesta rede. Remova-o e busque de novo." }
     default:
       return null
   }

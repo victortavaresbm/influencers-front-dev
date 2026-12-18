@@ -4,6 +4,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { BadgeCheck, Coins, Loader2, RefreshCw, Search } from "lucide-react"
 import { DemoCall } from "@/components/brand/lead-access"
+import { ChannelAvatar } from "@/components/meta-discovery/channel-avatar"
 import { TopBar } from "@/components/layout/top-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -628,7 +629,7 @@ function YouTubeCard({ c }: { c: CreatorSummary }) {
   return (
     <Card className="p-4">
       <div className="flex items-center gap-3">
-        <Image src={c.pictureUrl} alt="" width={48} height={48} className="size-12 shrink-0 rounded-full bg-zinc-200 object-cover" />
+        <ChannelAvatar url={c.pictureUrl} />
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-zinc-900">{c.username}</p>
           <p className="truncate text-xs text-zinc-500">
@@ -639,7 +640,7 @@ function YouTubeCard({ c }: { c: CreatorSummary }) {
       <div className="mt-3 grid grid-cols-3 gap-2">
         <Stat label="Views" value={c.views !== undefined ? formatNumber(c.views) : "—"} />
         <Stat label="Vídeos" value={c.videoCount !== undefined ? formatNumber(c.videoCount) : "—"} />
-        <Stat label="Engajamento" value={c.engagementRate !== undefined ? `${(c.engagementRate * 100).toFixed(1)}%` : "—"} />
+        <Stat label="Engajamento" value={c.engagementRate !== undefined ? `${(c.engagementRate * 100).toFixed(1)}%` : "não medido"} />
       </div>
       {c.avgViews !== undefined && <p className="mt-2 text-xs text-zinc-500">Views médios: {formatNumber(c.avgViews)} · engajamento calculado pela Plataforma</p>}
       {!!c.topics?.length && (

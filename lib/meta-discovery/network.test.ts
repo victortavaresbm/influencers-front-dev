@@ -77,7 +77,8 @@ describe("search problems", () => {
 
   it("keeps working when retryAt is missing and ignores other codes", () => {
     assert.ok(searchProblem(problem(503, "youtube_quota_exhausted"), "UTC"))
-    assert.equal(searchProblem(problem(400, "invalid_filter"), "UTC"), null)
+    assert.match(searchProblem(problem(400, "invalid_filter"), "UTC")!.message, /filtro/)
+    assert.equal(searchProblem(problem(400, "invalid_request"), "UTC"), null)
     assert.equal(searchProblem(new Error("x"), "UTC"), null)
   })
 })
