@@ -47,6 +47,7 @@ import {
   youtubeNotices,
   type SearchNetwork,
 } from "@/lib/meta-discovery/network"
+import { YouTubeProfilePanel } from "@/components/meta-discovery/youtube-profile-panel"
 import type { YouTubeConnection } from "@/lib/meta-discovery/youtube"
 
 const PRICES_PATH = "/v1/finance/marca/coin-prices"
@@ -370,7 +371,7 @@ export function MetaDiscoveryScreen() {
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {creators.map((c) =>
               c.network === "youtube" ? (
-                <YouTubeCard key={c.id} c={c} />
+                <YouTubeCard key={c.id} c={c} onOpen={() => setOpen(c)} />
               ) : (
                 <Card key={`${c.id}-${c.username}`} className="cursor-pointer p-4 transition-colors hover:bg-zinc-50" onClick={() => setOpen(c)}>
                   <div className="flex items-center gap-3">
@@ -407,7 +408,8 @@ export function MetaDiscoveryScreen() {
 
       <Sheet open={!!open} onOpenChange={(v) => !v && setOpen(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-          {open && <CreatorPanel key={open.username} summary={open} onQuota={onQuota} onBalance={setBalance} />}
+          {open?.network === "youtube" && <YouTubeProfilePanel key={open.id} summary={open} onQuota={onQuota} onBalance={setBalance} />}
+          {open && open.network !== "youtube" && <CreatorPanel key={open.username} summary={open} onQuota={onQuota} onBalance={setBalance} />}
         </SheetContent>
       </Sheet>
     </div>
@@ -625,9 +627,9 @@ function Media({ title, items }: { title: string; items: { id: string; permalink
   )
 }
 
-function YouTubeCard({ c }: { c: CreatorSummary }) {
+function YouTubeCard({ c, onOpen }: { c: CreatorSummary; onOpen: () => void }) {
   return (
-    <Card className="p-4">
+    <Card className="cursor-pointer p-4 transition-colors hover:bg-zinc-50" onClick={onOpen}>
       <div className="flex items-center gap-3">
         <ChannelAvatar url={c.pictureUrl} />
         <div className="min-w-0">
