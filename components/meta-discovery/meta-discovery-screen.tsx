@@ -40,7 +40,8 @@ import {
   NETWORKS,
   NOTICE_TEXT,
   filtersFor,
-  priceLabel,
+  searchCost,
+  discoveryTitle,
   searchBody,
   searchProblem,
   switchNetwork,
@@ -49,6 +50,7 @@ import {
 } from "@/lib/meta-discovery/network"
 import { YouTubeProfilePanel } from "@/components/meta-discovery/youtube-profile-panel"
 import type { YouTubeConnection } from "@/lib/meta-discovery/youtube"
+import { youtubeCardView } from "@/lib/meta-discovery/youtube-profile"
 
 const PRICES_PATH = "/v1/finance/marca/coin-prices"
 
@@ -159,7 +161,7 @@ export function MetaDiscoveryScreen() {
     )
     // Only a Marca lead has a free quota; anything else waits for the first paid call.
     fetchFreeQuota(request).then(
-      (q) => setBalance((b) => b ?? q),
+      (q) => q && setBalance((b) => b ?? q),
       () => {}
     )
   }, [signedIn, marcaId, request])
@@ -197,8 +199,7 @@ export function MetaDiscoveryScreen() {
 
   const onQuota = balance?.kind === "quota"
   const quotaOut = onQuota && balance.searchesLeft === 0
-  const price = priceLabel(prices, network)
-  const cost = onQuota ? "gasta cota grátis" : price ? `cobra ${price}` : "cobra coins"
+  const cost = searchCost(balance, prices, network)
   const isYouTube = network === "youtube"
   const notices = isYouTube ? youtubeNotices(filtersFor("youtube", toFilters(form))) : []
   const creators = pages.flatMap((p) => p.creators)
@@ -211,7 +212,7 @@ export function MetaDiscoveryScreen() {
 
   return (
     <div className="flex min-h-screen flex-1 flex-col">
-      <TopBar title="Descoberta · Meta (real)" subtitle="Creator Marketplace via social-listening" />
+      <TopBar title={discoveryTitle(network)} subtitle={network === "youtube" ? "Busca de canais via social-listening" : "Creator Marketplace via social-listening"} />
       <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-white px-6 py-2 text-xs text-zinc-600">
         {isYouTube ? (
           <span>YouTube: {ytConn?.status === "connected" ? (ytConn.username ?? "conectado") : "não conectado"}</span>
@@ -408,7 +409,7 @@ export function MetaDiscoveryScreen() {
 
       <Sheet open={!!open} onOpenChange={(v) => !v && setOpen(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
-          {open?.network === "youtube" && <YouTubeProfilePanel key={open.id} summary={open} onQuota={onQuota} onBalance={setBalance} />}
+          {open?.network === "youtube" && <YouTubeProfilePanel key={open.id} summary={open} onQuota={onQuota} prices={prices} onBalance={setBalance} />}
           {open && open.network !== "youtube" && <CreatorPanel key={open.username} summary={open} onQuota={onQuota} onBalance={setBalance} />}
         </SheetContent>
       </Sheet>
@@ -585,7 +586,7 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-zinc-200 p-2">
       <p className="text-xs text-zinc-500">{label}</p>
-      <p className="truncate font-medium text-zinc-900">{value}</p>
+      <p className="font-medium break-words text-zinc-900">{value}</p>
     </div>
   )
 }
@@ -628,23 +629,25 @@ function Media({ title, items }: { title: string; items: { id: string; permalink
 }
 
 function YouTubeCard({ c, onOpen }: { c: CreatorSummary; onOpen: () => void }) {
+  const v = youtubeCardView(c)
   return (
     <Card className="cursor-pointer p-4 transition-colors hover:bg-zinc-50" onClick={onOpen}>
       <div className="flex items-center gap-3">
-        <ChannelAvatar url={c.pictureUrl} />
+        <ChannelAvatar url={v.pictureUrl} />
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-zinc-900">{c.username}</p>
+          <p className="truncate text-sm font-semibold text-zinc-900">{v.name}</p>
+          {v.handle && <p className="truncate text-xs text-zinc-500">{v.handle}</p>}
           <p className="truncate text-xs text-zinc-500">
-            {c.subscribersHidden || c.subscribers === undefined ? "Inscritos ocultos" : `${formatNumber(c.subscribers)} inscritos`} · {c.country || "—"}
+            {v.subscribers} · {c.country || "—"}
           </p>
         </div>
       </div>
       <div className="mt-3 grid grid-cols-3 gap-2">
-        <Stat label="Views" value={c.views !== undefined ? formatNumber(c.views) : "—"} />
-        <Stat label="Vídeos" value={c.videoCount !== undefined ? formatNumber(c.videoCount) : "—"} />
-        <Stat label="Engajamento" value={c.engagementRate !== undefined ? `${(c.engagementRate * 100).toFixed(1)}%` : "não medido"} />
+        <Stat label="Views" value={v.views} />
+        <Stat label="Vídeos" value={v.videoCount} />
+        <Stat label="Engajamento" value={v.engagement} />
       </div>
-      {c.avgViews !== undefined && <p className="mt-2 text-xs text-zinc-500">Views médios: {formatNumber(c.avgViews)} · engajamento calculado pela Plataforma</p>}
+      {v.avgViews !== null && <p className="mt-2 text-xs text-zinc-500">Views médios: {v.avgViews} · engajamento calculado pela Plataforma</p>}
       {!!c.topics?.length && (
         <div className="mt-2 flex flex-wrap gap-1">
           {c.topics.map((t) => (

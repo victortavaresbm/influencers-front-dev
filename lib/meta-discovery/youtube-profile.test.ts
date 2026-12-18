@@ -1,7 +1,8 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError } from "../api/client"
-import { profileProblem, profilePath, youtubeProfileView, type YouTubeProfile } from "./youtube-profile"
+import type { CreatorSummary } from "./api"
+import { profileProblem, profilePath, youtubeCardView, youtubeProfileView, type YouTubeProfile } from "./youtube-profile"
 
 const base: YouTubeProfile = {
   network: "youtube",
@@ -83,5 +84,57 @@ describe("youtube profile view model", () => {
 
   it("asks the youtube profile by channel id and network", () => {
     assert.equal(profilePath("UC 1"), "/v1/social-listening/marca/creators/UC%201?network=youtube")
+  })
+})
+
+describe("QA do YouTube: cartão, foto, nome e engajamento", () => {
+  const summary: CreatorSummary = {
+    id: "UC1", username: "@canal", displayName: "Canal X", pictureUrl: "https://yt3.ggpht.com/a", verified: false,
+    country: "BR", category: "", followers: 0, badges: [], onboarded: false, network: "youtube",
+    subscribers: 3700, views: 1_200_000, videoCount: 80, avgViews: 900, engagementRate: 0.037, topics: [],
+  }
+
+  it("mostra o nome do canal e o @handle; sem handle, só o nome", () => {
+    const v = youtubeCardView(summary)
+    assert.equal(v.name, "Canal X")
+    assert.equal(v.handle, "@canal")
+    assert.equal(v.pictureUrl, "https://yt3.ggpht.com/a")
+    const noHandle = youtubeCardView({ ...summary, username: "Canal X" })
+    assert.equal(noHandle.name, "Canal X")
+    assert.equal(noHandle.handle, null)
+    const old = youtubeCardView({ ...summary, displayName: undefined, username: "canal" })
+    assert.equal(old.name, "canal")
+    assert.equal(old.handle, null)
+  })
+
+  it("números no mesmo formato e engajamento com vírgula", () => {
+    const v = youtubeCardView(summary)
+    assert.equal(v.subscribers, "3,7\u00a0mil inscritos")
+    assert.equal(v.views, "1,2\u00a0mi")
+    assert.equal(v.engagement, "3,7%")
+  })
+
+  it("rótulo curto para engajamento ausente ou sem vídeos recentes", () => {
+    assert.equal(youtubeCardView({ ...summary, engagementRate: undefined, avgViews: undefined }).engagement, "n/d")
+    assert.equal(youtubeCardView({ ...summary, engagementRate: 0, avgViews: 0 }).engagement, "n/d")
+  })
+
+  it("canal sem vídeos recentes não mostra 0,0% no perfil", () => {
+    const v = youtubeProfileView({ ...base, engagementRate: 0, avgViews: 0, recentVideos: [] })
+    assert.equal(v.engagement, null)
+    assert.equal(v.avgViews, null)
+    assert.equal(v.noRecentVideos, "sem vídeos nos últimos 90 dias")
+    assert.equal(youtubeProfileView(base).noRecentVideos, null)
+  })
+
+  it("perfil traz a foto do canal", () => {
+    assert.equal(youtubeProfileView({ ...base, pictureUrl: "https://yt3.ggpht.com/b" }).pictureUrl, "https://yt3.ggpht.com/b")
+    assert.equal(youtubeProfileView(base).pictureUrl, null)
+  })
+
+  it("cota grátis de perfis esgotada tem mensagem própria", () => {
+    const p = profileProblem(new ApiError(403, "free_quota_exhausted", "x", {}))
+    assert.match(p?.message ?? "", /cota grátis de perfis acabou/)
+    assert.match(p?.message ?? "", /demonstração/)
   })
 })

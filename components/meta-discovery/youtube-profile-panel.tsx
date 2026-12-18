@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button"
 import { SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { useApi } from "@/lib/api/use-api"
 import { balanceOf, describeError, formatDateTime, formatNumber, type Balance, type CreatorSummary } from "@/lib/meta-discovery/api"
-import { profileProblem, profilePath, youtubeProfileView, type YouTubeProfileResponse } from "@/lib/meta-discovery/youtube-profile"
+import { profileCost } from "@/lib/meta-discovery/network"
+import { profileProblem, profilePath, youtubeCardView, youtubeProfileView, type YouTubeProfileResponse } from "@/lib/meta-discovery/youtube-profile"
 
 type Err = { detail: string; action?: "settings" } | null
 
@@ -26,10 +27,12 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 export function YouTubeProfilePanel({
   summary,
   onQuota,
+  prices,
   onBalance,
 }: {
   summary: CreatorSummary
   onQuota: boolean
+  prices: Record<string, number>
   onBalance: (b: Balance) => void
 }) {
   const { request } = useApi()
@@ -53,20 +56,24 @@ export function YouTubeProfilePanel({
   }
 
   const v = res && youtubeProfileView(res.creator)
+  const card = youtubeCardView(summary)
 
   return (
     <div className="space-y-4 p-4">
       <SheetHeader className="p-0">
         <SheetTitle className="flex items-center gap-3">
-          <ChannelAvatar url={summary.pictureUrl} />
-          <span>{summary.username}</span>
+          <ChannelAvatar url={card.pictureUrl ?? v?.pictureUrl ?? undefined} />
+          <span className="min-w-0">
+            <span className="block truncate">{card.name}</span>
+            {(card.handle ?? v?.handle) && <span className="block truncate text-xs font-normal text-zinc-500">{card.handle ?? v?.handle}</span>}
+          </span>
         </SheetTitle>
       </SheetHeader>
 
       {!res && (
         <Button onClick={open} disabled={loading}>
           {loading && <Loader2 className="animate-spin" />}
-          Abrir perfil do canal ({onQuota ? "gasta 1 perfil grátis" : "cobra coins"})
+          Abrir perfil do canal ({profileCost(onQuota, prices)})
         </Button>
       )}
       {err && (
@@ -83,7 +90,6 @@ export function YouTubeProfilePanel({
       {res && v && (
         <>
           <p className="text-xs text-zinc-500">
-            {v.handle && <>{v.handle} · </>}
             {[v.country, v.language].filter(Boolean).join(" · ")}
             {v.createdAt && <> · criado em {formatDateTime(v.createdAt)}</>} · dados do YouTube de {formatDateTime(res.fetchedAt)}
           </p>
@@ -101,15 +107,19 @@ export function YouTubeProfilePanel({
             <Row label="Inscritos" value={v.subscribers} />
             <Row label="Views" value={v.views} />
             <Row label="Vídeos" value={v.videoCount} />
-            <Row label="Views médios" value={formatNumber(v.avgViews)} />
+            <Row label="Views médios" value={v.avgViews === null ? "—" : formatNumber(v.avgViews)} />
             <Row label="Curtidas médias" value={v.avgLikes === null ? "—" : formatNumber(v.avgLikes)} />
             <Row label="Comentários médios" value={v.avgComments === null ? "—" : formatNumber(v.avgComments)} />
           </div>
           <div className="rounded-lg border border-zinc-200 p-3">
             <p className="text-xs text-zinc-500">Engajamento</p>
-            <p className="text-lg font-semibold text-zinc-900">
-              {v.engagement} <span className="text-xs font-normal text-zinc-500">{v.engagementLabel}</span>
-            </p>
+            {v.engagement === null ? (
+              <p className="text-sm text-zinc-700">{v.noRecentVideos}</p>
+            ) : (
+              <p className="text-lg font-semibold text-zinc-900">
+                {v.engagement} <span className="text-xs font-normal text-zinc-500">{v.engagementLabel}</span>
+              </p>
+            )}
             {v.hiddenLikesNotice && <p className="mt-1 text-xs text-amber-700">{v.hiddenLikesNotice}</p>}
           </div>
           <div className="space-y-2">

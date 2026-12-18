@@ -2,7 +2,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError } from "../api/client"
 import { balanceOf, type CreatorFilters } from "./api"
-import { PRICE_ACTION, formatClock, priceLabel, searchBody, searchProblem, switchNetwork, youtubeNotices } from "./network"
+import { PRICE_ACTION, PROFILE_PRICE_ACTION, discoveryTitle, profileCost, searchCost, formatClock, priceLabel, searchBody, searchProblem, switchNetwork, youtubeNotices } from "./network"
 
 describe("network switch", () => {
   it("switching to youtube clears results and instagram-only filters", () => {
@@ -96,5 +96,27 @@ describe("price and balance", () => {
     assert.equal(priceLabel(prices, "youtube"), "12 coins")
     assert.equal(priceLabel(prices, "instagram"), "8 coins")
     assert.equal(priceLabel({}, "youtube"), null)
+  })
+})
+
+describe("QA do YouTube: título, custo e preço do perfil", () => {
+  it("o título da tela segue a rede", () => {
+    assert.equal(discoveryTitle("instagram"), "Descoberta · Meta (real)")
+    assert.equal(discoveryTitle("youtube"), "Descoberta · YouTube (real)")
+  })
+
+  it("cota grátis só aparece com saldo de cota conhecido; antes disso cobra coins", () => {
+    const prices = { youtube_creator_search_page: 5 }
+    assert.equal(searchCost(null, prices, "youtube"), "cobra 5 coins")
+    assert.equal(searchCost(null, {}, "youtube"), "cobra coins")
+    assert.equal(searchCost({ kind: "coins", coins: 9 }, prices, "youtube"), "cobra 5 coins")
+    assert.equal(searchCost({ kind: "quota", searchesLeft: 3, profilesLeft: 3 }, prices, "youtube"), "gasta cota grátis")
+  })
+
+  it("o botão do perfil mostra o preço youtube_creator_profile_open", () => {
+    assert.equal(PROFILE_PRICE_ACTION.youtube, "youtube_creator_profile_open")
+    assert.equal(profileCost(true, {}), "gasta 1 perfil grátis")
+    assert.equal(profileCost(false, { youtube_creator_profile_open: 12 }), "cobra 12 coins")
+    assert.equal(profileCost(false, {}), "cobra coins")
   })
 })
