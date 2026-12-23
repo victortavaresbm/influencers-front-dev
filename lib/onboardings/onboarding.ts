@@ -104,6 +104,7 @@ export function replaceCoupon(coupons: OnboardingCoupon[], id: string, state: st
 // What the store said about the chosen code.
 export function couponNoticeKey(coupon: OnboardingCoupon) {
   if (coupon.reason === "coupon_not_found") return "onboarding.coupon.state.notFound" as const
+  if (coupon.reason === "coupon_disabled") return "onboarding.coupon.state.disabled" as const
   if (coupon.reason === "coupon_code_taken") return "onboarding.coupon.state.taken" as const
   if (coupon.reason === "store_unavailable") return "onboarding.coupon.state.unavailable" as const
   if (coupon.state === "inactive" || coupon.state === "active" || coupon.state === "manual_confirmed") return "onboarding.coupon.state.found" as const
@@ -111,6 +112,12 @@ export function couponNoticeKey(coupon: OnboardingCoupon) {
   if (coupon.state === "failed") return "onboarding.coupon.state.notFound" as const
   if (coupon.state === "deactivated") return "coupons.state.deactivated" as const
   return "onboarding.coupon.state.checking" as const
+}
+
+// Worth asking the store again: it had no valid Coupon or did not answer. A
+// code of another Coupon stays taken however often the store is asked.
+export function canRecheck(coupon: OnboardingCoupon) {
+  return coupon.reason === "store_unavailable" || (coupon.state === "failed" && coupon.reason !== "coupon_code_taken")
 }
 
 // The unfilled items keep the order the server gave.
@@ -125,6 +132,7 @@ const ERROR_KEY = {
   onboarding_not_found: "onboarding.error.notFound",
   coupon_not_found: "onboarding.error.couponNotFound",
   coupon_not_confirmable: "onboarding.error.couponNotConfirmable",
+  coupon_not_recheckable: "onboarding.error.couponNotRecheckable",
   application_not_pending: "onboarding.error.applicationNotPending",
   onboarding_open: "onboarding.error.onboardingOpen",
   brand_suspended: "onboarding.error.brandSuspended",
@@ -150,5 +158,5 @@ export function onboardingErrorKey(code: string): OnboardingErrorKey | null {
 
 // After a failed save the screen reloads when the onboarding moved on.
 export function shouldReload(err: unknown) {
-  return err instanceof ApiError && (err.code === "onboarding_linked" || err.code === "onboarding_changed" || err.code === "final_acceptance_already_sent" || err.code === "coupon_not_found" || err.code === "coupon_not_confirmable")
+  return err instanceof ApiError && (err.code === "onboarding_linked" || err.code === "onboarding_changed" || err.code === "final_acceptance_already_sent" || err.code === "coupon_not_found" || err.code === "coupon_not_confirmable" || err.code === "coupon_not_recheckable")
 }

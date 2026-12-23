@@ -2,12 +2,13 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { ApiError, apiFetch, type ApiContext, type HttpMethod } from "../api/client"
-import { confirmManualCoupon, listOnboardingCoupons, type OnboardingCoupon } from "../api/coupons"
+import { confirmManualCoupon, listOnboardingCoupons, recheckCoupon, type OnboardingCoupon } from "../api/coupons"
 import { listBrandMembers, memberOptions } from "../api/members"
 import { decideApplication } from "../api/application-forms"
 import { getOnboarding, listOnboardings, updateOnboarding, type Onboarding } from "../api/onboardings"
 import {
   FILL_ITEMS,
+  canRecheck,
   chooseBenefit,
   couponCodeInvalid,
   couponNoticeKey,
@@ -202,6 +203,22 @@ describe("onboarding screen", () => {
     assert.equal(couponNoticeKey(coupon("failed", "coupon_not_found")), "onboarding.coupon.state.notFound")
     assert.equal(couponNoticeKey(coupon("failed", "coupon_code_taken")), "onboarding.coupon.state.taken")
     assert.equal(couponNoticeKey(coupon("unsupported")), "onboarding.coupon.state.manual")
+  })
+
+  it("Cupom não encontrado, desativado ou sem resposta pode ser conferido de novo", async () => {
+    const coupon = (state: string, reason?: string) => ({ id: "c 1", connectionId: "s", code: "ANA10", state, reason })
+    assert.equal(couponNoticeKey(coupon("failed", "coupon_disabled")), "onboarding.coupon.state.disabled")
+    assert.equal(canRecheck(coupon("failed", "coupon_not_found")), true)
+    assert.equal(canRecheck(coupon("failed", "coupon_disabled")), true)
+    assert.equal(canRecheck(coupon("pending_inactive", "store_unavailable")), true)
+    assert.equal(canRecheck(coupon("failed", "coupon_code_taken")), false)
+    for (const state of ["pending_inactive", "inactive", "active", "unsupported", "manual_confirmed"]) assert.equal(canRecheck(coupon(state)), false)
+    const { calls, request } = recorder({ couponId: "c 1", state: "pending_inactive" }, 202)
+    await recheckCoupon(request, "c 1")
+    assert.equal(calls[0].method, "POST")
+    assert.equal(calls[0].url, "https://api.example.com/v1/sales/marca/onboarding-coupons/c%201/recheck")
+    assert.equal(onboardingErrorKey("coupon_not_recheckable"), "onboarding.error.couponNotRecheckable")
+    assert.equal(shouldReload(new ApiError(409, "coupon_not_recheckable")), true)
   })
 
   it("sales 500 não derruba a folha", () => {
