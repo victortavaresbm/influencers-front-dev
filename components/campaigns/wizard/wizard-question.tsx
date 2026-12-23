@@ -7,6 +7,7 @@ import { CampaignSuccessTargets } from "@/components/campaigns/campaign-success-
 import { GuidelineLists } from "@/components/campaigns/guideline-list"
 import { AgePills, Choice, ChoiceCards, MultiChoice, MultiChoiceCards, QuestionTitle, Sentence, Token, YesNo } from "@/components/campaigns/wizard/wizard-chrome"
 import { BannerCoverField } from "@/components/campaigns/wizard/banner-cover-field"
+import { BriefFilesField } from "@/components/campaigns/wizard/brief-files-field"
 import { CommunityLink } from "@/components/campaigns/wizard/community-link"
 import { EngagementHint } from "@/components/campaigns/wizard/engagement-hint"
 import { LocationSuggest } from "@/components/campaigns/wizard/location-suggest"
@@ -116,6 +117,8 @@ export function WizardQuestion({
   onChange,
   onCoverImage,
   coverUploading,
+  briefFiles,
+  onBriefFiles,
   onNext,
   onClear,
   canClear,
@@ -131,6 +134,8 @@ export function WizardQuestion({
   /** Real account: the cropped cover goes to the server. */
   onCoverImage?: (image: Blob) => void
   coverUploading?: boolean
+  briefFiles: File[]
+  onBriefFiles: (files: File[]) => void
   onNext?: () => void
   onClear?: () => void
   canClear?: boolean
@@ -158,7 +163,7 @@ export function WizardQuestion({
             onChange={(event) => onChange({ brandWebsite: event.target.value })}
             className="h-12 rounded-xl pr-14 text-base"
           />
-          <Button type="button" size="icon" className="absolute top-1.5 right-1.5 rounded-lg" aria-label="Continuar" onClick={onNext} disabled={!draft.brandWebsite?.trim() || filling}>
+          <Button type="button" size="icon" className="absolute top-1.5 right-1.5 rounded-lg" aria-label="Continuar" onClick={onNext} disabled={(!draft.brandWebsite?.trim() && briefFiles.length === 0) || filling}>
             <ArrowRight />
           </Button>
         </div>
@@ -172,10 +177,11 @@ export function WizardQuestion({
           </Token>
           <p className="text-xs text-zinc-500">
             {draft.aiAccompaniment
-              ? "No Próximo, a IA lê o site e começa a preencher."
+              ? "No Próximo, a IA lê o site e os arquivos e começa a preencher."
               : "Opcional. Selecione para a IA acompanhar o preenchimento."}
           </p>
         </div>
+        <BriefFilesField files={briefFiles} onChange={onBriefFiles} disabled={filling} />
       </div>
     )
   }

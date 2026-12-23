@@ -73,6 +73,8 @@ export default function CreateCampaignPage() {
   const pendingCover = useRef<Blob | null>(null)
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null)
   const [clicking, setClicking] = useState(false)
+  // Files for the AI: read once and never stored, so they live in this tab only.
+  const [briefFiles, setBriefFiles] = useState<File[]>([])
   const [researchDone, setResearchDone] = useState(false)
   const organizationId = user?.organizationId ?? "org1"
   const api = useApi()
@@ -164,10 +166,6 @@ export default function CreateCampaignPage() {
 
   const ensureResearch = async () => {
     const current = useCampaignStore.getState().wizardDraft
-    if (!current.brandWebsite?.trim()) {
-      setError("Informe o site da marca para a IA ler a empresa.")
-      return false
-    }
     setError(null)
     const key = websiteKey(current.brandWebsite)
     const saved = current.research?.website === key ? current.research : null
@@ -176,18 +174,26 @@ export default function CreateCampaignPage() {
       setNote(saved.company.summary)
       return true
     }
+    if (!current.brandWebsite?.trim() && briefFiles.length === 0) {
+      setError("Informe o site da marca ou envie um arquivo para a IA ler.")
+      return false
+    }
     setReading(true)
     setResearchDone(false)
-    setNote("Abrindo o site e lendo a empresa…")
+    setNote(briefFiles.length > 0 ? "Lendo os arquivos e a empresa…" : "Abrindo o site e lendo a empresa…")
     const started = Date.now()
     try {
       const result = await researchCompany(fetch, {
         website: current.brandWebsite ?? "",
         organizationName: user?.organizationName ?? "",
+        files: briefFiles,
       })
       if (result.status === "error") {
         setError(result.message)
         return false
+      }
+      if (result.unread.length > 0) {
+        toast.add({ title: "Parte do material não foi lida", description: `${result.unread.join(", ")}. A IA usou o restante.` })
       }
       const profile = result.company
       const suggestion = completeCampaignPlan(result.suggestion, profile, current.brandWebsite ?? "")
@@ -753,8 +759,18 @@ export default function CreateCampaignPage() {
     }
   }
 
+  const changeBriefFiles = (files: File[]) => {
+    setBriefFiles(files)
+    setCompany(null)
+    setNote(null)
+    setError(null)
+    // The plan came from the previous files.
+    updateWizardDraft({ research: undefined, ...(files.length > 0 ? { aiAccompaniment: true } : {}) })
+  }
+
   const resetForm = () => {
     if (filling || reading) return
+    setBriefFiles([])
     setCompany(null)
     setNote(null)
     setError(null)
@@ -887,6 +903,8 @@ export default function CreateCampaignPage() {
                 onChange={changeDraft}
                 onCoverImage={api.signedIn && !readOnly ? (image) => void uploadCoverToApi(image) : undefined}
                 coverUploading={coverUploading}
+                briefFiles={briefFiles}
+                onBriefFiles={changeBriefFiles}
                 onNext={advance}
                 onClear={resetForm}
                 canClear={hasDraft && !filling && !reading}

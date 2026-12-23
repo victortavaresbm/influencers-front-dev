@@ -104,7 +104,7 @@ export function stepDone(id: WizardStepId, draft: WizardDraft) {
   if (id === "preview") return false
   if (!stepVisible(id, draft)) return true
   if (skipped(draft, id)) return true
-  if (id === "website") return Boolean(draft.brandWebsite?.trim())
+  if (id === "website") return Boolean(draft.brandWebsite?.trim() || draft.research)
   if (id === "identity") return Boolean(draft.name?.trim())
   if (id === "strategy") return Boolean(draft.strategy)
   if (id === "tactics") return Boolean(draft.tactics?.length)

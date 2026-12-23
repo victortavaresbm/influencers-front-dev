@@ -1,4 +1,6 @@
 import { autofillSystemPrompt, completeCampaignPlan, enrichCompany, sanitizeCompany, sanitizeSuggestion } from "@/lib/campaigns/autofill"
+import { BRIEF_MAX_TOTAL_BYTES, briefFilesError } from "@/lib/campaigns/brief-files"
+import { readBriefFiles } from "@/lib/campaigns/read-files"
 import { readCompanySite } from "@/lib/campaigns/read-website"
 import { withSession } from "@/lib/auth/require-session"
 import { currentUserId } from "@/lib/auth/server-session"
@@ -17,19 +19,37 @@ export const POST = withSession(currentUserId, async (request: Request) => {
   if (!key) {
     return Response.json({ error: "A chave do OpenRouter não está configurada." }, { status: 500 })
   }
-  let body: { website?: string; organizationName?: string; filled?: unknown }
+  // A little over the files' own limit, for the form around them.
+  if (Number(request.headers.get("content-length") ?? 0) > BRIEF_MAX_TOTAL_BYTES + 1024 * 1024) {
+    return Response.json({ error: "Os arquivos juntos passam de 20 MB." }, { status: 413 })
+  }
+  let form: FormData
   try {
-    body = await request.json()
+    form = await request.formData()
   } catch {
     return Response.json({ error: "Não foi possível ler o pedido." }, { status: 400 })
   }
-  const website = body.website?.trim() ?? ""
-  if (!website) {
-    return Response.json({ error: "Informe o site da marca para a IA ler a empresa." }, { status: 400 })
+  const website = String(form.get("website") ?? "").trim()
+  const organizationName = String(form.get("organizationName") ?? "").slice(0, 120)
+  const files = form.getAll("files").filter((item): item is File => item instanceof File)
+  if (!website && files.length === 0) {
+    return Response.json({ error: "Informe o site da marca ou envie um arquivo para a IA ler." }, { status: 400 })
   }
-  const source = await readCompanySite(website)
-  if (!source) {
-    return Response.json({ error: "Não consegui abrir esse site. Confira o endereço e tente de novo." }, { status: 422 })
+  const filesError = briefFilesError(files)
+  if (filesError) return Response.json({ error: filesError }, { status: 400 })
+
+  const [site, read] = await Promise.all([website ? readCompanySite(website) : null, readBriefFiles(files, key)])
+  if (!site && !read.text && read.parts.length === 0) {
+    const error = files.length > 0
+      ? "Não consegui ler os arquivos enviados. Confira se eles abrem e têm texto."
+      : "Não consegui ler texto nesse site. Se for uma página de vídeo (VSL), envie o briefing em arquivo."
+    return Response.json({ error }, { status: 422 })
+  }
+  const unread = [...(website && !site ? [website] : []), ...read.unread]
+  const source = {
+    url: site?.url ?? "",
+    title: site?.title || organizationName || "Marca",
+    text: [site?.text, read.text].filter(Boolean).join("\n\n"),
   }
   const model = process.env.OPENROUTER_MODEL || "openai/gpt-4.1-mini"
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -44,13 +64,20 @@ export const POST = withSession(currentUserId, async (request: Request) => {
         { role: "system", content: autofillSystemPrompt() },
         {
           role: "user",
-          content: JSON.stringify({
-            website: source.url,
-            pageTitle: source.title,
-            organizationName: body.organizationName ?? "",
-            siteText: source.text,
-            filled: body.filled ?? {},
-          }),
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify({
+                website: source.url,
+                pageTitle: source.title,
+                organizationName,
+                siteText: site?.text ?? "",
+                fileText: read.text,
+                filled: {},
+              }),
+            },
+            ...read.parts,
+          ],
         },
       ],
       response_format: { type: "json_object" },
@@ -74,7 +101,7 @@ export const POST = withSession(currentUserId, async (request: Request) => {
     }
     const company = enrichCompany(rawCompany, source.url, source.text)
     const draft = completeCampaignPlan(sanitizeSuggestion(parsed), company, source.url, source.text)
-    return Response.json({ draft, company })
+    return Response.json({ draft, company, unread })
   } catch {
     return Response.json({ error: "A IA não devolveu um rascunho válido." }, { status: 502 })
   }

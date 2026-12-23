@@ -5,7 +5,7 @@ import { Check, Globe, LoaderCircle, Search, Sparkles, Target, Users } from "luc
 import { cn } from "@/lib/utils"
 
 export const RESEARCH_STEPS = [
-  { id: "open", label: "Abrindo o site", detail: "Conectando à página da marca", icon: Globe },
+  { id: "open", label: "Abrindo o material", detail: "Site e arquivos da marca", icon: Globe },
   { id: "read", label: "Lendo o conteúdo", detail: "Extraindo textos, produtos e ofertas", icon: Search },
   { id: "brand", label: "Entendendo a marca", detail: "Nome, posicionamento e linhas", icon: Sparkles },
   { id: "audience", label: "Pesquisando o público", detail: "País, idade e interesses", icon: Users },
@@ -55,7 +55,7 @@ export function ResearchProgress({
       <div className="flex items-center justify-between gap-3 border-b border-zinc-100 bg-zinc-50 px-4 py-3">
         <div>
           <p className="text-sm font-semibold text-zinc-900">Pesquisa em andamento</p>
-          <p className="text-xs text-zinc-500">{host ? `Analisando ${host}` : "Lendo o site da marca"}</p>
+          <p className="text-xs text-zinc-500">{host ? `Analisando ${host}` : "Lendo o material da marca"}</p>
         </div>
         <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs font-medium text-zinc-700 ring-1 ring-zinc-200">
           <LoaderCircle className="size-3.5 animate-spin" />
