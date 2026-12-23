@@ -6,6 +6,7 @@ import type { HttpMethod } from "./client"
 export type OnboardingStatus = "awaiting_onboarding" | "awaiting_final_acceptance" | "final_acceptance_declined" | "linked"
 export type BenefitKind = "voucher" | "shipping" | "not_applicable"
 export type NoticeChannel = "email" | "platform" | "not_applicable"
+// "external" only comes in Final Acceptances sent when the Brand still chose it.
 export type PaymentMode = "platform" | "external"
 export type ContractMode = "has_contract" | "not_applicable"
 
@@ -15,7 +16,6 @@ export type MissingCode =
   | "coupon_code"
   | "benefit"
   | "notice_channel"
-  | "payment_mode"
   | "contract"
   | "contract_file"
   | "coupon"
@@ -35,10 +35,10 @@ export interface Onboarding {
   updatedAt: string
   managerMemberId?: string
   couponCode?: string
-  trackedLinkId?: string
   benefitKind?: BenefitKind
   benefitNote?: string
   noticeChannel?: NoticeChannel
+  // The server's: always the Platform, never the Brand's choice.
   paymentMode?: PaymentMode
   contractMode?: ContractMode
   hasContractFile: boolean
@@ -49,11 +49,9 @@ export interface Onboarding {
 export interface OnboardingDetails {
   managerMemberId: string | null
   couponCode: string | null
-  trackedLinkId: string | null
   benefitKind: BenefitKind | null
   benefitNote: string | null
   noticeChannel: NoticeChannel | null
-  paymentMode: PaymentMode | null
   contractMode: ContractMode | null
 }
 

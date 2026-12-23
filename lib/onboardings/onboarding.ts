@@ -9,12 +9,11 @@ import type {
   NoticeChannel,
   Onboarding,
   OnboardingDetails,
-  PaymentMode,
 } from "../api/onboardings"
 
 // The items the Brand fills, in fill order. There is no Creator type and no
 // agency here (rules 4 and 15): the Creator is a Creator.
-export const FILL_ITEMS = ["manager", "coupon_code", "benefit", "notice_channel", "payment_mode"] as const
+export const FILL_ITEMS = ["manager", "coupon_code", "benefit", "notice_channel"] as const
 export type FillItem = (typeof FILL_ITEMS)[number]
 
 // What sales and finance report; the Brand acts on them elsewhere.
@@ -23,11 +22,9 @@ export const REPORTED_ITEMS = ["coupon", "coupon_manual_pending", "store_not_con
 export interface OnboardingForm {
   managerMemberId: string
   couponCode: string
-  trackedLinkId: string
   benefitKind: BenefitKind | ""
   benefitNote: string
   noticeChannel: NoticeChannel | ""
-  paymentMode: PaymentMode | ""
   contractMode: ContractMode | ""
 }
 
@@ -35,13 +32,23 @@ export function formFromOnboarding(onboarding: Onboarding): OnboardingForm {
   return {
     managerMemberId: onboarding.managerMemberId ?? "",
     couponCode: onboarding.couponCode ?? "",
-    trackedLinkId: onboarding.trackedLinkId ?? "",
     benefitKind: onboarding.benefitKind ?? "",
     benefitNote: onboarding.benefitNote ?? "",
-    noticeChannel: onboarding.noticeChannel ?? "",
-    paymentMode: onboarding.paymentMode ?? "",
+    // Nothing to announce without a benefit, and the field is not on the screen.
+    noticeChannel: onboarding.noticeChannel ?? (onboarding.benefitKind === "not_applicable" ? "not_applicable" : ""),
     contractMode: onboarding.contractMode ?? "",
   }
+}
+
+// Without a benefit there is nothing to describe nor to announce, so the
+// answer fills both; with one, the Brand still says where it tells the Creator.
+export function chooseBenefit(form: OnboardingForm, benefitKind: BenefitKind | ""): OnboardingForm {
+  if (benefitKind === "not_applicable") return { ...form, benefitKind, benefitNote: "", noticeChannel: "not_applicable" }
+  return { ...form, benefitKind, noticeChannel: form.noticeChannel === "not_applicable" ? "" : form.noticeChannel }
+}
+
+export function hasBenefit(form: OnboardingForm) {
+  return form.benefitKind === "voucher" || form.benefitKind === "shipping"
 }
 
 const orNull = <T extends string>(value: T | ""): T | null => (value === "" ? null : value)
@@ -53,11 +60,9 @@ export function detailsFromForm(form: OnboardingForm): OnboardingDetails {
   return {
     managerMemberId: text(form.managerMemberId),
     couponCode: text(form.couponCode)?.toUpperCase() ?? null,
-    trackedLinkId: text(form.trackedLinkId),
     benefitKind: orNull(form.benefitKind),
     benefitNote: text(form.benefitNote),
     noticeChannel: orNull(form.noticeChannel),
-    paymentMode: orNull(form.paymentMode),
     contractMode: orNull(form.contractMode),
   }
 }

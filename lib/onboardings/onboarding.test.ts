@@ -8,10 +8,12 @@ import { decideApplication } from "../api/application-forms"
 import { getOnboarding, listOnboardings, updateOnboarding, type Onboarding } from "../api/onboardings"
 import {
   FILL_ITEMS,
+  chooseBenefit,
   couponCodeInvalid,
   couponNoticeKey,
   detailsFromForm,
   formFromOnboarding,
+  hasBenefit,
   isMissing,
   manualConfirmationFor,
   onboardingErrorKey,
@@ -53,20 +55,20 @@ function recorder(answer: unknown, status = 200) {
 
 describe("onboarding screen", () => {
   it("não existe passo Tipo", () => {
-    assert.deepEqual([...FILL_ITEMS], ["manager", "coupon_code", "benefit", "notice_channel", "payment_mode"])
+    assert.deepEqual([...FILL_ITEMS], ["manager", "coupon_code", "benefit", "notice_channel"])
     const source = readFileSync("components/crm/approve-creator-dialog.tsx", "utf8")
     assert.doesNotMatch(source, /id: "tipo"|id: "assessoria"|AGENCIES|MembershipRole|affiliate/)
   })
 
   it("salvar mostra o que falta vindo do servidor", async () => {
-    const { calls, request } = recorder(onboarding({ version: 2, couponCode: "ANA10", missing: ["payment_mode"] }))
+    const { calls, request } = recorder(onboarding({ version: 2, couponCode: "ANA10", missing: ["benefit"] }))
     const saved = await updateOnboarding(request, "ob-1", detailsFromForm({ ...formFromOnboarding(onboarding()), couponCode: " ana10 " }))
     assert.equal(calls[0].method, "PUT")
     assert.equal(calls[0].url, "https://api.example.com/v1/identity/marca/onboardings/ob-1")
     assert.equal(calls[0].marca, MARCA)
     assert.equal((calls[0].body as { couponCode: string }).couponCode, "ANA10")
-    assert.deepEqual(saved.missing, ["payment_mode"])
-    assert.equal(isMissing("payment_mode", saved.missing), true)
+    assert.deepEqual(saved.missing, ["benefit"])
+    assert.equal(isMissing("benefit", saved.missing), true)
     assert.equal(isMissing("manager", saved.missing), false)
   })
 
@@ -81,6 +83,28 @@ describe("onboarding screen", () => {
     assert.equal(details.couponCode, null)
     assert.equal(details.benefitKind, "not_applicable")
     assert.equal(details.contractMode, "has_contract")
+  })
+
+  it("a Marca não escolhe modo de pagamento nem digita Link rastreado", () => {
+    const sent = detailsFromForm(formFromOnboarding(onboarding({ paymentMode: "platform" })))
+    assert.equal("paymentMode" in sent, false)
+    assert.equal("trackedLinkId" in sent, false)
+    const source = readFileSync("components/crm/approve-creator-dialog.tsx", "utf8")
+    assert.doesNotMatch(source, /tracked-link|onboarding\.payment/)
+  })
+
+  it("sem benefício não sobra descrição nem canal do aviso para preencher", () => {
+    const filled = formFromOnboarding(onboarding({ benefitKind: "voucher", benefitNote: "vale", noticeChannel: "email" }))
+    assert.equal(hasBenefit(filled), true)
+    const none = chooseBenefit(filled, "not_applicable")
+    assert.equal(hasBenefit(none), false)
+    assert.deepEqual([none.benefitNote, none.noticeChannel], ["", "not_applicable"])
+    // Back to a benefit: the channel is asked again, never kept as "not applicable".
+    assert.equal(chooseBenefit(none, "shipping").noticeChannel, "")
+    assert.equal(chooseBenefit(filled, "shipping").noticeChannel, "email")
+    // Saved as "nothing" before the channel followed it: the save fills it.
+    assert.equal(formFromOnboarding(onboarding({ benefitKind: "not_applicable" })).noticeChannel, "not_applicable")
+    assert.equal(formFromOnboarding(onboarding()).noticeChannel, "")
   })
 
   it("loja sem API mostra confirmar Cupom manual e chama confirm-manual", async () => {
