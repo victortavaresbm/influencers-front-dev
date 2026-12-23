@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { Bell } from "lucide-react"
+import { Bell, Volume2, VolumeX } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { Separator } from "@/components/ui/separator"
@@ -12,6 +12,7 @@ import { useApi } from "@/lib/api/use-api"
 import { useI18n } from "@/lib/i18n"
 import { isUnread, noticeView, withRead } from "@/lib/notices/notice-view"
 import { formatNotificationTime, localIso } from "@/lib/notifications"
+import { useBrandAlerts } from "@/lib/stores/brand-alerts"
 import { localeToLang } from "@/lib/stores/preferences"
 import { cn } from "@/lib/utils"
 
@@ -71,13 +72,21 @@ export function NoticesButton({ side }: { side: NoticeSide }) {
     )
   }
 
-  const unread = items?.filter((notice) => isUnread(notice, side)).length ?? 0
+  // The Brand's notices have no read state: its dot is what arrived since the bell was last opened.
+  const { muted, setMuted, unseen, seen } = useBrandAlerts()
+  const unread = side === "brand" ? unseen : (items?.filter((notice) => isUnread(notice, side)).length ?? 0)
   const label = unread
     ? `${t("notifications.label")}. ${t("notifications.unread", { count: unread })}`
     : t("notifications.label")
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (next && side === "brand") seen()
+      }}
+    >
       <PopoverTrigger
         render={<Button type="button" variant="ghost" size="icon" className="relative text-zinc-500" aria-label={label} />}
       >
@@ -85,7 +94,15 @@ export function NoticesButton({ side }: { side: NoticeSide }) {
         {unread > 0 && <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-foreground" />}
       </PopoverTrigger>
       <PopoverContent align="end" side="bottom" sideOffset={8} className="w-96 p-0">
-        <PopoverTitle className="px-3 py-2 text-sm">{t("notifications.title")}</PopoverTitle>
+        <div className="flex items-center justify-between pr-2">
+          <PopoverTitle className="px-3 py-2 text-sm">{t("notifications.title")}</PopoverTitle>
+          {side === "brand" ? (
+            <Button type="button" variant="ghost" size="sm" aria-pressed={!muted} onClick={() => setMuted(!muted)}>
+              {muted ? <VolumeX /> : <Volume2 />}
+              {t(muted ? "notices.soundOff" : "notices.soundOn")}
+            </Button>
+          ) : null}
+        </div>
         <Separator />
         {items ? (
           items.length === 0 ? (

@@ -26,13 +26,13 @@ const creatorCampaign = (payload: Payload) =>
   payload.campaignId ? `${CREATOR_CAMPAIGNS}/${encodeURIComponent(payload.campaignId)}` : CREATOR_CAMPAIGNS
 
 const HREF = {
-  // The Brand's. Applications are decided in Formulários, onboardings in the CRM.
-  application_received: () => "/forms",
+  // The Brand's. The CRM's queue is where every request is decided.
+  application_received: () => "/crm",
   final_acceptance_declined: () => "/crm",
   final_acceptance_expired: () => "/crm",
   onboarding_stalled: () => "/crm",
   coupon_activation_failed: () => "/coupons",
-  campaign_participation_requested: brandCampaign,
+  campaign_participation_requested: () => "/crm",
   campaign_full: brandCampaign,
   // The Creator's. The payload has no Brand address, so the entry notices open
   // the list. A Campaign that went no further may not open: its request does.
