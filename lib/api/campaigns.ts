@@ -98,6 +98,8 @@ export interface CampaignBody {
   daysToPost?: number
   storeProducts?: ApiStoreProduct[]
   seedingProducts?: ApiSeedingProduct[]
+  // Creators the Brand picked, for the Brand's eyes only.
+  invitedCreatorIds?: string[]
   // The whole list: what is left out is removed, and none = all inherited.
   scoringRules?: ApiScoringRule[]
 }

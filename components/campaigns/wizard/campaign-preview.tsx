@@ -1,7 +1,7 @@
 "use client"
 
 import { quantityRange, quantityText } from "@/lib/campaigns/format-quantity"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Monitor, Smartphone } from "lucide-react"
 import { SiInstagram, SiTiktok, SiYoutube } from "react-icons/si"
 import { GuidelineLists } from "@/components/campaigns/guideline-list"
@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Markdown } from "@/components/ui/markdown"
 import { Separator } from "@/components/ui/separator"
+import { brandCreatorsByIds, creatorLabel, type BrandCreator } from "@/lib/api/brand-creators"
+import { useApi } from "@/lib/api/use-api"
 import { visibilityLabel } from "@/lib/campaign-access"
 import { contentFormatByValue } from "@/lib/campaign-types"
 import { COMMERCIAL_TERMS, formatBannerOfferLabel, strategyLabel, tacticLabel } from "@/lib/campaigns/shape"
@@ -49,6 +51,30 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   )
 }
 
+const PREVIEW_INVITES = 100
+
+// Demo Creators without an account; the Brand's own ones with it.
+function useInvited(inviteIds: string[] | undefined): { id: string; name: string; avatar: string; photo?: string }[] {
+  const { marcaId, request } = useApi()
+  const [real, setReal] = useState<BrandCreator[]>([])
+  const key = (inviteIds ?? []).slice(0, PREVIEW_INVITES).join(",")
+  useEffect(() => {
+    if (!marcaId || !key) return
+    let cancelled = false
+    // Names only decorate the preview: the count below still shows without them.
+    brandCreatorsByIds(request, key.split(",")).then((next) => {
+      if (!cancelled) setReal(next)
+    }, () => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [marcaId, request, key])
+  if (!marcaId) return CREATORS.filter((creator) => (inviteIds ?? []).includes(creator.id))
+  return real
+    .filter((creator) => inviteIds?.includes(creator.id))
+    .map((creator) => ({ id: creator.id, name: creatorLabel(creator), avatar: creatorLabel(creator).replace("@", "").slice(0, 2).toUpperCase() }))
+}
+
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="text-sm text-zinc-400">{children}</p>
 }
@@ -71,7 +97,7 @@ export function CampaignPreview({ draft }: { draft: WizardDraft }) {
   const networks = (draft.targetNetworks ?? []).filter(isSocialNetwork)
   const tiers = TIERS.filter((tier) => draft.audienceTiers?.includes(tier.id))
   const mentions = normalizeMentions(draft.mandatoryMentions)
-  const invited = CREATORS.filter((creator) => (draft.inviteIds ?? []).includes(creator.id))
+  const invited = useInvited(draft.inviteIds)
   const terms = COMMERCIAL_TERMS.filter((term) => draft.commercialTerms?.includes(term.id))
   const goals = (draft.successTargets ?? []).flatMap((item) => {
     const metric = successMetricById(item.metric)
@@ -276,17 +302,20 @@ export function CampaignPreview({ draft }: { draft: WizardDraft }) {
         <Separator />
 
         <Section title="Convites">
-          {invited.length ? (
+          {draft.inviteIds?.length ? (
             <div className="flex flex-wrap gap-2">
               {invited.map((creator) => (
                 <span key={creator.id} className="inline-flex items-center gap-2 rounded-full border border-zinc-200 py-1 pr-3 pl-1 text-sm text-zinc-800">
                   <Avatar size="sm">
-                    <AvatarImage src={creator.photo} alt="" />
+                    {creator.photo ? <AvatarImage src={creator.photo} alt="" /> : null}
                     <AvatarFallback>{creator.avatar}</AvatarFallback>
                   </Avatar>
                   {creator.name}
                 </span>
               ))}
+              {draft.inviteIds.length > invited.length ? (
+                <span className="self-center text-sm text-zinc-500">{invited.length ? "+" : ""}{draft.inviteIds.length - invited.length} creators</span>
+              ) : null}
             </div>
           ) : (
             <Empty>Nenhum convite selecionado.</Empty>

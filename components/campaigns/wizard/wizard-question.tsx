@@ -11,6 +11,7 @@ import { BriefFilesField } from "@/components/campaigns/wizard/brief-files-field
 import { CommunityLink } from "@/components/campaigns/wizard/community-link"
 import { FormatQuantityRow } from "@/components/campaigns/wizard/format-quantity-row"
 import { EngagementHint } from "@/components/campaigns/wizard/engagement-hint"
+import { InvitesField } from "@/components/campaigns/wizard/invites-field"
 import { LocationSuggest } from "@/components/campaigns/wizard/location-suggest"
 import { MaterialsField } from "@/components/campaigns/wizard/materials-field"
 import { ScoringStep } from "@/components/campaigns/wizard/scoring-step"
@@ -1149,6 +1150,15 @@ export function WizardQuestion({
             config={{ tiers: draft.audienceTiers ?? [], creators: draft.maxInfluencers, posts: postsPerCreator(draft.formatQuantities) }}
           />
         </div>
+      </div>
+    )
+  }
+
+  if (onNeedCampaign) {
+    return (
+      <div className="space-y-5">
+        <QuestionTitle>Quem você quer convidar?</QuestionTitle>
+        <InvitesField value={draft.inviteIds ?? []} onChange={(inviteIds) => onChange({ inviteIds })} />
       </div>
     )
   }

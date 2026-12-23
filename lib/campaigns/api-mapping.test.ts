@@ -100,6 +100,13 @@ describe("campaign draft mapping", () => {
     assert.deepEqual(toApi({ seedingProducts: [{ id: "p", name: " ", variants: [], unitCost: 0, stockForSeeding: 1, stockUsed: 0 }] }).seedingProducts, [])
   })
 
+  it("sends and reads the invited Creators, without the demo ones", () => {
+    const id = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
+    const body = toApi({ inviteIds: ["cr_1", id] })
+    assert.deepEqual(body.invitedCreatorIds, [id])
+    assert.deepEqual(fromApi(asView(body)).draft.inviteIds, [id])
+  })
+
   it("never sends research, inviteIds or coverImage base64", () => {
     const body = toApi({
       ...full,
