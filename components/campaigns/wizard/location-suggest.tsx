@@ -7,7 +7,7 @@ import type { LocationPlace } from "@/lib/discovery/locations"
 import { cn } from "@/lib/utils"
 
 function placeDisplay(place: LocationPlace) {
-  if (place.kind === "city") return `${place.name}, ${place.uf}, Brasil`
+  if (place.kind === "city" && place.uf) return `${place.name}, ${place.uf}, Brasil`
   if (place.kind === "state") return `${place.name}, Brasil`
   return place.label
 }
@@ -36,6 +36,8 @@ export function LocationSuggest({
   const listId = useId()
   const rootRef = useRef<HTMLDivElement>(null)
   const [text, setText] = useState(value ?? "")
+  // Only what the person types is searched: not a saved, picked or AI value.
+  const [query, setQuery] = useState("")
   const [open, setOpen] = useState(false)
   const [places, setPlaces] = useState<LocationPlace[]>([])
   const [loading, setLoading] = useState(false)
@@ -55,8 +57,7 @@ export function LocationSuggest({
   }, [])
 
   useEffect(() => {
-    const query = text.trim()
-    if (query.length < 2 || (value && query === value)) {
+    if (query.length < 2) {
       setPlaces([])
       setError("")
       setLoading(false)
@@ -91,12 +92,13 @@ export function LocationSuggest({
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [text, value])
+  }, [query])
 
   function pick(place: LocationPlace) {
     const next = placeDisplay(place)
     setText(next)
     onChange(next)
+    setQuery("")
     setPlaces([])
     setOpen(false)
   }
@@ -128,7 +130,7 @@ export function LocationSuggest({
     }
   }
 
-  const showList = open && Boolean(loading || error || places.length > 0 || text.trim().length >= 2)
+  const showList = open && Boolean(loading || error || places.length > 0 || query.length >= 2)
 
   return (
     <div ref={rootRef} className={cn("relative mx-2 inline-flex min-w-[min(100%,18rem)] align-middle", className)}>
@@ -147,11 +149,12 @@ export function LocationSuggest({
         )}
         onChange={(event) => {
           setText(event.target.value)
+          setQuery(event.target.value.trim())
           onChange(event.target.value)
           setOpen(true)
         }}
         onFocus={() => {
-          if (text.trim().length >= 2) setOpen(true)
+          if (query.length >= 2) setOpen(true)
         }}
         onKeyDown={onKeyDown}
       />
@@ -189,6 +192,12 @@ export function LocationSuggest({
               </span>
             </button>
           ))}
+          {places.length > 0 ? (
+            <p className="border-t border-zinc-100 px-3 py-1.5 text-[11px] text-zinc-400">
+              Localidades: IBGE e{" "}
+              <a href="https://www.geonames.org" target="_blank" rel="noreferrer" className="underline">GeoNames</a> (CC BY 4.0)
+            </p>
+          ) : null}
         </div>
       ) : null}
     </div>

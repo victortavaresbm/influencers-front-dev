@@ -7,6 +7,8 @@ import { CampaignSuccessTargets } from "@/components/campaigns/campaign-success-
 import { GuidelineLists } from "@/components/campaigns/guideline-list"
 import { AgePills, Choice, ChoiceCards, MultiChoice, MultiChoiceCards, QuestionTitle, Sentence, Token, YesNo } from "@/components/campaigns/wizard/wizard-chrome"
 import { BannerCoverField } from "@/components/campaigns/wizard/banner-cover-field"
+import { CommunityLink } from "@/components/campaigns/wizard/community-link"
+import { EngagementHint } from "@/components/campaigns/wizard/engagement-hint"
 import { LocationSuggest } from "@/components/campaigns/wizard/location-suggest"
 import { ScoringStep } from "@/components/campaigns/wizard/scoring-step"
 import { StoreProductPicker } from "@/components/campaigns/wizard/store-product-picker"
@@ -41,6 +43,11 @@ import { TIERS } from "@/lib/audience-tiers"
 import type { SeedingProduct } from "@/lib/mock-data/seeding"
 import type { WizardDraft } from "@/lib/stores/campaigns"
 import { cn } from "@/lib/utils"
+
+function postsPerCreator(quantities: WizardDraft["formatQuantities"]) {
+  const total = (quantities ?? []).reduce((sum, item) => sum + item.quantity, 0)
+  return { min: Math.max(1, total), max: Math.max(1, total) }
+}
 
 function toggleItem<T extends string>(items: T[] | undefined, value: T) {
   const current = items ?? []
@@ -417,6 +424,12 @@ export function WizardQuestion({
             pulse={pulse}
           />
         </Sentence>
+        <EngagementHint
+          minimum={draft.minEngagement}
+          tiers={draft.audienceTiers ?? []}
+          networks={(draft.targetNetworks ?? []).filter(isSocialNetwork)}
+          onPick={(minEngagement) => onChange({ minEngagement })}
+        />
         <div className="flex flex-wrap gap-2">
           {REQUIREMENT_FIELDS.map((field) => (
             <Token key={field.id} selected={(draft.requiredCreatorFields ?? []).includes(field.id)} onClick={() => onChange({ requiredCreatorFields: toggleItem(draft.requiredCreatorFields, field.id) })}>
@@ -522,12 +535,11 @@ export function WizardQuestion({
   }
 
   if (step === "community") {
-    const link = draft.reservedId ? communityPath(organizationId, draft.reservedId) : ""
     return (
       <div className="space-y-4">
         <QuestionTitle>Vínculo com a comunidade de {organizationName || "a marca"}</QuestionTitle>
         <Sentence>O link fica pronto ao salvar e leva o creator até esta campanha.</Sentence>
-        {link ? <p className="max-w-xl rounded-xl bg-zinc-50 px-3 py-2 text-sm text-zinc-700">{link}</p> : null}
+        {draft.campaignId ? <CommunityLink path={communityPath(organizationId, draft.campaignId)} /> : null}
       </div>
     )
   }
@@ -1014,12 +1026,20 @@ export function WizardQuestion({
           event.preventDefault()
           const value = tag.trim()
           if (!value) return
-          onChange({ productCategories: [...(draft.productCategories ?? []), value] })
+          onChange({ productCategories: [...new Set([...(draft.productCategories ?? []), value])] })
           setTag("")
         }} />
         <div data-ai-field="productCategories" className="flex flex-wrap gap-2">
           {(draft.productCategories ?? []).map((item, index, list) => (
-            <Token key={item} selected pulse={pulse && index === list.length - 1}>{item}</Token>
+            <Token
+              key={item}
+              selected
+              pulse={pulse && index === list.length - 1}
+              onClick={() => onChange({ productCategories: list.filter((category) => category !== item) })}
+            >
+              {item}
+              <X className="size-3.5" aria-label={`Remover ${item}`} />
+            </Token>
           ))}
         </div>
         <StoreProductPicker value={draft.storeProducts ?? []} onChange={(storeProducts) => onChange({ storeProducts })} />
@@ -1098,7 +1118,8 @@ export function WizardQuestion({
           else onChange({ mandatoryHashtags: [...(draft.mandatoryHashtags ?? []), `#${value.replace(/^#/, "")}`] })
           setTag("")
         }} />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-zinc-500">A @marca digitada é do</span>
           {NETWORKS.map((network) => (
             <Token key={network.id} selected={mentionNetwork === network.id} onClick={() => setMentionNetwork(network.id)}>
               <network.icon className="size-3.5" />
@@ -1113,6 +1134,7 @@ export function WizardQuestion({
             value={draft.successTargets}
             onChange={(successTargets) => onChange({ successTargets })}
             showHeading={false}
+            config={{ tiers: draft.audienceTiers ?? [], creators: draft.maxInfluencers, posts: postsPerCreator(draft.formatQuantities) }}
           />
         </div>
       </div>
