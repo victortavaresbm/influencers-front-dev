@@ -1,7 +1,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { couponsPath, storeCouponsPath } from "../api/coupons"
-import { COUPON_STATES, couponErrorKey, couponStateBadge, formatStoreDiscount, validateCouponCode } from "./coupons"
+import { COUPON_STATES, couponErrorKey, couponStateBadge, formatStoreDiscount } from "./coupons"
 
 // Intl separates "R$" from the amount with a no-break space.
 const plain = (text: string) => text.replace(/\s/g, " ")
@@ -45,26 +45,8 @@ describe("formatStoreDiscount", () => {
   })
 })
 
-describe("validateCouponCode", () => {
-  it("aceita letras e números, normaliza para maiúsculas", () => {
-    assert.deepEqual(validateCouponCode("maria10"), { ok: true, code: "MARIA10" })
-    assert.deepEqual(validateCouponCode("  Verao25 "), { ok: true, code: "VERAO25" })
-    assert.deepEqual(validateCouponCode("A".repeat(25)), { ok: true, code: "A".repeat(25) })
-  })
-
-  it("vazio ou com espaço → erro", () => {
-    assert.deepEqual(validateCouponCode(""), { ok: false, errorKey: "coupons.code.required" })
-    assert.deepEqual(validateCouponCode("   "), { ok: false, errorKey: "coupons.code.required" })
-    assert.deepEqual(validateCouponCode("MARIA 10"), { ok: false, errorKey: "coupons.code.invalid" })
-    assert.deepEqual(validateCouponCode("MARIA-10"), { ok: false, errorKey: "coupons.code.invalid" })
-    assert.deepEqual(validateCouponCode("ÇÃO10"), { ok: false, errorKey: "coupons.code.invalid" })
-    assert.deepEqual(validateCouponCode("A".repeat(26)), { ok: false, errorKey: "coupons.code.invalid" })
-  })
-})
-
 describe("couponErrorKey", () => {
   it("traduz os erros dos cupons e deixa o resto para o tratamento geral", () => {
-    assert.equal(couponErrorKey("coupon_code_taken"), "coupons.error.codeTaken")
     assert.equal(couponErrorKey("store_unavailable"), "coupons.error.storeUnavailable")
     assert.equal(couponErrorKey("module_disabled"), null)
   })

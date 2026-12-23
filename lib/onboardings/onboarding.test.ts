@@ -9,6 +9,7 @@ import { getOnboarding, listOnboardings, updateOnboarding, type Onboarding } fro
 import {
   FILL_ITEMS,
   couponCodeInvalid,
+  couponNoticeKey,
   detailsFromForm,
   formFromOnboarding,
   isMissing,
@@ -167,6 +168,16 @@ describe("onboarding screen", () => {
     ])
     assert.deepEqual(memberOptions(members, ""), [{ value: "m-1", label: "Ana · owner" }])
     assert.equal(memberOptions(members, "m-1", (role) => (role === "owner" ? "Dono" : "Gestor"))[0].label, "Ana · Dono")
+  })
+
+  it("diz o que cada loja respondeu sobre o Cupom", () => {
+    const coupon = (state: string, reason?: string) => ({ id: "c", connectionId: "s", code: "ANA10", state, reason })
+    assert.equal(couponNoticeKey(coupon("pending_inactive")), "onboarding.coupon.state.checking")
+    assert.equal(couponNoticeKey(coupon("pending_inactive", "store_unavailable")), "onboarding.coupon.state.unavailable")
+    assert.equal(couponNoticeKey(coupon("inactive")), "onboarding.coupon.state.found")
+    assert.equal(couponNoticeKey(coupon("failed", "coupon_not_found")), "onboarding.coupon.state.notFound")
+    assert.equal(couponNoticeKey(coupon("failed", "coupon_code_taken")), "onboarding.coupon.state.taken")
+    assert.equal(couponNoticeKey(coupon("unsupported")), "onboarding.coupon.state.manual")
   })
 
   it("sales 500 não derruba a folha", () => {

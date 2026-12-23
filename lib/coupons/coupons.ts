@@ -1,5 +1,5 @@
 // Pure rules of the Marca's Coupons screen: state badges, the store's
-// discount, the code the Marca types and the coupon errors.
+// discount and the coupon errors.
 import type { StoreDiscount } from "../api/coupons"
 
 export const COUPON_STATES = [
@@ -40,11 +40,6 @@ export function couponStateBadge(state: string | null | undefined): CouponStateB
   return { labelKey: `coupons.state.${state}`, tone: TONE[state] }
 }
 
-// Only these states take a new code: the ended ones answer coupon_not_editable.
-export function canEditCode(state: string) {
-  return state !== "pending_deactivation" && state !== "deactivated"
-}
-
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
 const PERCENT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 })
 
@@ -69,24 +64,7 @@ export function formatStoreDiscount(discount: StoreDiscount | null | undefined):
   }
 }
 
-// Same rule as sales coupon/util/CouponCode.java: letters and digits, 1 to 25,
-// stored upper-cased; surrounding blanks are dropped.
-const VALID_CODE = /^[A-Z0-9]{1,25}$/
-
-export type CodeCheck =
-  | { ok: true; code: string }
-  | { ok: false; errorKey: "coupons.code.required" | "coupons.code.invalid" }
-
-export function validateCouponCode(typed: string): CodeCheck {
-  const code = typed.trim().toUpperCase()
-  if (!code) return { ok: false, errorKey: "coupons.code.required" }
-  return VALID_CODE.test(code) ? { ok: true, code } : { ok: false, errorKey: "coupons.code.invalid" }
-}
-
 const ERROR_KEY = {
-  coupon_code_taken: "coupons.error.codeTaken",
-  invalid_coupon_code: "coupons.code.invalid",
-  coupon_not_editable: "coupons.error.notEditable",
   coupon_not_found: "coupons.error.notFound",
   connection_not_found: "coupons.error.connectionNotFound",
   store_unavailable: "coupons.error.storeUnavailable",

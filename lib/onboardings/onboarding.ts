@@ -82,7 +82,7 @@ export function reportedItems(missing: string[]) {
   return missing.filter((code): code is (typeof REPORTED_ITEMS)[number] => (REPORTED_ITEMS as readonly string[]).includes(code))
 }
 
-// The Coupons waiting for the Brand to say it created them by hand.
+// The Coupons waiting for the Brand to say they exist in the store.
 export function awaitingManualConfirmation(coupons: OnboardingCoupon[]) {
   return coupons.filter((coupon) => coupon.state === "unsupported")
 }
@@ -94,6 +94,18 @@ export function manualConfirmationFor(missing: string[], coupons: OnboardingCoup
 
 export function replaceCoupon(coupons: OnboardingCoupon[], id: string, state: string) {
   return coupons.map((coupon) => (coupon.id === id ? { ...coupon, state } : coupon))
+}
+
+// What the store said about the chosen code.
+export function couponNoticeKey(coupon: OnboardingCoupon) {
+  if (coupon.reason === "coupon_not_found") return "onboarding.coupon.state.notFound" as const
+  if (coupon.reason === "coupon_code_taken") return "onboarding.coupon.state.taken" as const
+  if (coupon.reason === "store_unavailable") return "onboarding.coupon.state.unavailable" as const
+  if (coupon.state === "inactive" || coupon.state === "active" || coupon.state === "manual_confirmed") return "onboarding.coupon.state.found" as const
+  if (coupon.state === "unsupported") return "onboarding.coupon.state.manual" as const
+  if (coupon.state === "failed") return "onboarding.coupon.state.notFound" as const
+  if (coupon.state === "deactivated") return "coupons.state.deactivated" as const
+  return "onboarding.coupon.state.checking" as const
 }
 
 // The unfilled items keep the order the server gave.
