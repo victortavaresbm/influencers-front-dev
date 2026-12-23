@@ -99,12 +99,11 @@ describe("avisos na Plataforma", () => {
     for (const template of ["rejected", "removed", "closed"]) {
       assert.equal(noticeView(notice({ template: `campaign_participation_${template}` })).href, "/creator/campaigns")
     }
-    for (const template of ["campaign_participation_requested", "campaign_full"]) {
-      assert.equal(noticeView(notice({ template })).href, campaignHref(CAMPAIGN_ID))
-      // Without the id the notice still reads, with no link.
-      assert.equal(noticeView(notice({ template, payload: { brand: "Loja Exemplo" } })).href, null)
-    }
-    assert.equal(noticeView(notice({ template: "application_received" })).href, "/forms")
+    assert.equal(noticeView(notice({ template: "campaign_full" })).href, campaignHref(CAMPAIGN_ID))
+    // Without the id the notice still reads, with no link.
+    assert.equal(noticeView(notice({ template: "campaign_full", payload: { brand: "Loja Exemplo" } })).href, null)
+    assert.equal(noticeView(notice({ template: "application_received" })).href, "/crm")
+    assert.equal(noticeView(notice({ template: "campaign_participation_requested" })).href, "/crm")
     assert.equal(noticeView(notice({ template: "final_acceptance_pending" })).href, "/creator/applications")
   })
 

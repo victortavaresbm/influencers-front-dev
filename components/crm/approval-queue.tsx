@@ -21,6 +21,7 @@ import {
   type QueueAction,
   type QueueRow,
 } from "@/lib/crm/approval-queue"
+import { useBrandAlerts } from "@/lib/stores/brand-alerts"
 import { formatDateBR } from "@/lib/dates"
 import { useI18n } from "@/lib/i18n"
 
@@ -54,6 +55,7 @@ export function ApprovalQueue({ onCount, onOnboarding }: { onCount: (count: numb
   // Unchecked Campaigns per row; every Campaign the Member sees starts checked.
   const [unchecked, setUnchecked] = useState<Record<string, string[]>>({})
   const [version, setVersion] = useState(0)
+  const arrivals = useBrandAlerts((state) => state.arrivals)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
@@ -73,10 +75,12 @@ export function ApprovalQueue({ onCount, onOnboarding }: { onCount: (count: numb
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [marcaId, request, version])
+  }, [marcaId, request, version, arrivals])
 
   useEffect(() => {
-    onCount(rows?.filter((row) => !row.processing).length ?? 0)
+    const count = rows?.filter((row) => !row.processing).length ?? 0
+    onCount(count)
+    if (rows) useBrandAlerts.getState().setPending(count)
   }, [rows, onCount])
 
   useEffect(() => () => {

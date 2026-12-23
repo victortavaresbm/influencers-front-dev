@@ -23,10 +23,12 @@ import { useI18n, type MessageKey } from "@/lib/i18n"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { SidebarIconLink } from "@/components/layout/sidebar-icon"
 import { MarcaSwitcher } from "@/components/marca/marca-switcher"
+import { useApi } from "@/lib/api/use-api"
 import { useBrandAccess } from "@/lib/api/marca"
 import { routeLocked } from "@/lib/brand-access"
 import { pendingApprovalCount } from "@/lib/discovery/scope"
 import { DISCOVERY_HREF } from "@/lib/discovery/routes"
+import { useBrandAlerts } from "@/lib/stores/brand-alerts"
 import { useAuthStore } from "@/lib/stores/auth"
 import { useCampaignStore } from "@/lib/stores/campaigns"
 import { useCreatorStore } from "@/lib/stores/creators"
@@ -62,10 +64,13 @@ export function BrandSidebar() {
   useEffect(() => {
     startTransition(() => setToday(todayIso()))
   }, [])
-  const pendingApprovals = useMemo(
+  const { signedIn } = useApi()
+  const realPending = useBrandAlerts((s) => s.pending)
+  const demoPending = useMemo(
     () => pendingApprovalCount(user?.organizationId, creators, lists),
     [creators, lists, user?.organizationId]
   )
+  const pendingApprovals = signedIn ? realPending : demoPending
   const todayHealth = useMemo(() => {
     if (!user || !today) return null
     const slots = buildSchedule(campaigns, today).filter(
