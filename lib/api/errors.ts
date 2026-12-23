@@ -33,6 +33,18 @@ const KNOWN: Record<string, MessageKey> = {
   creator_not_found: "crm.block.error.creator_not_found",
   application_form_not_published: "forms.setDefaultNotPublished",
   block_reason_required: "crm.block.error.block_reason_required",
+  campaign_template_limit_reached: "api.error.campaignTemplateLimit",
+  campaign_template_not_found: "api.error.campaignTemplateNotFound",
+  campaign_template_invalid: "api.error.campaignTemplateInvalid",
+  creator_list_limit_reached: "api.error.creatorListLimit",
+  creator_list_not_found: "api.error.creatorListNotFound",
+  creator_list_invalid: "api.error.creatorListInvalid",
+  material_too_large: "api.error.materialTooLarge",
+  material_invalid_type: "api.error.materialInvalidType",
+  material_limit_reached: "api.error.materialLimit",
+  material_not_found: "api.error.materialNotFound",
+  material_storage_unavailable: "api.error.materialStorage",
+  campaign_read_only: "api.error.campaignReadOnly",
 }
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
