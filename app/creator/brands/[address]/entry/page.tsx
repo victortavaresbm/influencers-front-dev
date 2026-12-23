@@ -1,12 +1,13 @@
 "use client"
 import { use, useCallback, useEffect, useState } from "react"
 import { TopBar } from "@/components/layout/top-bar"
+import { EntryCancel } from "@/components/creator/entry-cancel"
 import { EntryNextSteps } from "@/components/creator/entry-next-steps"
 import { EntryPaymentForm } from "@/components/creator/entry-payment-form"
 import { FinalAcceptanceAnswer } from "@/components/creator/final-acceptance-answer"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { getBrandEntry, entryStage, missingLabelKey, type BrandEntry } from "@/lib/api/brand-entry"
+import { canCancel, getBrandEntry, entryStage, missingLabelKey, type BrandEntry } from "@/lib/api/brand-entry"
 import { loadLegalData, savedState, type StoredLegalData } from "@/lib/api/creator-legal-data"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
@@ -76,13 +77,19 @@ export default function CreatorBrandEntryPage({ params }: { params: Promise<{ ad
             <Card className="grid gap-1 p-6" data-stage={stage}>
               <h2 className="text-sm text-zinc-500">{t("entry.stage.title")}</h2>
               <p className="text-base font-semibold text-zinc-900">{t(`entry.stage.${stage}` as MessageKey)}</p>
+              {stage === "cancelled" && (
+                <>
+                  <p className="text-sm text-zinc-500">{t(loaded.entry.cancelledBy === "creator" ? "entry.closed.creator" : "entry.closed.other")}</p>
+                  <p className="text-sm text-zinc-500">{t("entry.closed.again")}</p>
+                </>
+              )}
               {stage === "declined" && <p className="text-sm text-zinc-500">{t("entry.stage.declinedHelp")}</p>}
               {stage === "expired" && <p className="text-sm text-zinc-500">{t("entry.stage.expiredHelp")}</p>}
             </Card>
 
             {stage === "linked" && <EntryNextSteps address={address} />}
 
-            {stage !== "linked" && (
+            {canCancel(loaded.entry) && (
               <Card className="grid gap-2 p-6" aria-label={t("entry.missing.title")}>
                 <h2 className="text-sm font-medium text-zinc-900">{t("entry.missing.title")}</h2>
                 {loaded.entry.missing.length === 0 ? (
@@ -113,19 +120,21 @@ export default function CreatorBrandEntryPage({ params }: { params: Promise<{ ad
               </Card>
             )}
 
-            {loaded.entry.finalAcceptance && stage !== "preparing" && (
+            {loaded.entry.finalAcceptance && stage !== "preparing" && stage !== "cancelled" && (
               <Card className="p-6">
                 <h2 className="mb-3 text-sm font-medium text-zinc-900">{t("entry.summary.title")}</h2>
                 <FinalAcceptanceAnswer address={address} entry={loaded.entry} onChanged={load} />
               </Card>
             )}
 
-            {stage !== "linked" && (
+            {canCancel(loaded.entry) && (
               <Card className="p-6">
                 <h2 className="mb-3 text-sm font-medium text-zinc-900">{t("entry.payment.title")}</h2>
                 <EntryPaymentForm key={JSON.stringify(loaded.legal?.pix ?? null)} stored={loaded.legal} onSaved={load} />
               </Card>
             )}
+
+            {canCancel(loaded.entry) && <EntryCancel address={address} onChanged={load} />}
           </>
         )}
       </div>

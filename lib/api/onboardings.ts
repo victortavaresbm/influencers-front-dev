@@ -3,7 +3,9 @@
 // `node --test` without Next.
 import type { HttpMethod } from "./client"
 
-export type OnboardingStatus = "awaiting_onboarding" | "awaiting_final_acceptance" | "final_acceptance_declined" | "linked"
+export type OnboardingStatus = "awaiting_onboarding" | "awaiting_final_acceptance" | "final_acceptance_declined" | "linked" | "closed"
+// Who cancelled; only a closed onboarding has it.
+export type CancelledBy = "brand" | "creator"
 export type BenefitKind = "voucher" | "shipping" | "not_applicable"
 export type NoticeChannel = "email" | "platform" | "not_applicable"
 // "external" only comes in Final Acceptances sent when the Brand still chose it.
@@ -30,6 +32,7 @@ export interface Onboarding {
   creatorId: string
   applicationId: string
   status: OnboardingStatus
+  cancelledBy?: CancelledBy
   version: number
   openedAt: string
   updatedAt: string
@@ -57,10 +60,24 @@ export interface OnboardingDetails {
 
 export const MARCA_ONBOARDINGS = "/v1/identity/marca/onboardings"
 
+// What a cancellation answers, on the Brand's and on the Creator's route.
+export interface OnboardingCancelled {
+  onboardingId: string
+  status: "closed"
+  cancelledBy: CancelledBy
+  cancelledAt: string
+}
+
 type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
 
 export function onboardingPath(id: string) {
   return `${MARCA_ONBOARDINGS}/${encodeURIComponent(id)}`
+}
+
+// For good, at any point before the Creator accepts. 409 onboarding_linked or
+// onboarding_cancelled, 404 onboarding_not_found.
+export function cancelOnboarding(request: Request, id: string) {
+  return request<OnboardingCancelled>("POST", `${onboardingPath(id)}/cancel`)
 }
 
 function normalize(onboarding: Onboarding): Onboarding {

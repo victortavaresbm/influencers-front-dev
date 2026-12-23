@@ -5,7 +5,7 @@ import { ApiError, apiFetch, type ApiContext, type HttpMethod } from "../api/cli
 import { confirmManualCoupon, listOnboardingCoupons, recheckCoupon, type OnboardingCoupon } from "../api/coupons"
 import { listBrandMembers, memberOptions } from "../api/members"
 import { decideApplication } from "../api/application-forms"
-import { getOnboarding, listOnboardings, updateOnboarding, type Onboarding } from "../api/onboardings"
+import { cancelOnboarding, getOnboarding, listOnboardings, updateOnboarding, type Onboarding } from "../api/onboardings"
 import {
   FILL_ITEMS,
   canRecheck,
@@ -15,6 +15,7 @@ import {
   detailsFromForm,
   formFromOnboarding,
   hasBenefit,
+  isFinal,
   isMissing,
   manualConfirmationFor,
   onboardingErrorKey,
@@ -234,5 +235,17 @@ describe("onboarding screen", () => {
   it("recarrega quando o onboarding já mudou", () => {
     assert.equal(shouldReload(new ApiError(409, "onboarding_linked")), true)
     assert.equal(shouldReload(new ApiError(422, "invalid_coupon_code")), false)
+  })
+
+  it("a Marca cancela enquanto o onboarding está aberto", async () => {
+    const { calls, request } = recorder({ onboardingId: "ob-1", status: "closed", cancelledBy: "brand", cancelledAt: "2026-12-23T12:00:00Z" })
+    assert.equal((await cancelOnboarding(request, "ob-1")).cancelledBy, "brand")
+    assert.equal(calls[0].method, "POST")
+    assert.equal(calls[0].url, "https://api.example.com/v1/identity/marca/onboardings/ob-1/cancel")
+    assert.equal(calls[0].marca, MARCA)
+    assert.deepEqual((["awaiting_onboarding", "awaiting_final_acceptance", "final_acceptance_declined", "linked", "closed"] as const).map(isFinal), [false, false, false, true, true])
+    assert.equal(onboardingErrorKey("onboarding_cancelled"), "onboarding.error.cancelled")
+    assert.equal(onboardingErrorKey("creator_blocked"), "onboarding.error.creatorBlocked")
+    assert.equal(shouldReload(new ApiError(409, "onboarding_cancelled")), true)
   })
 })

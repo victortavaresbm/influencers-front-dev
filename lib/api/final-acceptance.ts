@@ -8,7 +8,7 @@ import { contractFileProblem } from "../onboardings/final-acceptance"
 type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
 
 export type SignatureStatus = "not_required" | "pending" | "signed" | "cancelled"
-export type FinalAcceptanceOutcome = "accepted" | "declined" | "superseded" | "expired"
+export type FinalAcceptanceOutcome = "accepted" | "declined" | "superseded" | "expired" | "cancelled"
 
 // A version in the Brand's history: what the Creator was shown, as it was.
 export interface FinalAcceptanceVersion {

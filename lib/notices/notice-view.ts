@@ -67,7 +67,17 @@ function noticeDetail({ reason, reapplyDate, expiresAt }: Payload): NoticeText |
   return null
 }
 
+// One template for both sides: it goes to whoever did not cancel, so who
+// cancelled tells whose notice it is. The Creator's gives no reason.
+const CANCELLED = {
+  brand: { textKey: "notices.onboarding_cancelled.brand", href: CREATOR_ENTRIES },
+  creator: { textKey: "notices.onboarding_cancelled.creator", href: "/crm" },
+} as const satisfies Record<string, { textKey: MessageKey; href: string }>
+
 export function noticeView({ template, payload }: Notice): NoticeView {
+  if (payload?.brand && template === "onboarding_cancelled" && payload.cancelledBy && Object.hasOwn(CANCELLED, payload.cancelledBy)) {
+    return { ...CANCELLED[payload.cancelledBy as keyof typeof CANCELLED], vars: { brand: payload.brand }, detail: null }
+  }
   // Every known text names the Brand.
   if (!payload?.brand || !Object.hasOwn(HREF, template)) {
     return { textKey: "notices.generic", vars: {}, detail: null, href: null }

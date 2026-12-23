@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { AlertTriangle, Check } from "lucide-react"
 import { platformMeta } from "@/components/integrations/store-platforms"
 import { Button } from "@/components/ui/button"
+import { CancelOnboardingDialog } from "@/components/onboardings/cancel-onboarding-dialog"
 import { FinalAcceptancePanel } from "@/components/crm/final-acceptance-panel"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -19,7 +20,7 @@ import { ApplicationTab } from "@/components/crm/application-tab"
 import { CouponPicker } from "@/components/crm/coupon-picker"
 import { confirmManualCoupon, listOnboardingCoupons, recheckCoupon, type OnboardingCoupon } from "@/lib/api/coupons"
 import { listBrandMembers, memberOptions, type BrandMember } from "@/lib/api/members"
-import { getOnboarding, updateOnboarding, type Onboarding } from "@/lib/api/onboardings"
+import { cancelOnboarding, getOnboarding, updateOnboarding, type Onboarding } from "@/lib/api/onboardings"
 import type { ConnectionView } from "@/lib/integrations/stores"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n, type MessageKey } from "@/lib/i18n"
@@ -32,6 +33,7 @@ import {
   detailsFromForm,
   formFromOnboarding,
   hasBenefit,
+  isFinal,
   isMissing,
   manualConfirmationFor,
   replaceCoupon,
@@ -89,6 +91,8 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
   const [saving, setSaving] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [rechecking, setRechecking] = useState<string | null>(null)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [codeTouched, setCodeTouched] = useState(false)
 
   // Sales answers the store side; its failure leaves the list empty with a
@@ -213,6 +217,31 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
     }
   }
 
+  const cancel = async () => {
+    if (cancelling) return
+    setCancelling(true)
+    try {
+      const done = await cancelOnboarding(request, id)
+      toast.add({ type: "success", title: t("onboarding.cancel.done") })
+      setCancelOpen(false)
+      if (onboarding) {
+        const closed: Onboarding = { ...onboarding, status: done.status, cancelledBy: done.cancelledBy }
+        setOnboarding(closed)
+        // What was typed and not saved is gone with it.
+        setForm(formFromOnboarding(closed))
+        setCoupons([])
+        onChanged?.(closed)
+      }
+    } catch (err) {
+      setCancelOpen(false)
+      fail(err)
+      // The Creator accepted or cancelled first: the lists are out of date too.
+      if (onboarding && shouldReload(err)) onChanged?.(onboarding)
+    } finally {
+      setCancelling(false)
+    }
+  }
+
   const recheck = async (couponId: string) => {
     setRechecking(couponId)
     try {
@@ -248,7 +277,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
     const platform = platformMeta(store.platform).name
     return store.storeIdentifier && !/^\d+$/.test(store.storeIdentifier) ? `${platform} (${store.storeIdentifier})` : platform
   }
-  const locked = onboarding.status === "linked"
+  const locked = isFinal(onboarding.status)
   const roleLabel = (role: string) => (role === "owner" ? t("marca.roleOwner") : role === "manager" ? t("marca.roleManager") : role)
   const flag = (item: FillItem) => isMissing(item, missing)
 
@@ -282,8 +311,13 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
     >
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-5 px-5 py-4">
+          {onboarding.status === "closed" && (
+            <p role="status" className="rounded-md border bg-zinc-50 px-3 py-2 text-sm text-zinc-700">
+              {t(`onboarding.closed.${onboarding.cancelledBy ?? "unknown"}` as MessageKey)}
+            </p>
+          )}
           <CreatorLegalData creatorId={onboarding.creatorId} />
-          <section aria-label={t("onboarding.missing.title")} className="grid gap-2">
+          {onboarding.status !== "closed" && <section aria-label={t("onboarding.missing.title")} className="grid gap-2">
             <h3 className="text-sm font-medium text-zinc-900">{t("onboarding.missing.title")}</h3>
             {missing.length === 0 ? (
               <p className="flex items-center gap-1.5 text-sm text-emerald-700">
@@ -303,9 +337,9 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
                 {t("onboarding.storeNotConnected")}
               </p>
             )}
-          </section>
+          </section>}
 
-          {isMissing("coupon_manual_pending", missing) && (
+          {!locked && isMissing("coupon_manual_pending", missing) && (
             <section className="grid gap-2" aria-label={t("onboarding.manual.title")}>
               <h3 className="text-sm font-medium text-zinc-900">{t("onboarding.manual.title")}</h3>
               {couponsError && <p role="status" className="text-sm text-amber-700">{t("onboarding.manual.loadError")}</p>}
@@ -428,6 +462,11 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
         </div>
       </div>
       <SheetFooter className="flex-row justify-end gap-2 border-t px-5 py-3">
+        {!locked && (
+          <Button type="button" variant="ghost" className="mr-auto text-destructive hover:text-destructive" disabled={saving || cancelling} onClick={() => setCancelOpen(true)}>
+            {t("onboarding.cancel.action")}
+          </Button>
+        )}
         <Button type="button" variant="outline" onClick={onClose}>
           {t("onboarding.close")}
         </Button>
@@ -435,6 +474,16 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
           {saving ? t("onboarding.saving") : t("onboarding.save")}
         </Button>
       </SheetFooter>
+      <CancelOnboardingDialog
+        open={cancelOpen}
+        busy={cancelling}
+        title={t("onboarding.cancel.title")}
+        help={t("onboarding.cancel.help")}
+        confirm={t("onboarding.cancel.action")}
+        back={t("onboarding.cancel.back")}
+        onClose={() => setCancelOpen(false)}
+        onConfirm={() => void cancel()}
+      />
     </form>
       </TabsContent>
     </Tabs>

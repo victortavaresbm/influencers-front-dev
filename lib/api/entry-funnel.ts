@@ -16,6 +16,8 @@ export interface EntryFunnel {
     finalAcceptanceDeclined: number
     finalAcceptanceExpired: number
     linked: number
+    // Left out by an identity without the cancellation.
+    cancelled?: number
   }
   links: { active: number; ended: number }
 }
