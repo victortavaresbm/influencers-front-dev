@@ -48,6 +48,7 @@ import {
   youtubeNotices,
   type SearchNetwork,
 } from "@/lib/meta-discovery/network"
+import { FOLLOWER_TIERS, GENDERS, INTERESTS, MAX_INTERESTS, stateCodes, toggleInterest } from "@/lib/meta-discovery/filters"
 import { YouTubeProfilePanel } from "@/components/meta-discovery/youtube-profile-panel"
 import type { YouTubeConnection } from "@/lib/meta-discovery/youtube"
 import { youtubeCardView } from "@/lib/meta-discovery/youtube-profile"
@@ -56,15 +57,13 @@ const PRICES_PATH = "/v1/finance/marca/coin-prices"
 
 type Err = { code: string; detail: string; action?: "settings" } | null
 
-const FOLLOWER_TIERS = [0, 2000, 10000, 50000, 100000, 500000, 1000000]
-
 interface Form {
   text: string
   countries: string
   states: string
   minFollowers: string
   maxFollowers: string
-  interests: string
+  interests: string[]
   gender: string
   ageBucket: string
   audienceCountries: string
@@ -82,7 +81,7 @@ const EMPTY: Form = {
   states: "",
   minFollowers: "",
   maxFollowers: "",
-  interests: "",
+  interests: [],
   gender: "",
   ageBucket: "",
   audienceCountries: "",
@@ -108,10 +107,10 @@ function toFilters(f: Form): CreatorFilters {
   const out: CreatorFilters = {}
   if (f.text.trim()) out.text = f.text.trim()
   if (list(f.countries).length) out.countries = list(f.countries).map((c) => c.toUpperCase())
-  if (list(f.states).length) out.states = list(f.states)
+  if (list(f.states).length) out.states = stateCodes(list(f.states), list(f.countries))
   if (f.minFollowers) out.minFollowers = Number(f.minFollowers)
   if (f.maxFollowers) out.maxFollowers = Number(f.maxFollowers)
-  if (list(f.interests).length) out.interests = list(f.interests).map((i) => i.toUpperCase())
+  if (f.interests.length) out.interests = f.interests
   if (f.gender) out.gender = f.gender
   if (f.ageBucket) out.ageBucket = f.ageBucket as AgeBucket
   if (list(f.audienceCountries).length) out.audienceCountries = list(f.audienceCountries).map((c) => c.toUpperCase())
@@ -267,8 +266,8 @@ export function MetaDiscoveryScreen() {
             <Input value={form.countries} onChange={(e) => set("countries", e.target.value)} placeholder="BR,PT" />
           </Field>
           {!isYouTube && (
-            <Field label="Estados (exige 1 país)">
-              <Input value={form.states} onChange={(e) => set("states", e.target.value)} placeholder="São Paulo" />
+            <Field label="Estados (sigla, exige 1 país)">
+              <Input value={form.states} onChange={(e) => set("states", e.target.value)} placeholder="SP,RJ" />
             </Field>
           )}
           <div className="grid grid-cols-2 gap-2">
@@ -294,9 +293,11 @@ export function MetaDiscoveryScreen() {
             </Field>
           </div>
           {notices.includes("followers") && <p className="text-xs text-amber-700">Inscritos: {NOTICE_TEXT}.</p>}
-          <Field label={`Interesses (até 5, vírgula)${notices.includes("interests") ? ` · ${NOTICE_TEXT}` : ""}`}>
-            <Input value={form.interests} onChange={(e) => set("interests", e.target.value)} placeholder="BEAUTY,FASHION" />
-          </Field>
+          <InterestPicker
+            label={`Interesses (até ${MAX_INTERESTS})${notices.includes("interests") ? ` · ${NOTICE_TEXT}` : ""}`}
+            value={form.interests}
+            onChange={(v) => set("interests", v)}
+          />
           {isYouTube && (
             <>
               <Field label="Views médios mín.">
@@ -315,7 +316,7 @@ export function MetaDiscoveryScreen() {
           {!isYouTube && (<>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Gênero">
-              <Input value={form.gender} onChange={(e) => set("gender", e.target.value)} placeholder="female" />
+              <GenderSelect value={form.gender} onChange={(v) => set("gender", v)} />
             </Field>
             <Field label="Idade">
               <AgeSelect value={form.ageBucket} onChange={(v) => set("ageBucket", v)} />
@@ -327,7 +328,7 @@ export function MetaDiscoveryScreen() {
           </Field>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Gênero">
-              <Input value={form.audienceGender} onChange={(e) => set("audienceGender", e.target.value)} placeholder="female" />
+              <GenderSelect value={form.audienceGender} onChange={(v) => set("audienceGender", v)} />
             </Field>
             <Field label="Idade">
               <AgeSelect value={form.audienceAgeBucket} onChange={(v) => set("audienceAgeBucket", v)} />
@@ -566,6 +567,43 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <span className="text-xs text-zinc-500">{label}</span>
       {children}
     </label>
+  )
+}
+
+function GenderSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <select className={selectClass} value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">—</option>
+      {GENDERS.map((g) => (
+        <option key={g.id} value={g.id}>
+          {g.label}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+function InterestPicker({ label, value, onChange }: { label: string; value: string[]; onChange: (v: string[]) => void }) {
+  return (
+    <fieldset className="space-y-1">
+      <legend className="text-xs text-zinc-500">{label}</legend>
+      <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-input p-2">
+        {INTERESTS.map((i) => {
+          const checked = value.includes(i.id)
+          return (
+            <label key={i.id} className="flex items-center gap-2 text-sm text-zinc-700">
+              <input
+                type="checkbox"
+                checked={checked}
+                disabled={!checked && value.length >= MAX_INTERESTS}
+                onChange={() => onChange(toggleInterest(value, i.id))}
+              />
+              {i.label}
+            </label>
+          )
+        })}
+      </div>
+    </fieldset>
   )
 }
 
