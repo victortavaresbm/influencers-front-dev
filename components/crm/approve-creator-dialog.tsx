@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { AlertTriangle, Check } from "lucide-react"
+import { platformMeta } from "@/components/integrations/store-platforms"
 import { Button } from "@/components/ui/button"
 import { FinalAcceptancePanel } from "@/components/crm/final-acceptance-panel"
 import { Input } from "@/components/ui/input"
@@ -14,14 +15,18 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/toast"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { CreatorLegalData } from "@/components/crm/creator-legal-data"
+import { ApplicationTab } from "@/components/crm/application-tab"
+import { CouponPicker } from "@/components/crm/coupon-picker"
 import { confirmManualCoupon, listOnboardingCoupons, type OnboardingCoupon } from "@/lib/api/coupons"
 import { listBrandMembers, memberOptions, type BrandMember } from "@/lib/api/members"
 import { getOnboarding, updateOnboarding, type Onboarding } from "@/lib/api/onboardings"
+import type { ConnectionView } from "@/lib/integrations/stores"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import {
   couponCodeInvalid,
+  couponNoticeKey,
   detailsFromForm,
   formFromOnboarding,
   isMissing,
@@ -75,6 +80,8 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
   const [coupons, setCoupons] = useState<OnboardingCoupon[]>([])
   const [loadError, setLoadError] = useState<unknown>(null)
   const [members, setMembers] = useState<BrandMember[]>([])
+  const [connections, setConnections] = useState<ConnectionView[]>([])
+  const [refreshing, setRefreshing] = useState(false)
   const [couponsError, setCouponsError] = useState(false)
   const [membersError, setMembersError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
@@ -84,9 +91,9 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
   // Sales answers the store side; its failure leaves the list empty with a
   // small notice and never takes the whole sheet down.
   const loadCoupons = useCallback(
-    async (missing: string[]) => {
+    async (code: string | undefined) => {
       setCouponsError(false)
-      if (!missing.includes("coupon_manual_pending")) {
+      if (!code) {
         setCoupons([])
         return
       }
@@ -111,7 +118,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
     setOnboarding(current)
     setForm(formFromOnboarding(current))
     setLoadError(null)
-    await loadCoupons(current.missing)
+    await loadCoupons(current.couponCode)
   }, [id, request, loadCoupons])
 
   useEffect(() => {
@@ -129,6 +136,33 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
       alive = false
     }
   }, [request])
+
+  // Only names the stores: without it the coupons still show.
+  useEffect(() => {
+    let alive = true
+    request<ConnectionView[]>("GET", "/v1/sales/marca/connections").then(
+      (list) => alive && setConnections(list ?? []),
+      () => undefined,
+    )
+    return () => {
+      alive = false
+    }
+  }, [request])
+
+  // The stores answer after the save: brings the news without losing what is typed.
+  const refresh = async () => {
+    setRefreshing(true)
+    try {
+      const fresh = await getOnboarding(request, id)
+      setOnboarding(fresh)
+      await loadCoupons(fresh.couponCode)
+      onChanged?.(fresh)
+    } catch (err) {
+      fail(err)
+    } finally {
+      setRefreshing(false)
+    }
+  }
 
   const fail = (err: unknown) => {
     toast.add({ type: "error", title: apiErrorMessage(t, err) })
@@ -148,7 +182,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
       const saved = await updateOnboarding(request, id, detailsFromForm(form))
       setOnboarding(saved)
       setForm(formFromOnboarding(saved))
-      await loadCoupons(saved.missing)
+      await loadCoupons(saved.couponCode)
       toast.add({ type: "success", title: t("onboarding.saved") })
       onChanged?.(saved)
     } catch (err) {
@@ -170,7 +204,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
       onChanged?.(fresh)
     } catch (err) {
       fail(err)
-      void loadCoupons(["coupon_manual_pending"])
+      void loadCoupons(onboarding?.couponCode)
     } finally {
       setConfirming(null)
     }
@@ -192,6 +226,10 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
   const missing = onboarding.missing
   const reported = reportedItems(missing)
   const manual = manualConfirmationFor(missing, coupons)
+  const storeName = (connectionId: string) => {
+    const store = connections.find((item) => item.id === connectionId)
+    return store?.storeIdentifier || (store ? platformMeta(store.platform).name : connectionId.slice(0, 8))
+  }
   const locked = onboarding.status === "linked"
   const roleLabel = (role: string) => (role === "owner" ? t("marca.roleOwner") : role === "manager" ? t("marca.roleManager") : role)
   const flag = (item: FillItem) => isMissing(item, missing)
@@ -200,8 +238,12 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
     <Tabs defaultValue="fill" className="flex min-h-0 flex-1 flex-col gap-0">
       <TabsList className="mx-5 mt-3 h-auto! flex-none justify-start bg-zinc-100">
         <TabsTrigger value="fill" className="h-7 flex-none px-3">{t("onboarding.tab.fill")}</TabsTrigger>
+        <TabsTrigger value="form" className="h-7 flex-none px-3">{t("onboarding.tab.form")}</TabsTrigger>
         <TabsTrigger value="final" className="h-7 flex-none px-3">{t("onboarding.tab.final")}</TabsTrigger>
       </TabsList>
+      <TabsContent value="form" className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        <ApplicationTab applicationId={onboarding.applicationId} />
+      </TabsContent>
       <TabsContent value="final" className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
         <FinalAcceptancePanel
           onboarding={onboarding}
@@ -253,7 +295,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
               {manual.map((coupon) => (
                 <div key={coupon.id} className="grid gap-2 rounded-md border px-3 py-2">
                   <p className="text-sm text-zinc-600">
-                    {t("onboarding.manual.help", { store: coupon.connectionId.slice(0, 8), code: coupon.code })}
+                    {t("onboarding.manual.help", { store: storeName(coupon.connectionId), code: coupon.code })}
                   </p>
                   <Button type="button" size="sm" variant="outline" disabled={confirming === coupon.id} onClick={() => void confirm(coupon.id)}>
                     {t("onboarding.manual.confirm")}
@@ -263,9 +305,28 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
             </section>
           )}
 
-          <Separator />
+          {coupons.length > 0 && (
+            <section className="grid gap-2" aria-label={t("onboarding.coupon.stores")}>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-medium text-zinc-900">{t("onboarding.coupon.stores")}</h3>
+                <Button type="button" variant="ghost" size="sm" disabled={refreshing} onClick={() => void refresh()}>
+                  {t("onboarding.coupon.refresh")}
+                </Button>
+              </div>
+              <ul className="grid gap-1 text-sm text-zinc-600">
+                {coupons.map((coupon) => (
+                  <li key={coupon.id}>
+                    <span className="font-medium text-zinc-900">{storeName(coupon.connectionId)}</span>: {t(couponNoticeKey(coupon))}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
-          <Field id="manager" label={t("onboarding.manager.label")} help={t("onboarding.manager.help")} flagged={flag("manager")}>
+          <Separator />
+          <p className="text-xs text-zinc-500">{t("onboarding.requiredHint")}</p>
+
+          <Field id="manager" required label={t("onboarding.manager.label")} help={t("onboarding.manager.help")} flagged={flag("manager")}>
             <Choose
               id="manager"
               disabled={locked || membersError !== null}
@@ -281,18 +342,20 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
 
           <Field
             id="coupon-code"
+            required
             label={t("onboarding.couponCode.label")}
             help={t("onboarding.couponCode.help")}
             flagged={flag("coupon_code")}
             error={codeTouched && couponCodeInvalid(form.couponCode) ? t("onboarding.error.invalidCouponCode") : undefined}
           >
-            <Input
+            <CouponPicker
               id="coupon-code"
+              creatorId={onboarding.creatorId}
               disabled={locked}
               value={form.couponCode}
-              onChange={(event) => {
+              onChange={(couponCode) => {
                 setCodeTouched(true)
-                set({ couponCode: event.target.value })
+                set({ couponCode })
               }}
             />
           </Field>
@@ -301,7 +364,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
             <Input id="tracked-link" disabled={locked} value={form.trackedLinkId} onChange={(event) => set({ trackedLinkId: event.target.value })} />
           </Field>
 
-          <Field id="benefit" label={t("onboarding.benefit.label")} flagged={flag("benefit")}>
+          <Field id="benefit" required label={t("onboarding.benefit.label")} flagged={flag("benefit")}>
             <Choose
               id="benefit"
               disabled={locked}
@@ -316,7 +379,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
             <Input id="benefit-note" disabled={locked} value={form.benefitNote} onChange={(event) => set({ benefitNote: event.target.value })} />
           </Field>
 
-          <Field id="notice" label={t("onboarding.notice.label")} flagged={flag("notice_channel")}>
+          <Field id="notice" required label={t("onboarding.notice.label")} flagged={flag("notice_channel")}>
             <Choose
               id="notice"
               disabled={locked}
@@ -327,7 +390,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
             />
           </Field>
 
-          <Field id="payment" label={t("onboarding.payment.label")} flagged={flag("payment_mode")}>
+          <Field id="payment" required label={t("onboarding.payment.label")} flagged={flag("payment_mode")}>
             <Choose
               id="payment"
               disabled={locked}
@@ -338,7 +401,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
             />
           </Field>
 
-          <Field id="contract" label={t("onboarding.contract.label")} flagged={isMissing("contract", missing)}>
+          <Field id="contract" required label={t("onboarding.contract.label")} flagged={isMissing("contract", missing)}>
             <Choose
               id="contract"
               disabled={locked}
@@ -369,6 +432,7 @@ function Field({
   label,
   help,
   flagged,
+  required,
   error,
   children,
 }: {
@@ -376,6 +440,7 @@ function Field({
   label: string
   help?: string
   flagged?: boolean
+  required?: boolean
   error?: string
   children: React.ReactNode
 }) {
@@ -383,6 +448,7 @@ function Field({
     <div className="grid gap-1.5" data-flagged={flagged ? "true" : undefined}>
       <Label htmlFor={id} className={cn("gap-1", flagged && "text-amber-700")}>
         {label}
+        {required && <span aria-hidden>*</span>}
       </Label>
       {help && <p className="text-sm text-zinc-500">{help}</p>}
       {children}

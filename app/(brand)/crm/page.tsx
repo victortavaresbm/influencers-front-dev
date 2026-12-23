@@ -659,6 +659,7 @@ export default function CRMPage() {
   const roles = useMembershipStore((state) => state.roles)
   const [approvedIds] = useState<Set<string>>(new Set())
   const [onboardingId, setOnboardingId] = useState<string | null>(null)
+  const [onboardingName, setOnboardingName] = useState<string | undefined>()
   const [pendingCount, setPendingCount] = useState(0)
   const [onboardingsVersion, setOnboardingsVersion] = useState(0)
   const { signedIn, marcaId } = useApi()
@@ -1098,7 +1099,7 @@ export default function CRMPage() {
           </TabsContent>
 
           <TabsContent value="onboardings">
-            <OnboardingsPanel version={onboardingsVersion} onOpen={(item) => setOnboardingId(item.id)} />
+            <OnboardingsPanel version={onboardingsVersion} onOpen={(item, name) => { setOnboardingId(item.id); setOnboardingName(name) }} />
           </TabsContent>
 
           {/* Performance dense table */}
@@ -1239,8 +1240,11 @@ export default function CRMPage() {
 
       <OnboardingSheet
         onboardingId={onboardingId}
+        creatorName={onboardingName}
         onOpenChange={(open) => {
-          if (!open) setOnboardingId(null)
+          if (open) return
+          setOnboardingId(null)
+          setOnboardingName(undefined)
         }}
         onChanged={() => setOnboardingsVersion((version) => version + 1)}
       />

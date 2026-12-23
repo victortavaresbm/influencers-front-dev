@@ -1,22 +1,21 @@
 "use client"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { CouponTicket } from "@/components/ui/coupon-ticket"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { listCoupons, type BrandCouponRow, type CouponCodeView } from "@/lib/api/coupons"
+import { listCoupons, type BrandCouponRow } from "@/lib/api/coupons"
+import { brandCreatorsByIds, creatorLabel } from "@/lib/api/brand-creators"
 import { useApi } from "@/lib/api/use-api"
-import { canEditCode, couponStateBadge, shortId } from "@/lib/coupons/coupons"
+import { couponStateBadge, shortId } from "@/lib/coupons/coupons"
 import { useI18n } from "@/lib/i18n"
 import type { ConnectionView } from "@/lib/integrations/stores"
 import { cn } from "@/lib/utils"
-import { CouponCodeDialog } from "./coupon-code-dialog"
 import { couponErrorText, DATE_LOCALE, TONE_CLASS } from "./coupon-ui"
 
 interface Loaded {
   marcaId: string
-  version: number
   items: BrandCouponRow[]
   nextCursor: string | null
   error: unknown
@@ -26,28 +25,27 @@ interface Loaded {
 export function CreatorCouponsTable({ connections }: { connections: ConnectionView[] }) {
   const { t, locale } = useI18n()
   const { marcaId, request } = useApi()
-  const [version, setVersion] = useState(0)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [editing, setEditing] = useState<BrandCouponRow | null>(null)
+  const [names, setNames] = useState<Record<string, string>>({})
 
   useEffect(() => {
     if (!marcaId) return
     let cancelled = false
     listCoupons(request).then(
       (page) => {
-        if (!cancelled) setLoaded({ marcaId, version, items: page.items, nextCursor: page.nextCursor, error: null })
+        if (!cancelled) setLoaded({ marcaId, items: page.items, nextCursor: page.nextCursor, error: null })
       },
       (err: unknown) => {
-        if (!cancelled) setLoaded({ marcaId, version, items: [], nextCursor: null, error: err })
+        if (!cancelled) setLoaded({ marcaId, items: [], nextCursor: null, error: err })
       }
     )
     return () => {
       cancelled = true
     }
-  }, [marcaId, request, version])
+  }, [marcaId, request])
 
-  const current = loaded?.marcaId === marcaId && loaded.version === version ? loaded : null
+  const current = loaded?.marcaId === marcaId ? loaded : null
 
   const loadMore = async () => {
     if (!current?.nextCursor) return
@@ -63,12 +61,21 @@ export function CreatorCouponsTable({ connections }: { connections: ConnectionVi
     }
   }
 
-  const onSaved = useCallback((view: CouponCodeView) => {
-    setLoaded((prev) =>
-      prev ? { ...prev, items: prev.items.map((c) => (c.id === view.couponId ? { ...c, code: view.code, state: view.state } : c)) } : prev
+  // Without the names the short id still shows.
+  const creatorIds = [...new Set((current?.items ?? []).map((coupon) => coupon.creatorId))].join(",")
+  useEffect(() => {
+    if (!creatorIds) return
+    let cancelled = false
+    brandCreatorsByIds(request, creatorIds.split(",")).then(
+      (creators) => {
+        if (!cancelled) setNames(Object.fromEntries(creators.map((creator) => [creator.id, creatorLabel(creator)])))
+      },
+      () => undefined
     )
-  }, [])
-  const reload = useCallback(() => setVersion((v) => v + 1), [])
+    return () => {
+      cancelled = true
+    }
+  }, [request, creatorIds])
 
   const byId = useMemo(() => new Map(connections.map((c) => [c.id, c])), [connections])
   const dateFormat = useMemo(() => new Intl.DateTimeFormat(DATE_LOCALE[locale], { dateStyle: "short" }), [locale])
@@ -94,8 +101,7 @@ export function CreatorCouponsTable({ connections }: { connections: ConnectionVi
                 <TableHead>{t("coupons.store")}</TableHead>
                 <TableHead className="text-right">{t("coupons.discount")}</TableHead>
                 <TableHead>{t("coupons.statusLabel")}</TableHead>
-                <TableHead>{t("coupons.createdAt")}</TableHead>
-                <TableHead className="pr-4" />
+                <TableHead className="pr-4">{t("coupons.createdAt")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -107,9 +113,11 @@ export function CreatorCouponsTable({ connections }: { connections: ConnectionVi
                       <CouponTicket code={coupon.code} />
                     </TableCell>
                     <TableCell>
-                      <span className="font-mono text-xs" title={coupon.creatorId}>
-                        {shortId(coupon.creatorId)}
-                      </span>
+                      {names[coupon.creatorId] ?? (
+                        <span className="font-mono text-xs" title={coupon.creatorId}>
+                          {shortId(coupon.creatorId)}
+                        </span>
+                      )}
                     </TableCell>
                     <TableCell>
                       <span className="block max-w-48 truncate">{byId.get(coupon.connectionId)?.storeIdentifier ?? coupon.platform}</span>
@@ -120,14 +128,7 @@ export function CreatorCouponsTable({ connections }: { connections: ConnectionVi
                         {t(badge.labelKey)}
                       </Badge>
                     </TableCell>
-                    <TableCell className="whitespace-nowrap">{dateFormat.format(new Date(coupon.createdAt))}</TableCell>
-                    <TableCell className="pr-4 text-right">
-                      {canEditCode(coupon.state) && (
-                        <Button variant="ghost" size="sm" onClick={() => setEditing(coupon)}>
-                          {t("coupons.changeCode")}
-                        </Button>
-                      )}
-                    </TableCell>
+                    <TableCell className="pr-4 whitespace-nowrap">{dateFormat.format(new Date(coupon.createdAt))}</TableCell>
                   </TableRow>
                 )
               })}
@@ -146,8 +147,6 @@ export function CreatorCouponsTable({ connections }: { connections: ConnectionVi
           </Button>
         </div>
       )}
-
-      <CouponCodeDialog coupon={editing} onClose={() => setEditing(null)} onSaved={onSaved} onStale={reload} />
     </div>
   )
 }

@@ -1,6 +1,5 @@
 // The Marca's coupons as the sales service answers them: the Creators' coupons
-// (sales coupon/dto/BrandCouponRow.java, BrandCouponPage.java,
-// CouponCodeView.java) and the coupons already in a store
+// (sales coupon/dto/BrandCouponRow.java, BrandCouponPage.java) and the coupons already in a store
 // (coupon/dto/StoreCouponListing.java, StoreCouponView.java). Pure, so it runs
 // under `node --test` without Next.
 import { ApiError, type HttpMethod } from "./client"
@@ -24,12 +23,6 @@ export interface BrandCouponRow {
 export interface BrandCouponPage {
   items: BrandCouponRow[]
   nextCursor: string | null
-}
-
-export interface CouponCodeView {
-  couponId: string
-  code: string
-  state: string
 }
 
 export type StoreDiscountType = "percentage" | "fixed" | "free_shipping" | "other"
@@ -85,29 +78,28 @@ export async function listCoupons(request: Request, cursor?: string | null): Pro
   return { items: page?.items ?? [], nextCursor: page?.nextCursor ?? null }
 }
 
-export function updateCouponCode(request: Request, couponId: string, code: string) {
-  return request<CouponCodeView>("PUT", `${MARCA_COUPONS}/${encodeURIComponent(couponId)}/code`, { code })
-}
-
 export async function listStoreCoupons(request: Request, connectionId: string, cursor?: string | null): Promise<StoreCouponListing> {
   const page = await request<StoreCouponListing>("GET", storeCouponsPath(connectionId, cursor))
   return { supported: page?.supported ?? false, items: page?.items ?? [], nextCursor: page?.nextCursor ?? null }
 }
 
 // A coupon of an onboarding in one store (sales coupon/dto/OnboardingCoupon.java).
-// `unsupported`: the store has no coupon API and waits for the Marca to create
+// `unsupported`: the store has no coupon API and waits for the Marca to check
 // it by hand and confirm; `manual_confirmed` once it did.
 export interface OnboardingCoupon {
   id: string
   connectionId: string
   code: string
   state: string
+  // Why the store has no valid coupon: coupon_not_found, coupon_code_taken or
+  // store_unavailable (tried again by itself).
+  reason?: string | null
 }
 
 export const ONBOARDING_COUPONS = "/v1/sales/marca/onboarding-coupons"
 
 // 404 coupon_not_found (reload the list), 409 coupon_not_confirmable (the
-// store creates the coupon by API or it is not waiting yet). Confirming again
+// store is checked by API or it is not waiting yet). Confirming again
 // changes nothing.
 export function confirmManualCoupon(request: Request, couponId: string) {
   return request<{ couponId: string; state: string }>("POST", `${ONBOARDING_COUPONS}/${encodeURIComponent(couponId)}/confirm-manual`)
