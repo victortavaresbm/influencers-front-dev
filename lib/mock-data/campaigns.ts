@@ -41,7 +41,10 @@ export type CreatorRequirementKey =
 
 export interface FormatQuantity {
   format: ContentFormat
-  quantity: number
+  /** The older form: exactly this many. */
+  quantity?: number
+  minQuantity?: number
+  maxQuantity?: number
 }
 
 export interface CampaignCommission {

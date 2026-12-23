@@ -1,5 +1,6 @@
 "use client"
 
+import { quantityRange, quantityText } from "@/lib/campaigns/format-quantity"
 import { useState } from "react"
 import { Monitor, Smartphone } from "lucide-react"
 import { SiInstagram, SiTiktok, SiYoutube } from "react-icons/si"
@@ -201,7 +202,7 @@ export function CampaignPreview({ draft }: { draft: WizardDraft }) {
                       {Icon ? <Icon className="size-3.5 text-zinc-500" /> : null}
                       {format?.label ?? item.format}
                     </span>
-                    <span className="font-medium text-zinc-900">{item.quantity}</span>
+                    <span className="font-medium text-zinc-900">{quantityText(quantityRange(item))}</span>
                   </div>
                 )
               })}

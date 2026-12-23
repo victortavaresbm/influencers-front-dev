@@ -10,6 +10,8 @@ import { CompanyBrief } from "@/components/campaigns/wizard/company-brief"
 import { ResearchProgress } from "@/components/campaigns/wizard/research-progress"
 import { Insight, MagicCursor } from "@/components/campaigns/wizard/wizard-chrome"
 import { stepRationale } from "@/lib/campaigns/ai-rationale"
+import { ReuseDialog } from "@/components/campaigns/wizard/reuse-dialog"
+import { SaveTemplateDialog } from "@/components/campaigns/wizard/save-template-dialog"
 import { WizardQuestion } from "@/components/campaigns/wizard/wizard-question"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -21,13 +23,14 @@ import { buildPublishedCampaign, communityPath, snapMinEngagement } from "@/lib/
 import { stepSummary } from "@/lib/campaigns/step-summary"
 import { guidelineById } from "@/lib/campaigns/wizard-guidelines"
 import { WIZARD_GROUPS, WIZARD_STEPS, type WizardGroupId } from "@/lib/campaigns/wizard-steps"
-import { budgetReady, canOpen, continueHint, groupPercent, isBudgetNotApplicable, nextStepIndex, patchEntries, stepByIndex, stepCanContinue, stepDone, stepIndex, stepVisible } from "@/lib/campaigns/wizard-flow"
+import { budgetReady, canOpen, continueHint, groupPercent, isBudgetNotApplicable, nextStepIndex, patchEntries, quantitiesReady, stepByIndex, stepCanContinue, stepDone, stepIndex, stepVisible } from "@/lib/campaigns/wizard-flow"
 import { getCampaign } from "@/lib/api/campaigns"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { fromApi, statusFromApi } from "@/lib/campaigns/api-mapping"
 import { availableActions, blockedChange, campaignErrorText, canPublish, isReadOnly, lockedFieldText, lockedSteps } from "@/lib/campaigns/edit-rules"
 import { changeState, publishDraft } from "@/lib/campaigns/publish"
+import { reuseInto } from "@/lib/campaigns/reuse"
 import { saveDraft } from "@/lib/campaigns/save-draft"
 import { scoringErrorText } from "@/lib/campaigns/scoring-step"
 import { saveCover } from "@/lib/campaigns/save-cover"
@@ -538,7 +541,7 @@ export default function CreateCampaignPage() {
           communityLink: communityPath(organizationId, result.id),
         })
         window.history.replaceState(null, "", `/campaigns/create?id=${encodeURIComponent(result.id)}`)
-        toast.add({ title: "Rascunho salvo", description: "Qualquer Membro da Marca pode abrir e continuar." })
+        toast.add({ title: "Rascunho salvo", description: "Qualquer Membro da Marca pode abrir em Campanhas e continuar." })
         await sendPendingCover()
       } else if (result.status === "conflict") {
         setError("Esta Campanha foi alterada por outro Membro. Recarregue a página para ver a versão atual; o que está na tela não foi salvo.")
@@ -656,8 +659,23 @@ export default function CreateCampaignPage() {
     updateWizardDraft(patch)
   }
 
+  const isDraft = !draft.campaignId || !draft.status || draft.status === "rascunho"
+  // What a published Campaign may never lose; a draft saves with whatever it has.
+  const complete = Boolean(draft.name?.trim()) && Boolean(draft.strategy) && Boolean(draft.visibility) && budgetReady(draft) && quantitiesReady(draft)
+
+  const reuse = (source: WizardDraft, from: string) => {
+    const next = reuseInto(useCampaignStore.getState().wizardDraft, source)
+    pendingCover.current = null
+    setBriefFiles([])
+    setCompany(null)
+    setError(null)
+    resetWizard()
+    updateWizardDraft(next)
+    setNote(`Preenchido com ${from}. Revise os passos e defina as datas.`)
+  }
+
   const save = (status: "rascunho" | "aberta") => {
-    if (saving || !draft.name?.trim() || !draft.strategy || !draft.visibility || !budgetReady(draft)) return
+    if (saving || (!complete && !(api.signedIn && status === "rascunho" && isDraft))) return
     if (status === "aberta" && !draft.termsAccepted) return
     if (api.signedIn) {
       if (readOnly) return
@@ -888,6 +906,11 @@ export default function CreateCampaignPage() {
               {readOnly ? lockedFieldText("readOnly") : "Com a Campanha em execução, este passo fica só para leitura."}
             </p>
           ) : null}
+          {step.id === "website" && api.signedIn && isDraft && !filling && !reading ? (
+            <div className="mb-5">
+              <ReuseDialog replaces={hasDraft} onUse={reuse} />
+            </div>
+          ) : null}
           <fieldset disabled={stepLocked} className="contents">
           <div key={step.id} className="animate-in fade-in duration-300">
             {step.id === "preview" ? (
@@ -956,7 +979,7 @@ export default function CreateCampaignPage() {
                 <Button type="button" variant="link" className="h-auto px-0" onClick={skip} disabled={filling}>Pular por agora</Button>
               ) : null}
               {step.id === "preview" && readOnly ? null : step.id === "preview" && draft.campaignId && draft.status && draft.status !== "rascunho" ? (
-                <Button type="button" size="lg" onClick={() => save("rascunho")} disabled={saving || !draft.name?.trim() || !draft.strategy || !draft.visibility || !budgetReady(draft)}>
+                <Button type="button" size="lg" onClick={() => save("rascunho")} disabled={saving || !complete}>
                   Salvar alterações
                 </Button>
               ) : step.id === "preview" ? (
@@ -965,17 +988,25 @@ export default function CreateCampaignPage() {
                     <Checkbox checked={Boolean(draft.termsAccepted)} onCheckedChange={(checked) => updateWizardDraft({ termsAccepted: checked === true })} />
                     Aceito os termos da campanha
                   </label>
-                  <Button type="button" variant="outline" size="lg" onClick={() => save("rascunho")} disabled={saving || !draft.name?.trim() || !draft.strategy || !draft.visibility || !budgetReady(draft)}>
+                  {api.signedIn ? <SaveTemplateDialog draft={draft} /> : null}
+                  <Button type="button" variant="outline" size="lg" onClick={() => save("rascunho")} disabled={saving || (!api.signedIn && !complete)}>
                     Salvar rascunho
                   </Button>
-                  <Button type="button" size="lg" onClick={() => save("aberta")} disabled={saving || !draft.name?.trim() || !draft.strategy || !draft.visibility || !budgetReady(draft) || !draft.termsAccepted}>
+                  <Button type="button" size="lg" onClick={() => save("aberta")} disabled={saving || !complete || !draft.termsAccepted}>
                     Publicar
                   </Button>
                 </>
               ) : (
-                <Button type="button" size="lg" onClick={advance} disabled={!stepCanContinue(step.id, draft) || filling || reading}>
+                <>
+                  {api.signedIn && !readOnly ? (
+                    <Button type="button" variant="outline" size="lg" onClick={() => save("rascunho")} disabled={saving || filling || reading || (!isDraft && !complete)}>
+                      {saving ? "Salvando…" : isDraft ? "Salvar rascunho" : "Salvar alterações"}
+                    </Button>
+                  ) : null}
+                  <Button type="button" size="lg" onClick={advance} disabled={!stepCanContinue(step.id, draft) || filling || reading}>
                   Próximo
                 </Button>
+                </>
               )}
             </div>
           </div>

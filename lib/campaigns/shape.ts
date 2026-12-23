@@ -1,3 +1,4 @@
+import { postsPerCreator } from "@/lib/campaigns/format-quantity"
 import type { SeedingCampaign, SeedingProduct } from "@/lib/mock-data/seeding"
 import type { Creator } from "@/lib/mock-data/creators"
 import {
@@ -520,7 +521,7 @@ export function buildPublishedCampaign(
   const today = new Date().toISOString().split("T")[0]
   const id = draft.reservedId || `camp_${Date.now()}`
   const organizationId = user.organizationId ?? "org1"
-  const quantities = (draft.formatQuantities ?? []).filter((item) => item.quantity > 0)
+  const quantities = (draft.formatQuantities ?? []).filter((item) => item.format)
   const formats = quantities.length
     ? quantities.map((item) => item.format)
     : draft.contentFormats ?? []
@@ -534,7 +535,7 @@ export function buildPublishedCampaign(
     tier: creator.tier,
     status: "convidado",
     fee: Number(draft.fixedFeePerPost) || 0,
-    deliverables: formats.map((format) => ({ type: deliverableType(format), quantity: quantities.find((item) => item.format === format)?.quantity ?? 1 })),
+    deliverables: formats.map((format) => ({ type: deliverableType(format), quantity: postsPerCreator(quantities.filter((item) => item.format === format)).max })),
     level: creator.level,
     memberType: creator.memberType,
   }))

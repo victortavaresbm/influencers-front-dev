@@ -9,6 +9,7 @@ import { AgePills, Choice, ChoiceCards, MultiChoice, MultiChoiceCards, QuestionT
 import { BannerCoverField } from "@/components/campaigns/wizard/banner-cover-field"
 import { BriefFilesField } from "@/components/campaigns/wizard/brief-files-field"
 import { CommunityLink } from "@/components/campaigns/wizard/community-link"
+import { FormatQuantityRow } from "@/components/campaigns/wizard/format-quantity-row"
 import { EngagementHint } from "@/components/campaigns/wizard/engagement-hint"
 import { LocationSuggest } from "@/components/campaigns/wizard/location-suggest"
 import { ScoringStep } from "@/components/campaigns/wizard/scoring-step"
@@ -35,6 +36,7 @@ import {
   primaryBannerFee,
   type BannerShowItem,
 } from "@/lib/campaigns/shape"
+import { postsPerCreator } from "@/lib/campaigns/format-quantity"
 import { isBudgetNotApplicable } from "@/lib/campaigns/wizard-flow"
 import type { WizardStepId } from "@/lib/campaigns/wizard-steps"
 import { brandCreatorIds } from "@/lib/discovery/scope"
@@ -44,11 +46,6 @@ import { TIERS } from "@/lib/audience-tiers"
 import type { SeedingProduct } from "@/lib/mock-data/seeding"
 import type { WizardDraft } from "@/lib/stores/campaigns"
 import { cn } from "@/lib/utils"
-
-function postsPerCreator(quantities: WizardDraft["formatQuantities"]) {
-  const total = (quantities ?? []).reduce((sum, item) => sum + item.quantity, 0)
-  return { min: Math.max(1, total), max: Math.max(1, total) }
-}
 
 function toggleItem<T extends string>(items: T[] | undefined, value: T) {
   const current = items ?? []
@@ -1057,7 +1054,7 @@ export function WizardQuestion({
     const quantities = draft.formatQuantities ?? []
     const toggleFormat = (format: ContentFormat) => {
       const exists = quantities.some((item) => item.format === format)
-      const formatQuantities = exists ? quantities.filter((item) => item.format !== format) : [...quantities, { format, quantity: 1 }]
+      const formatQuantities = exists ? quantities.filter((item) => item.format !== format) : [...quantities, { format, minQuantity: 1, maxQuantity: 1 }]
       const network = contentFormatByValue(format)?.network
       const targetNetworks = new Set(draft.targetNetworks ?? [])
       if (network && !exists) targetNetworks.add(network)
@@ -1080,17 +1077,21 @@ export function WizardQuestion({
         />
         {quantities.length > 0 ? (
           <div className="space-y-3">
-            <p className="text-sm text-zinc-500">Quantidade por formato</p>
+            <div>
+              <p className="text-sm font-medium text-zinc-900">Quantidade por formato</p>
+              <p className="text-xs text-zinc-500">Peça um mínimo e um máximo por creator, ou deixe livre.</p>
+            </div>
             {quantities.map((item) => {
               const format = contentFormatByValue(item.format)
               const network = NETWORKS.find((entry) => entry.id === format?.network)
-              const Icon = network?.icon
               return (
-                <label key={item.format} className="flex items-center gap-3 text-sm">
-                  {Icon ? <Icon className={cn("size-4", network?.iconClassName)} /> : null}
-                  <span className="w-24">{format?.label}</span>
-                  <Input className="h-8 w-20 rounded-full text-center" type="number" min={1} value={item.quantity} onChange={(event) => onChange({ formatQuantities: quantities.map((current) => current.format === item.format ? { ...current, quantity: Number(event.target.value) || 1 } : current) })} />
-                </label>
+                <FormatQuantityRow
+                  key={item.format}
+                  item={item}
+                  label={format?.label ?? item.format}
+                  icon={network ? <network.icon className={cn("size-4", network.iconClassName)} /> : null}
+                  onChange={(next) => onChange({ formatQuantities: quantities.map((current) => (current.format === item.format ? next : current)) })}
+                />
               )
             })}
           </div>

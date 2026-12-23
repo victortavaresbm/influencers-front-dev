@@ -90,7 +90,8 @@ export interface CampaignBody {
   productCategories?: string[]
   contentFormats?: ApiContentFormat[]
   mandatoryHashtags?: string[]
-  formatQuantities?: { format: ApiContentFormat; quantity: number }[]
+  // A format of contentFormats without an item here is free.
+  formatQuantities?: { format: ApiContentFormat; quantity?: number | null; minQuantity?: number | null; maxQuantity?: number | null }[]
   successTargets?: { metric: string; target: number }[]
   mandatoryMentions?: { network: ApiSocialNetwork; handle: string }[]
   seedingMode?: ApiSeedingMode
@@ -167,7 +168,8 @@ export function getCampaign(request: Request, id: string) {
 // cover, endDate null for a Campaign with no end.
 export interface CampaignListItem {
   id: string
-  name: string
+  // null in a draft saved before the name.
+  name: string | null
   coverUrl: string | null
   status: ApiCampaignStatus | string
   startDate: string | null

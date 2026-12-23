@@ -65,7 +65,7 @@ export function campaignHref(id: string, status = "DRAFT") {
 export function rowFromApi(item: CampaignListItem): CampaignRow {
   return {
     id: item.id,
-    name: item.name,
+    name: item.name?.trim() || "Campanha sem nome",
     coverUrl: item.coverUrl ?? undefined,
     status: FROM_API[item.status] ?? "rascunho",
     startDate: item.startDate ?? "",
