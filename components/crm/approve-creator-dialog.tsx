@@ -17,7 +17,7 @@ import { apiErrorMessage } from "@/lib/api/errors"
 import { CreatorLegalData } from "@/components/crm/creator-legal-data"
 import { ApplicationTab } from "@/components/crm/application-tab"
 import { CouponPicker } from "@/components/crm/coupon-picker"
-import { confirmManualCoupon, listOnboardingCoupons, type OnboardingCoupon } from "@/lib/api/coupons"
+import { confirmManualCoupon, listOnboardingCoupons, recheckCoupon, type OnboardingCoupon } from "@/lib/api/coupons"
 import { listBrandMembers, memberOptions, type BrandMember } from "@/lib/api/members"
 import { getOnboarding, updateOnboarding, type Onboarding } from "@/lib/api/onboardings"
 import type { ConnectionView } from "@/lib/integrations/stores"
@@ -25,6 +25,7 @@ import { useApi } from "@/lib/api/use-api"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import {
+  canRecheck,
   chooseBenefit,
   couponCodeInvalid,
   couponNoticeKey,
@@ -87,6 +88,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
   const [membersError, setMembersError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [rechecking, setRechecking] = useState<string | null>(null)
   const [codeTouched, setCodeTouched] = useState(false)
 
   // Sales answers the store side; its failure leaves the list empty with a
@@ -211,6 +213,19 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
     }
   }
 
+  const recheck = async (couponId: string) => {
+    setRechecking(couponId)
+    try {
+      await recheckCoupon(request, couponId)
+      toast.add({ type: "success", title: t("onboarding.coupon.rechecking") })
+      await refresh()
+    } catch (err) {
+      fail(err)
+    } finally {
+      setRechecking(null)
+    }
+  }
+
   if (loadError) {
     return <p role="alert" className="px-5 py-4 text-sm text-red-600">{apiErrorMessage(t, loadError)}</p>
   }
@@ -318,8 +333,15 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
               </div>
               <ul className="grid gap-1 text-sm text-zinc-600">
                 {coupons.map((coupon) => (
-                  <li key={coupon.id}>
-                    <span className="font-medium text-zinc-900">{storeName(coupon.connectionId)}</span>: {t(couponNoticeKey(coupon))}
+                  <li key={coupon.id} className="flex items-center justify-between gap-2">
+                    <span>
+                      <span className="font-medium text-zinc-900">{storeName(coupon.connectionId)}</span>: {t(couponNoticeKey(coupon))}
+                    </span>
+                    {!locked && canRecheck(coupon) && (
+                      <Button type="button" variant="outline" size="sm" disabled={rechecking !== null} onClick={() => void recheck(coupon.id)}>
+                        {t("onboarding.coupon.recheck")}
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>

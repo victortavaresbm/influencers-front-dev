@@ -91,8 +91,9 @@ export interface OnboardingCoupon {
   connectionId: string
   code: string
   state: string
-  // Why the store has no valid coupon: coupon_not_found, coupon_code_taken or
-  // store_unavailable (tried again by itself).
+  // Why the store has no valid coupon: coupon_not_found, coupon_disabled (it is
+  // there, but disabled or expired), coupon_code_taken or store_unavailable
+  // (tried again by itself).
   reason?: string | null
 }
 
@@ -103,6 +104,13 @@ export const ONBOARDING_COUPONS = "/v1/sales/marca/onboarding-coupons"
 // changes nothing.
 export function confirmManualCoupon(request: Request, couponId: string) {
   return request<{ couponId: string; state: string }>("POST", `${ONBOARDING_COUPONS}/${encodeURIComponent(couponId)}/confirm-manual`)
+}
+
+// Looks the Coupon up in the store again, after the Marca fixed it there. 202:
+// the answer comes later, in the list. 404 coupon_not_found (reload the list),
+// 409 coupon_not_recheckable (found already, or not checked by API).
+export function recheckCoupon(request: Request, couponId: string) {
+  return request<{ couponId: string; state: string }>("POST", `${ONBOARDING_COUPONS}/${encodeURIComponent(couponId)}/recheck`)
 }
 
 // GET /v1/sales/marca/onboarding-coupons?onboardingId= → {items} (sales
