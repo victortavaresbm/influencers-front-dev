@@ -2,13 +2,14 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, Paperclip } from "lucide-react"
 import { TopBar } from "@/components/layout/top-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Markdown } from "@/components/ui/markdown"
 import {
+  briefingDeliverables,
   campaignBriefing,
   campaignLoadIssue,
   loadCreatorCampaign,
@@ -17,9 +18,11 @@ import {
   type CampaignBriefing,
   type CampaignDetail,
 } from "@/lib/api/creator-campaigns"
+import type { CampaignMaterial } from "@/lib/api/campaign-materials"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { formatDateRangeBR } from "@/lib/dates"
+import { fileSize } from "@/lib/file-size"
 import { useI18n } from "@/lib/i18n"
 import { formatCents } from "@/lib/sales/sales"
 
@@ -158,8 +161,30 @@ export function RealCampaign({ id, marcaId }: { id: string; marcaId: string | nu
         ) : null}
 
         {briefing ? <BriefingCard briefing={briefing} /> : null}
+        {campaign.materials?.length ? <MaterialsCard materials={campaign.materials} /> : null}
       </div>
     </div>
+  )
+}
+
+// Like the briefing, only for who takes part.
+function MaterialsCard({ materials }: { materials: CampaignMaterial[] }) {
+  const { t } = useI18n()
+  return (
+    <Card className="space-y-3 p-4">
+      <p className="text-sm font-semibold text-zinc-900">{t("creatorCampaigns.briefing.materials")}</p>
+      <ul className="space-y-1.5">
+        {materials.map((item) => (
+          <li key={item.id}>
+            <a href={item.url} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm hover:bg-zinc-50">
+              <Paperclip className="size-4 shrink-0 text-zinc-500" />
+              <span className="min-w-0 flex-1 truncate">{item.fileName}</span>
+              <span className="text-xs text-zinc-500">{fileSize(item.sizeBytes)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
 
@@ -168,6 +193,7 @@ function BriefingCard({ briefing }: { briefing: CampaignBriefing }) {
   const { t } = useI18n()
   const mentions = (briefing.mandatoryMentions ?? []).map((m) => m.handle).filter((h): h is string => !!h)
   const sections = [
+    { label: t("creatorCampaigns.briefing.deliverables"), items: briefingDeliverables(briefing) },
     { label: t("creatorCampaigns.briefing.do"), items: briefing.doList ?? [] },
     { label: t("creatorCampaigns.briefing.dont"), items: briefing.dontList ?? [] },
     { label: t("creatorCampaigns.briefing.categories"), items: briefing.productCategories ?? [] },

@@ -2,6 +2,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError, type HttpMethod } from "./client"
 import {
+  briefingDeliverables,
   campaignBriefing,
   campaignLoadIssue,
   leaveAction,
@@ -195,6 +196,15 @@ describe("Minhas Campanhas do Creator", () => {
     assert.deepEqual(campaignBriefing(joined), briefing)
     assert.equal(campaignBriefing(waiting), null)
     assert.equal(campaignBriefing(detail({ participationStatus: "SELECTED", briefing: { doList: [], dontList: [] } })), null)
+  })
+
+  it("diz ao Creator quantos posts por formato, inclusive livre", () => {
+    const briefing = {
+      contentFormats: ["REELS", "STORIES", "FROM_THE_FUTURE"],
+      formatQuantities: [{ format: "REELS", quantity: 3, minQuantity: 1, maxQuantity: 3 }],
+    }
+    assert.deepEqual(briefingDeliverables(briefing), ["1 a 3 Reels", "Stories em quantidade livre"])
+    assert.deepEqual(briefingDeliverables({}), [])
   })
 
   it("desistir e sair pedem confirmação e atualizam a lista", async () => {
