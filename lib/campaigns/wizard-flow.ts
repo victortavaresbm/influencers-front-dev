@@ -79,6 +79,9 @@ export function continueHint(id: WizardStepId, draft: WizardDraft) {
   if (id === "tactics" && !draft.tactics?.length) return "Escolha ao menos uma tática"
   if (id === "creator" && !draft.targetNetworks?.length) return "Escolha ao menos uma rede"
   if (id === "privacy" && !draft.visibility) return "Escolha quem pode ver a campanha"
+  if (id === "budget" && draft.commercialTerms?.includes("permuta") && !draft.seedingProducts?.some((product) => product.name.trim())) {
+    return "Adicione ao menos um produto da permuta e dê um nome a ele"
+  }
   if (id === "budget" && !budgetReady(draft)) return "Complete os valores da condição comercial escolhida"
   return null
 }
@@ -112,7 +115,7 @@ export function stepDone(id: WizardStepId, draft: WizardDraft) {
   if (id === "cap") return draft.applicationCap !== undefined
   if (id === "community") return Boolean(draft.communityLink) || skipped(draft, id)
   if (id === "terms") return Boolean(draft.commercialTerms?.length)
-  if (id === "budget") return Boolean(draft.budget || draft.fixedFeePerPost || draft.maxInfluencers || draft.commission)
+  if (id === "budget") return Boolean(draft.budget || draft.fixedFeePerPost || draft.maxInfluencers || draft.commission || draft.seedingProducts?.some((product) => product.name.trim()))
   if (id === "scoring") return Boolean(draft.scoringRules?.length)
   if (id === "brief") return Boolean(draft.description?.trim() || draft.productCategories?.length)
   if (id === "scope") return Boolean(draft.formatQuantities?.length || draft.contentFormats?.length || draft.targetNetworks?.length)

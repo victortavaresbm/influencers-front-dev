@@ -387,7 +387,7 @@ export const SUCCESS_METRICS: SuccessMetric[] = [
     id: "tracked_link_clicks",
     group: "vendas",
     label: "Cliques no link rastreável",
-    description: "Cliques no link da campanha medidos pela WeSell.",
+    description: "Cliques no link da campanha medidos pela Plataforma.",
     unit: "count",
     direction: "min",
     sources: [],

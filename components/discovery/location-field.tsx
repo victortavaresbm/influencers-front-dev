@@ -103,7 +103,7 @@ export function LocationField({
           if (event.key === "Enter") event.preventDefault()
         }}
       />
-      {loading && <p className="text-[11px] text-zinc-400">Buscando no IBGE…</p>}
+      {loading && <p className="text-[11px] text-zinc-400">Buscando localidades…</p>}
       {error && <p className="text-[11px] text-red-600">{error}</p>}
       {places.length > 0 && (
         <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white">

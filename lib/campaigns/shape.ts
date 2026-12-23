@@ -199,6 +199,7 @@ export function normalizeNicheList(values: string[] | undefined, max = 3): Niche
 /** Opções do dropdown de engajamento mínimo no wizard (ids = valor numérico). */
 export const ENGAGEMENT_MIN_OPTIONS = [
   { id: "0", value: 0, label: "0%", description: "Sem restrição de engajamento" },
+  { id: "0.5", value: 0.5, label: "0,5%", description: "Alcançável até para perfis muito grandes" },
   { id: "1", value: 1, label: "1%", description: "Audiência ampla, pouca conversa" },
   { id: "2", value: 2, label: "2%", description: "Equilíbrio entre alcance e resposta" },
   { id: "3.5", value: 3.5, label: "3,5%", description: "Comunidade que comenta e salva" },
@@ -220,8 +221,6 @@ export function snapMinEngagement(value: number | undefined) {
 }
 
 export const AGE_RANGES = ["0-17", "18-24", "25-34", "35-44", "45+"]
-
-export const COUNTRIES = ["Brasil", "Portugal", "Estados Unidos", "França", "Espanha", "México"]
 
 export const LANGUAGES = ["Português", "Inglês", "Espanhol", "Francês"]
 
