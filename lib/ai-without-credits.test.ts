@@ -22,26 +22,27 @@ describe("AI without credits", () => {
     const company = { name: "Loja Exemplo", summary: "Moda praia" }
     const draft = { name: "Verão" }
     const fetchImpl = async (url: string, init?: RequestInit) => {
-      calls.push({ url, method: init?.method, body: JSON.parse(String(init?.body)) })
-      return new Response(JSON.stringify({ company, draft }), { status: 200 })
+      const form = init?.body as FormData
+      calls.push({ url, method: init?.method, body: { website: form.get("website"), organizationName: form.get("organizationName"), files: form.getAll("files").map((file) => (file as File).name) } })
+      return new Response(JSON.stringify({ company, draft, unread: ["voz.mp3"] }), { status: 200 })
     }
 
-    const result = await researchCompany(fetchImpl, { website: "https://loja.example", organizationName: "Loja Exemplo" })
+    const result = await researchCompany(fetchImpl, { website: "https://loja.example", organizationName: "Loja Exemplo", files: [new File(["a"], "briefing.txt"), new File(["b"], "voz.mp3")] })
 
     assert.deepEqual(calls, [
       {
         url: "/api/campaigns/autofill",
         method: "POST",
-        body: { website: "https://loja.example", organizationName: "Loja Exemplo" },
+        body: { website: "https://loja.example", organizationName: "Loja Exemplo", files: ["briefing.txt", "voz.mp3"] },
       },
     ])
-    assert.deepEqual(result, { status: "ok", company, suggestion: draft })
+    assert.deepEqual(result, { status: "ok", company, suggestion: draft, unread: ["voz.mp3"] })
   })
 
   it("reports the server error instead of a balance error", async () => {
     const fetchImpl = async () => new Response(JSON.stringify({ error: "Site fora do ar." }), { status: 502 })
 
-    const result = await researchCompany(fetchImpl, { website: "https://loja.example", organizationName: "" })
+    const result = await researchCompany(fetchImpl, { website: "https://loja.example", organizationName: "", files: [] })
 
     assert.deepEqual(result, { status: "error", message: "Site fora do ar." })
   })
