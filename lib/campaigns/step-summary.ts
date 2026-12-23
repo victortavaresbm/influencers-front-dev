@@ -1,3 +1,4 @@
+import { isFree, quantityRange, quantityText } from "@/lib/campaigns/format-quantity"
 import { TIERS } from "@/lib/audience-tiers"
 import { contentFormatByValue } from "@/lib/campaign-types"
 import { COMMERCIAL_TERMS, STRATEGIES, TACTICS, formatBannerOfferLabel, nicheLabel as labelOfNiche } from "@/lib/campaigns/shape"
@@ -19,8 +20,8 @@ function list(items: string[]) {
 
 export function stepSummary(id: WizardStepId, draft: WizardDraft): string | null {
   if (id === "website") {
-    if (!draft.brandWebsite?.trim()) return "Informe o site. Se marcar o acompanhamento com IA (50 créditos), a pesquisa acontece ao avançar."
-    if (draft.aiAccompaniment) return `Com o acompanhamento ligado (50 créditos), o Próximo lê ${draft.brandWebsite.trim()} e começa a preencher na identificação.`
+    if (!draft.brandWebsite?.trim()) return "Informe o site. Se marcar o acompanhamento com IA, a pesquisa acontece ao avançar."
+    if (draft.aiAccompaniment) return `Com o acompanhamento ligado, o Próximo lê ${draft.brandWebsite.trim()} e começa a preencher na identificação.`
     return `O site ${draft.brandWebsite.trim()} fica guardado. Sem acompanhamento, você preenche as próximas etapas à mão.`
   }
   if (id === "identity") {
@@ -142,7 +143,8 @@ export function stepSummary(id: WizardStepId, draft: WizardDraft): string | null
   if (id === "scope") {
     const formats = (draft.formatQuantities ?? []).map((item) => {
       const label = contentFormatByValue(item.format)?.label ?? item.format
-      return `${item.quantity} ${label}`
+      const range = quantityRange(item)
+      return isFree(range) ? `${label} em quantidade livre` : `${quantityText(range)} ${label}`
     })
     if (!formats.length) return "Formato, quantidade e rede definem o que o creator entrega."
     return `O creator entrega ${list(formats)}.`

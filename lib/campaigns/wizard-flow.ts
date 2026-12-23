@@ -1,3 +1,4 @@
+import { isInverted, quantityRange } from "@/lib/campaigns/format-quantity"
 import { applicationWindowValid, datesAreValid } from "@/lib/campaigns/shape"
 import { WIZARD_GROUPS, WIZARD_STEPS, type WizardGroupId, type WizardStepId } from "@/lib/campaigns/wizard-steps"
 import type { WizardDraft } from "@/lib/stores/campaigns"
@@ -59,6 +60,10 @@ export function isBudgetNotApplicable(draft: WizardDraft) {
   return !(draft.commercialTerms ?? []).includes("fixo")
 }
 
+export function quantitiesReady(draft: WizardDraft) {
+  return !(draft.formatQuantities ?? []).some((item) => isInverted(quantityRange(item)))
+}
+
 export function stepCanContinue(id: WizardStepId, draft: WizardDraft) {
   if (id === "identity") {
     return Boolean(draft.name?.trim()) && datesAreValid(draft.startDate, draft.endDate) && applicationWindowValid(draft)
@@ -68,6 +73,7 @@ export function stepCanContinue(id: WizardStepId, draft: WizardDraft) {
   if (id === "creator") return Boolean(draft.targetNetworks?.length)
   if (id === "privacy") return Boolean(draft.visibility)
   if (id === "budget") return budgetReady(draft)
+  if (id === "scope") return quantitiesReady(draft)
   return true
 }
 
@@ -79,6 +85,7 @@ export function continueHint(id: WizardStepId, draft: WizardDraft) {
   if (id === "tactics" && !draft.tactics?.length) return "Escolha ao menos uma tática"
   if (id === "creator" && !draft.targetNetworks?.length) return "Escolha ao menos uma rede"
   if (id === "privacy" && !draft.visibility) return "Escolha quem pode ver a campanha"
+  if (id === "scope" && !quantitiesReady(draft)) return "Ajuste a quantidade: o mínimo não pode passar do máximo"
   if (id === "budget" && draft.commercialTerms?.includes("permuta") && !draft.seedingProducts?.some((product) => product.name.trim())) {
     return "Adicione ao menos um produto da permuta e dê um nome a ele"
   }

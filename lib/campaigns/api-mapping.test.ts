@@ -48,7 +48,7 @@ const full: WizardDraft = {
   productCategories: ["cosméticos"],
   contentFormats: ["reels", "stories"],
   mandatoryHashtags: ["#blackfriday"],
-  formatQuantities: [{ format: "reels", quantity: 2 }],
+  formatQuantities: [{ format: "reels", minQuantity: 1, maxQuantity: 3 }, { format: "stories" }],
   successTargets: [{ metric: "revenue", target: 1234.56 }, { metric: "reach", target: 100000 }],
   mandatoryMentions: [{ network: "instagram", handle: "@marca" }],
   seedingMode: "fechado",
@@ -84,6 +84,20 @@ describe("campaign draft mapping", () => {
     assert.deepEqual(withoutId(seedingProducts), withoutId(sentSeeding))
     assert.equal(back.id, "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b")
     assert.equal(back.version, 1)
+  })
+
+  it("sends the quantity range, and a free format only among the formats", () => {
+    assert.deepEqual(toApi(full).formatQuantities, [{ format: "REELS", quantity: 3, minQuantity: 1, maxQuantity: 3 }])
+    assert.deepEqual(toApi({ formatQuantities: [{ format: "feed", minQuantity: 2 }] }).formatQuantities, [{ format: "FEED", quantity: 2, minQuantity: 2 }])
+  })
+
+  it("reads a Campaign saved before the range existed", () => {
+    const back = fromApi({ ...asView({ contentFormats: ["REELS"], formatQuantities: [{ format: "REELS", quantity: 2, minQuantity: null, maxQuantity: null }] }) })
+    assert.deepEqual(back.draft.formatQuantities, [{ format: "reels", minQuantity: 2, maxQuantity: 2 }])
+  })
+
+  it("leaves out a barter product still without a name", () => {
+    assert.deepEqual(toApi({ seedingProducts: [{ id: "p", name: " ", variants: [], unitCost: 0, stockForSeeding: 1, stockUsed: 0 }] }).seedingProducts, [])
   })
 
   it("never sends research, inviteIds or coverImage base64", () => {

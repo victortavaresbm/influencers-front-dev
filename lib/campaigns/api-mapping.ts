@@ -27,10 +27,12 @@ import type {
   CommissionMode,
   ContentFormat,
   CreatorRequirementKey,
+  FormatQuantity,
   SocialNetwork,
 } from "../mock-data/campaigns"
 import type { SeedingMode, SeedingProduct } from "../mock-data/seeding"
 import type { WizardDraft } from "../stores/campaigns"
+import { isFree, quantityRange } from "./format-quantity"
 import type { ScoringRuleMode } from "./scoring-step"
 
 type BannerItem = "fixedFee" | "commissionPercent" | "commissionFixed"
@@ -176,7 +178,13 @@ export function toApi(draft: WizardDraft): CampaignBody {
     mandatoryHashtags: draft.mandatoryHashtags,
     formatQuantities: draft.formatQuantities
       ?.filter((item) => item.format in FORMAT)
-      .map((item) => ({ format: FORMAT[item.format], quantity: item.quantity })),
+      .flatMap((item) => {
+        const range = quantityRange(item)
+        // quantity too: a server without the range still saves the ceiling.
+        return isFree(range)
+          ? []
+          : [compact({ format: FORMAT[item.format], quantity: range.max ?? range.min, minQuantity: range.min, maxQuantity: range.max })]
+      }),
     successTargets: draft.successTargets?.map((item) => ({
       metric: item.metric,
       target: MONEY_METRICS.has(item.metric) ? toCents(item.target) : item.target,
@@ -187,7 +195,8 @@ export function toApi(draft: WizardDraft): CampaignBody {
     seedingMode: draft.seedingMode ? SEEDING_MODE[draft.seedingMode] : undefined,
     daysToPost: number(draft.daysToPost),
     storeProducts: draft.storeProducts?.map((item) => compact({ ...item })),
-    seedingProducts: draft.seedingProducts?.map((item) =>
+    // A row just added has no name yet: a draft may be saved with it on screen.
+    seedingProducts: draft.seedingProducts?.filter((item) => item.name.trim()).map((item) =>
       compact({
         name: item.name,
         variants: item.variants,
@@ -226,6 +235,19 @@ function scalar<T>(value: T | null | undefined): T | undefined {
 
 function cents(value: number | null | undefined) {
   return typeof value === "number" ? fromCents(value) : undefined
+}
+
+// Every chosen format, the free ones too, which have no quantity on the server.
+function formatsFromApi(view: CampaignView): FormatQuantity[] {
+  const quantities = (view.formatQuantities ?? []).filter((item) => item.format in FROM_FORMAT)
+  const counted = new Set<string>(quantities.map((item) => item.format))
+  return [
+    ...quantities.map((item) => {
+      const { min, max } = quantityRange({ quantity: scalar(item.quantity), minQuantity: scalar(item.minQuantity), maxQuantity: scalar(item.maxQuantity) })
+      return compact<FormatQuantity>({ format: FROM_FORMAT[item.format], minQuantity: min, maxQuantity: max })
+    }),
+    ...(view.contentFormats ?? []).filter((format) => format in FROM_FORMAT && !counted.has(format)).map((format) => ({ format: FROM_FORMAT[format] })),
+  ]
 }
 
 export interface LoadedCampaign {
@@ -281,11 +303,7 @@ export function fromApi(view: CampaignView): LoadedCampaign {
     productCategories: list(view.productCategories),
     contentFormats: fromList(view.contentFormats, FROM_FORMAT),
     mandatoryHashtags: list(view.mandatoryHashtags),
-    formatQuantities: list(
-      (view.formatQuantities ?? [])
-        .filter((item) => item.format in FROM_FORMAT)
-        .map((item) => ({ format: FROM_FORMAT[item.format], quantity: item.quantity }))
-    ),
+    formatQuantities: list(formatsFromApi(view)),
     successTargets: list(
       (view.successTargets ?? []).map((item) => ({
         metric: item.metric,
