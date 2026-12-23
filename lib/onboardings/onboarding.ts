@@ -9,6 +9,7 @@ import type {
   NoticeChannel,
   Onboarding,
   OnboardingDetails,
+  OnboardingStatus,
 } from "../api/onboardings"
 
 // The items the Brand fills, in fill order. There is no Creator type and no
@@ -120,6 +121,11 @@ export function canRecheck(coupon: OnboardingCoupon) {
   return coupon.reason === "store_unavailable" || (coupon.state === "failed" && coupon.reason !== "coupon_code_taken")
 }
 
+// Linked and closed are final: nothing changes, and nothing is left to cancel.
+export function isFinal(status: OnboardingStatus) {
+  return status === "linked" || status === "closed"
+}
+
 // The unfilled items keep the order the server gave.
 export function firstMissingFill(missing: string[]): FillItem | null {
   return (missing.find((code) => (FILL_ITEMS as readonly string[]).includes(code)) as FillItem | undefined) ?? null
@@ -129,6 +135,9 @@ const ERROR_KEY = {
   invalid_coupon_code: "onboarding.error.invalidCouponCode",
   manager_not_member: "onboarding.error.managerNotMember",
   onboarding_linked: "onboarding.error.linked",
+  onboarding_cancelled: "onboarding.error.cancelled",
+  // Only the Brand gets this one, when it sends the Final Acceptance.
+  creator_blocked: "onboarding.error.creatorBlocked",
   onboarding_not_found: "onboarding.error.notFound",
   coupon_not_found: "onboarding.error.couponNotFound",
   coupon_not_confirmable: "onboarding.error.couponNotConfirmable",
@@ -158,5 +167,5 @@ export function onboardingErrorKey(code: string): OnboardingErrorKey | null {
 
 // After a failed save the screen reloads when the onboarding moved on.
 export function shouldReload(err: unknown) {
-  return err instanceof ApiError && (err.code === "onboarding_linked" || err.code === "onboarding_changed" || err.code === "final_acceptance_already_sent" || err.code === "coupon_not_found" || err.code === "coupon_not_confirmable" || err.code === "coupon_not_recheckable")
+  return err instanceof ApiError && (err.code === "onboarding_linked" || err.code === "onboarding_cancelled" || err.code === "onboarding_changed" || err.code === "final_acceptance_already_sent" || err.code === "coupon_not_found" || err.code === "coupon_not_confirmable" || err.code === "coupon_not_recheckable")
 }

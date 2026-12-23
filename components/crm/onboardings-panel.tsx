@@ -67,7 +67,7 @@ export function OnboardingsPanel({ version, onOpen }: { version: number; onOpen:
                   {creator && creatorHandle(creator) !== name ? <span>{creatorHandle(creator)}</span> : null}
                   {item.couponCode ? <span className="font-mono">{item.couponCode}</span> : null}
                   <Badge variant="outline">{t(`onboarding.status.${item.status}` as MessageKey)}</Badge>
-                  {item.missing.length > 0 && t("onboarding.panel.missingCount", { count: item.missing.length })}
+                  {item.status !== "closed" && item.missing.length > 0 && t("onboarding.panel.missingCount", { count: item.missing.length })}
                 </span>
               </span>
               <span className="text-sm font-medium text-zinc-700">{t("onboarding.panel.open")}</span>

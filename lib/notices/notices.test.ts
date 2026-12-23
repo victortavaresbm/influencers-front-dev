@@ -134,4 +134,12 @@ describe("avisos na Plataforma", () => {
     const welcome = noticeView(notice({ template: "creator_welcome" }))
     assert.deepEqual([welcome.textKey, welcome.href], ["notices.creator_welcome", "/creator/applications"])
   })
+
+  it("o cancelamento avisa quem não cancelou, sem motivo", () => {
+    const by = (cancelledBy?: string) => noticeView(notice({ template: "onboarding_cancelled", payload: { brand: "Loja Exemplo", cancelledBy } }))
+    assert.deepEqual([by("creator").textKey, by("creator").href], ["notices.onboarding_cancelled.creator", "/crm"])
+    assert.deepEqual([by("brand").textKey, by("brand").href, by("brand").detail], ["notices.onboarding_cancelled.brand", "/creator/applications", null])
+    assert.equal(by().textKey, "notices.generic")
+    assert.equal(by("toString").textKey, "notices.generic")
+  })
 })

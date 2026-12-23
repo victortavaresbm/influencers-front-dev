@@ -4,7 +4,7 @@
 import type { MessageKey } from "../i18n"
 import type { HttpMethod } from "./client"
 import type { FinalAcceptanceOutcome, SignatureStatus } from "./final-acceptance"
-import type { BenefitKind, NoticeChannel, OnboardingStatus, PaymentMode } from "./onboardings"
+import type { BenefitKind, CancelledBy, NoticeChannel, OnboardingCancelled, OnboardingStatus, PaymentMode } from "./onboardings"
 
 type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
 
@@ -32,6 +32,7 @@ export interface BrandEntry {
   onboardingId: string
   applicationId: string
   status: OnboardingStatus
+  cancelledBy?: CancelledBy
   openedAt: string
   finalAcceptance: EntryFinalAcceptance | null
   // The server's own list of what is still the Creator's to fill; empty when
@@ -52,7 +53,7 @@ export interface MyEntry {
   onboardingStatus: OnboardingStatus | null
 }
 
-export type EntryStage = "preparing" | "pending" | "declined" | "expired" | "linked"
+export type EntryStage = "preparing" | "pending" | "declined" | "expired" | "linked" | "cancelled"
 
 export function entryPath(address: string) {
   return `/v1/identity/me/brands/${encodeURIComponent(address)}`
@@ -79,10 +80,16 @@ export function entryBrandId(entries: Pick<MyEntry, "brandId" | "address">[], ad
   return entries.find((entry) => entry.address.trim().toLowerCase() === wanted)?.brandId ?? null
 }
 
+// The identity answers the last onboarding. A cancelled one is over once the
+// Creator applied again: the application in review is what counts.
+export function currentOnboarding(entry: Pick<MyEntry, "applicationStatus" | "onboardingStatus">) {
+  return entry.onboardingStatus === "closed" && entry.applicationStatus === "submitted" ? null : entry.onboardingStatus
+}
+
 // Only an entry with an onboarding has a page to open; an application alone
 // (or a blank address) is shown without a link.
-export function entryLink(entry: Pick<MyEntry, "address" | "onboardingStatus">) {
-  return entry.onboardingStatus && entry.address.trim() ? entryHref(entry.address) : null
+export function entryLink(entry: Pick<MyEntry, "address" | "applicationStatus" | "onboardingStatus">) {
+  return currentOnboarding(entry) && entry.address.trim() ? entryHref(entry.address) : null
 }
 
 const MISSING_KEY = {
@@ -118,8 +125,25 @@ export function declineFinalAcceptance(request: Request, address: string, reason
   )
 }
 
+// For good. 409 onboarding_linked (accepted already) or onboarding_cancelled,
+// 404 entry_not_found.
+export function cancelBrandEntry(request: Request, address: string) {
+  return request<OnboardingCancelled>("POST", `${entryPath(address)}/entry/cancel`)
+}
+
+// The same codes reach the Brand with other words: these speak to the Creator.
+const CANCEL_ERROR_KEY = {
+  onboarding_linked: "entry.error.accepted",
+  onboarding_cancelled: "entry.error.cancelled",
+} as const satisfies Record<string, MessageKey>
+
+export function entryCancelErrorKey(code: string): MessageKey | null {
+  return Object.hasOwn(CANCEL_ERROR_KEY, code) ? CANCEL_ERROR_KEY[code as keyof typeof CANCEL_ERROR_KEY] : null
+}
+
 export function entryStage(entry: BrandEntry): EntryStage {
   if (entry.status === "linked") return "linked"
+  if (entry.status === "closed") return "cancelled"
   const sent = entry.finalAcceptance
   if (!sent) return "preparing"
   if (sent.outcome === "accepted") return "linked"
@@ -134,6 +158,12 @@ export function entryStage(entry: BrandEntry): EntryStage {
 // server still decides on each answer.
 export function canAnswer(entry: BrandEntry) {
   return entryStage(entry) === "pending"
+}
+
+// The Creator may give the entry up until the acceptance.
+export function canCancel(entry: BrandEntry) {
+  const stage = entryStage(entry)
+  return stage !== "linked" && stage !== "cancelled"
 }
 
 export function needsSignature(entry: BrandEntry) {
@@ -158,5 +188,5 @@ export function entryErrorKey(code: string): MessageKey | null {
 
 // After one of these the screen reads the entry again: it moved on.
 export function entryMoved(code: string) {
-  return ["final_acceptance_expired", "final_acceptance_not_pending", "already_linked", "onboarding_incomplete"].includes(code)
+  return ["final_acceptance_expired", "final_acceptance_not_pending", "already_linked", "onboarding_incomplete", "onboarding_linked", "onboarding_cancelled"].includes(code)
 }

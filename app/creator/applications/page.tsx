@@ -6,7 +6,7 @@ import { TopBar } from "@/components/layout/top-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { applicationStatusKey, entryLink, listMyEntries, type MyEntry } from "@/lib/api/brand-entry"
+import { applicationStatusKey, currentOnboarding, entryLink, listMyEntries, type MyEntry } from "@/lib/api/brand-entry"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n, type MessageKey } from "@/lib/i18n"
@@ -60,6 +60,7 @@ export default function ApplicationsPage() {
         ) : (
           entries.map((entry) => {
             const href = entryLink(entry)
+            const onboarding = currentOnboarding(entry)
             const card = (
               <Card className={href ? "p-4 transition-colors hover:bg-zinc-50" : "p-4"}>
                 <div className="flex items-center gap-4">
@@ -70,8 +71,8 @@ export default function ApplicationsPage() {
                       <Badge variant="outline" data-application={entry.applicationStatus ?? "none"}>
                         {t(applicationStatusKey(entry.applicationStatus))}
                       </Badge>
-                      {entry.onboardingStatus && (
-                        <Badge variant="secondary">{t(`onboarding.status.${entry.onboardingStatus}` as MessageKey)}</Badge>
+                      {onboarding && (
+                        <Badge variant="secondary">{t(`onboarding.status.${onboarding}` as MessageKey)}</Badge>
                       )}
                     </div>
                   </div>

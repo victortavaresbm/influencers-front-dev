@@ -5,9 +5,14 @@ import { ApiError, apiFetch, type ApiContext, type HttpMethod } from "./client"
 import {
   acceptFinalAcceptance,
   canAnswer,
+  canCancel,
+  cancelBrandEntry,
+  currentOnboarding,
   declineFinalAcceptance,
   entryStage,
   entryErrorKey,
+  entryCancelErrorKey,
+  entryMoved,
   getBrandEntry,
   listMyEntries,
   missingLabelKey,
@@ -173,9 +178,9 @@ describe("Creator entries list", () => {
   })
 
   it("entrada sem onboarding não vira link", () => {
-    assert.equal(entryLink({ address: "acme", onboardingStatus: null }), null)
-    assert.equal(entryLink({ address: "  ", onboardingStatus: "linked" }), null)
-    assert.equal(entryLink({ address: "acme", onboardingStatus: "awaiting_onboarding" }), "/creator/brands/acme/entry")
+    assert.equal(entryLink({ address: "acme", applicationStatus: "approved", onboardingStatus: null }), null)
+    assert.equal(entryLink({ address: "  ", applicationStatus: "approved", onboardingStatus: "linked" }), null)
+    assert.equal(entryLink({ address: "acme", applicationStatus: "approved", onboardingStatus: "awaiting_onboarding" }), "/creator/brands/acme/entry")
   })
 
   it("corpo nulo vira lista vazia", async () => {
@@ -188,5 +193,28 @@ describe("Creator entries list", () => {
     assert.equal(applicationStatusKey("rejected"), "applications.status.rejected")
     assert.equal(applicationStatusKey("submitted"), "applications.status.submitted")
     assert.equal(applicationStatusKey(null), "applications.status.none")
+  })
+
+  it("o Creator cancela a entrada só até o Aceite final", async () => {
+    for (const open of [entry(), entry({ status: "awaiting_onboarding", finalAcceptance: null }), entry({ finalAcceptance: summary({ outcome: "expired" }) })]) assert.equal(canCancel(open), true)
+    assert.equal(canCancel(entry({ status: "linked" })), false)
+    const closed = entry({ status: "closed", cancelledBy: "brand", finalAcceptance: summary({ outcome: "cancelled" }) })
+    assert.equal(entryStage(closed), "cancelled")
+    assert.deepEqual([canCancel(closed), canAnswer(closed)], [false, false])
+    const { calls, request } = recorder({ body: { onboardingId: "ob-1", status: "closed", cancelledBy: "creator", cancelledAt: "2026-12-23T12:00:00Z" } })
+    assert.equal((await cancelBrandEntry(request, "a/b")).status, "closed")
+    assert.equal(calls[0].method, "POST")
+    assert.equal(calls[0].url, "https://api.example.com/v1/identity/me/brands/a%2Fb/entry/cancel")
+    assert.equal(entryCancelErrorKey("onboarding_linked"), "entry.error.accepted")
+    assert.equal(entryCancelErrorKey("onboarding_cancelled"), "entry.error.cancelled")
+    assert.equal(entryCancelErrorKey("toString"), null)
+    assert.equal(entryMoved("onboarding_cancelled"), true)
+  })
+
+  it("quem se candidatou de novo não vê mais a entrada cancelada", () => {
+    const again = { address: "marca", applicationStatus: "submitted", onboardingStatus: "closed" } as const
+    assert.equal(currentOnboarding(again), null)
+    assert.equal(entryLink(again), null)
+    assert.equal(currentOnboarding({ ...again, applicationStatus: "approved" }), "closed")
   })
 })

@@ -22,7 +22,7 @@ import { useApi } from "@/lib/api/use-api"
 import { formatDateBR } from "@/lib/dates"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { deadlineInvalid, missingFromError, versionOutcome } from "@/lib/onboardings/final-acceptance"
-import { shouldReload } from "@/lib/onboardings/onboarding"
+import { isFinal, shouldReload } from "@/lib/onboardings/onboarding"
 
 // The last step of the onboarding: contract, sending and the versions already
 // sent. The button always asks the server; the refusal and its list of
@@ -44,7 +44,7 @@ export function FinalAcceptancePanel({
   const [uploading, setUploading] = useState(false)
   const picker = useRef<HTMLInputElement>(null)
   const id = onboarding.id
-  const locked = onboarding.status === "linked"
+  const locked = isFinal(onboarding.status)
   const hasContract = onboarding.contractMode === "has_contract"
 
   const loadHistory = useCallback(async () => {
