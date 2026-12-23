@@ -25,10 +25,12 @@ import { useApi } from "@/lib/api/use-api"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import {
+  chooseBenefit,
   couponCodeInvalid,
   couponNoticeKey,
   detailsFromForm,
   formFromOnboarding,
+  hasBenefit,
   isMissing,
   manualConfirmationFor,
   replaceCoupon,
@@ -38,9 +40,8 @@ import {
   type OnboardingForm,
 } from "@/lib/onboardings/onboarding"
 
-const BENEFITS = ["voucher", "shipping", "not_applicable"] as const
-const NOTICES = ["email", "platform", "not_applicable"] as const
-const PAYMENTS = ["platform", "external"] as const
+const BENEFITS = ["not_applicable", "shipping", "voucher"] as const
+const NOTICES = ["email", "platform"] as const
 const CONTRACTS = ["has_contract", "not_applicable"] as const
 
 // The Brand fills the Creator's onboarding (flow 3.1). There is no Creator type
@@ -362,46 +363,35 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
             />
           </Field>
 
-          <Field id="tracked-link" label={t("onboarding.trackedLink.label")}>
-            <Input id="tracked-link" disabled={locked} value={form.trackedLinkId} onChange={(event) => set({ trackedLinkId: event.target.value })} />
-          </Field>
-
-          <Field id="benefit" required label={t("onboarding.benefit.label")} flagged={flag("benefit")}>
+          <Field id="benefit" required label={t("onboarding.benefit.label")} help={t("onboarding.benefit.help")} flagged={flag("benefit")}>
             <Choose
               id="benefit"
               disabled={locked}
               value={form.benefitKind}
               options={BENEFITS.map((value) => ({ value, label: t(`onboarding.benefit.${value}` as MessageKey) }))}
               placeholder={t("onboarding.select")}
-              onChange={(value) => set({ benefitKind: value as OnboardingForm["benefitKind"] })}
+              onChange={(value) => setForm(chooseBenefit(form, value as OnboardingForm["benefitKind"]))}
             />
           </Field>
 
-          <Field id="benefit-note" label={t("onboarding.benefitNote.label")}>
-            <Input id="benefit-note" disabled={locked} value={form.benefitNote} onChange={(event) => set({ benefitNote: event.target.value })} />
-          </Field>
+          {hasBenefit(form) && (
+            <>
+              <Field id="benefit-note" label={t("onboarding.benefitNote.label")} help={t("onboarding.benefitNote.help")}>
+                <Input id="benefit-note" maxLength={1000} disabled={locked} value={form.benefitNote} onChange={(event) => set({ benefitNote: event.target.value })} />
+              </Field>
 
-          <Field id="notice" required label={t("onboarding.notice.label")} flagged={flag("notice_channel")}>
-            <Choose
-              id="notice"
-              disabled={locked}
-              value={form.noticeChannel}
-              options={NOTICES.map((value) => ({ value, label: t(`onboarding.notice.${value}` as MessageKey) }))}
-              placeholder={t("onboarding.select")}
-              onChange={(value) => set({ noticeChannel: value as OnboardingForm["noticeChannel"] })}
-            />
-          </Field>
-
-          <Field id="payment" required label={t("onboarding.payment.label")} flagged={flag("payment_mode")}>
-            <Choose
-              id="payment"
-              disabled={locked}
-              value={form.paymentMode}
-              options={PAYMENTS.map((value) => ({ value, label: t(`onboarding.payment.${value}` as MessageKey) }))}
-              placeholder={t("onboarding.select")}
-              onChange={(value) => set({ paymentMode: value as OnboardingForm["paymentMode"] })}
-            />
-          </Field>
+              <Field id="notice" required label={t("onboarding.notice.label")} flagged={flag("notice_channel")}>
+                <Choose
+                  id="notice"
+                  disabled={locked}
+                  value={form.noticeChannel}
+                  options={NOTICES.map((value) => ({ value, label: t(`onboarding.notice.${value}` as MessageKey) }))}
+                  placeholder={t("onboarding.select")}
+                  onChange={(value) => set({ noticeChannel: value as OnboardingForm["noticeChannel"] })}
+                />
+              </Field>
+            </>
+          )}
 
           <Field id="contract" required label={t("onboarding.contract.label")} flagged={isMissing("contract", missing)}>
             <Choose

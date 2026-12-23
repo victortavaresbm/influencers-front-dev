@@ -80,7 +80,8 @@ export function FinalAcceptanceAnswer({ address, entry, onChanged }: { address: 
       <dl className="grid gap-2" aria-label={t("entry.summary.title")}>
         {row("entry.summary.coupon", sent.couponCode)}
         {sent.benefitKind && row("entry.summary.benefit", t(`onboarding.benefit.${sent.benefitKind}` as MessageKey))}
-        {sent.noticeChannel && row("entry.summary.notice", t(`onboarding.notice.${sent.noticeChannel}` as MessageKey))}
+        {sent.benefitNote && row("entry.summary.benefitNote", sent.benefitNote)}
+        {sent.noticeChannel && sent.noticeChannel !== "not_applicable" && row("entry.summary.notice", t(`onboarding.notice.${sent.noticeChannel}` as MessageKey))}
         {sent.paymentMode && row("entry.summary.payment", t(`onboarding.payment.${sent.paymentMode}` as MessageKey))}
         {row("entry.summary.contract", sent.hasContract ? t("entry.summary.withContract") : t("entry.summary.noContract"))}
         {row("entry.summary.paymentData", sent.paymentDataComplete ? t("entry.summary.paymentDataComplete") : t("entry.summary.paymentDataIncomplete"))}

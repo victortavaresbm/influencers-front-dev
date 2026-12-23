@@ -18,7 +18,6 @@ export interface EntryFinalAcceptance {
   outcomeAt?: string
   couponCode: string
   couponStatus: string
-  trackedLinkId?: string
   benefitKind?: BenefitKind
   benefitNote?: string
   noticeChannel?: NoticeChannel
