@@ -111,6 +111,8 @@ const FROM_BANNER_OFFER = invert(BANNER_OFFER)
 const FROM_BANNER_ITEM = invert(BANNER_ITEM)
 const FROM_SCORING_MODE = invert(SCORING_MODE)
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
 const toCents = (reais: number) => Math.round(reais * 100)
 const fromCents = (cents: number) => cents / 100
 
@@ -205,6 +207,8 @@ export function toApi(draft: WizardDraft): CampaignBody {
         stockForSeeding: number(item.stockForSeeding),
       })
     ),
+    // Demo Creators have no account: only real ids go.
+    invitedCreatorIds: draft.inviteIds?.filter((id) => UUID.test(id)),
     // Always sent: the server replaces the whole list, so an absent one
     // would drop the saved Regras.
     scoringRules: (draft.scoringRules ?? []).map((rule) =>
@@ -332,6 +336,7 @@ export function fromApi(view: CampaignView): LoadedCampaign {
           })
       )
     ),
+    inviteIds: list(view.invitedCreatorIds),
     scoringRules: list(
       (view.scoringRules ?? [])
         .filter((rule) => rule.mode in FROM_SCORING_MODE)

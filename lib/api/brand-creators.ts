@@ -31,3 +31,29 @@ export async function brandCreatorsByIds(request: Request, ids: string[]): Promi
   }
   return creators
 }
+
+const MAX_PAGES = 10
+
+// Newest first, up to 1000. `complete` false: the Brand has more than that.
+export async function listBrandCreators(request: Request): Promise<{ creators: BrandCreator[]; complete: boolean }> {
+  const creators: BrandCreator[] = []
+  let cursor: string | undefined
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const next: { creators?: BrandCreator[]; nextCursor?: string } | null = await request(
+      "GET",
+      `/v1/identity/marca/creators?limit=${MAX_IDS}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    )
+    creators.push(...(next?.creators ?? []))
+    cursor = next?.nextCursor
+    if (!cursor) return { creators, complete: true }
+  }
+  return { creators, complete: false }
+}
+
+export function creatorHandle(creator: BrandCreator) {
+  return Object.values(creator.handles ?? {})[0] ?? ""
+}
+
+export function creatorLabel(creator: BrandCreator) {
+  return creator.name.trim() || creatorHandle(creator) || "Conta excluída"
+}

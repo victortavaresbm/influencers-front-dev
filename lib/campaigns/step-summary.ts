@@ -157,8 +157,8 @@ export function stepSummary(id: WizardStepId, draft: WizardDraft): string | null
   }
   if (id === "invites") {
     const count = draft.inviteIds?.length ?? 0
-    if (!count) return "Quem for convidado recebe e-mail e, se já tiver o app, uma notificação."
-    return `${count} perfil${count > 1 ? "s" : ""} já ${count > 1 ? "recebem" : "recebe"} o convite ao publicar.`
+    if (!count) return "A seleção fica guardada na campanha. O aviso ao creator ainda não sai por aqui: envie o link da campanha."
+    return `${count} creator${count > 1 ? "s" : ""} na lista de convidados. O aviso ainda não sai por aqui: envie o link da campanha.`
   }
   return null
 }
