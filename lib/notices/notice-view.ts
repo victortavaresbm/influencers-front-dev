@@ -28,6 +28,7 @@ const creatorCampaign = (payload: Payload) =>
 const HREF = {
   // The Brand's. The CRM's queue is where every request is decided.
   application_received: () => "/crm",
+  final_acceptance_accepted: () => "/crm",
   final_acceptance_declined: () => "/crm",
   final_acceptance_expired: () => "/crm",
   onboarding_stalled: () => "/crm",
@@ -39,6 +40,7 @@ const HREF = {
   application_submitted: () => CREATOR_ENTRIES,
   application_approved: () => CREATOR_ENTRIES,
   application_rejected: () => CREATOR_ENTRIES,
+  creator_welcome: () => CREATOR_ENTRIES,
   final_acceptance_pending: () => CREATOR_ENTRIES,
   contract_awaiting_signature: () => CREATOR_ENTRIES,
   final_acceptance_new_contract: () => CREATOR_ENTRIES,

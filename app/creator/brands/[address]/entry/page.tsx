@@ -1,6 +1,7 @@
 "use client"
 import { use, useCallback, useEffect, useState } from "react"
 import { TopBar } from "@/components/layout/top-bar"
+import { EntryNextSteps } from "@/components/creator/entry-next-steps"
 import { EntryPaymentForm } from "@/components/creator/entry-payment-form"
 import { FinalAcceptanceAnswer } from "@/components/creator/final-acceptance-answer"
 import { Button } from "@/components/ui/button"
@@ -78,6 +79,8 @@ export default function CreatorBrandEntryPage({ params }: { params: Promise<{ ad
               {stage === "declined" && <p className="text-sm text-zinc-500">{t("entry.stage.declinedHelp")}</p>}
               {stage === "expired" && <p className="text-sm text-zinc-500">{t("entry.stage.expiredHelp")}</p>}
             </Card>
+
+            {stage === "linked" && <EntryNextSteps address={address} />}
 
             {stage !== "linked" && (
               <Card className="grid gap-2 p-6" aria-label={t("entry.missing.title")}>
