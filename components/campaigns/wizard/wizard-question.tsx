@@ -12,6 +12,7 @@ import { CommunityLink } from "@/components/campaigns/wizard/community-link"
 import { FormatQuantityRow } from "@/components/campaigns/wizard/format-quantity-row"
 import { EngagementHint } from "@/components/campaigns/wizard/engagement-hint"
 import { LocationSuggest } from "@/components/campaigns/wizard/location-suggest"
+import { MaterialsField } from "@/components/campaigns/wizard/materials-field"
 import { ScoringStep } from "@/components/campaigns/wizard/scoring-step"
 import { StoreProductPicker } from "@/components/campaigns/wizard/store-product-picker"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -114,6 +115,7 @@ export function WizardQuestion({
   onChange,
   onCoverImage,
   coverUploading,
+  onNeedCampaign,
   briefFiles,
   onBriefFiles,
   onNext,
@@ -131,6 +133,8 @@ export function WizardQuestion({
   /** Real account: the cropped cover goes to the server. */
   onCoverImage?: (image: Blob) => void
   coverUploading?: boolean
+  /** Real account: saves the draft and gives its id, or null when it did not save. */
+  onNeedCampaign?: () => Promise<string | null>
   briefFiles: File[]
   onBriefFiles: (files: File[]) => void
   onNext?: () => void
@@ -1045,6 +1049,7 @@ export function WizardQuestion({
             </Token>
           ))}
         </div>
+        {onNeedCampaign ? <MaterialsField campaignId={draft.campaignId} onNeedCampaign={onNeedCampaign} /> : null}
         <StoreProductPicker value={draft.storeProducts ?? []} onChange={(storeProducts) => onChange({ storeProducts })} />
       </div>
     )

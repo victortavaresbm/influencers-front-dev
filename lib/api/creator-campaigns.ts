@@ -4,7 +4,9 @@
 // those of a Marca the Creator is linked to, Private included, from the
 // creator class with that Marca (architecture#65, rule 9). Budget and internal
 // goals never come back. Pure, so it runs under `node --test` without Next.
+import type { CampaignMaterial } from "./campaign-materials"
 import { ApiError, type HttpMethod } from "./client"
+import { isFree, quantityRange, quantityText } from "../campaigns/format-quantity"
 import type { MessageKey } from "../i18n"
 
 export type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
@@ -63,6 +65,9 @@ export interface CampaignBriefing {
   productCategories?: string[] | null
   mandatoryHashtags?: string[] | null
   mandatoryMentions?: { handle?: string | null; network?: string | null }[] | null
+  contentFormats?: string[] | null
+  // A format without an item here is free.
+  formatQuantities?: { format: string; quantity?: number | null; minQuantity?: number | null; maxQuantity?: number | null }[] | null
 }
 
 // ShowcaseDetail or CreatorCampaignDetail; the second also brings the
@@ -85,6 +90,17 @@ export interface CampaignDetail {
   // null: nothing to ask now.
   nextStep: "APPLY" | "JOIN" | null
   briefing?: CampaignBriefing | null
+  materials?: CampaignMaterial[] | null
+}
+
+const FORMAT_LABEL: Record<string, string> = {
+  REELS: "Reels",
+  STORIES: "Stories",
+  FEED: "Feed",
+  TIKTOK: "TikTok",
+  YOUTUBE: "Vídeo no YouTube",
+  SHORTS: "Shorts",
+  LIVE: "Live",
 }
 
 const ME = "/v1/gamification/me/campaigns"
@@ -144,8 +160,20 @@ export async function loadCreatorCampaign(requestIn: RequestIn, id: string, marc
 export function campaignBriefing(campaign: Pick<CampaignDetail, "briefing">): CampaignBriefing | null {
   const b = campaign.briefing
   if (!b) return null
-  const filled = [b.doList, b.dontList, b.productCategories, b.mandatoryHashtags, b.mandatoryMentions].some((list) => list?.length)
+  const filled = [b.doList, b.dontList, b.productCategories, b.mandatoryHashtags, b.mandatoryMentions, b.contentFormats].some((list) => list?.length)
   return filled ? b : null
+}
+
+// "1 a 3 Reels", "Stories em quantidade livre": what the Creator posts.
+export function briefingDeliverables(briefing: CampaignBriefing): string[] {
+  const quantities = new Map((briefing.formatQuantities ?? []).map((item) => [item.format, item]))
+  return (briefing.contentFormats ?? []).flatMap((format) => {
+    const label = FORMAT_LABEL[format]
+    if (!label) return []
+    const item = quantities.get(format)
+    const range = quantityRange({ quantity: item?.quantity ?? undefined, minQuantity: item?.minQuantity ?? undefined, maxQuantity: item?.maxQuantity ?? undefined })
+    return [isFree(range) ? `${label} em quantidade livre` : `${quantityText(range)} ${label}`]
+  })
 }
 
 // Why a Campaign did not open: the Marca is suspended (the gateway's 403),

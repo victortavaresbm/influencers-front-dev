@@ -528,7 +528,7 @@ export default function CreateCampaignPage() {
     await wait(320)
   }
 
-  const saveToApi = async () => {
+  const saveToApi = async (): Promise<string | null> => {
     setSaving(true)
     setError(null)
     try {
@@ -543,6 +543,7 @@ export default function CreateCampaignPage() {
         window.history.replaceState(null, "", `/campaigns/create?id=${encodeURIComponent(result.id)}`)
         toast.add({ title: "Rascunho salvo", description: "Qualquer Membro da Marca pode abrir em Campanhas e continuar." })
         await sendPendingCover()
+        return result.id
       } else if (result.status === "conflict") {
         setError("Esta Campanha foi alterada por outro Membro. Recarregue a página para ver a versão atual; o que está na tela não foi salvo.")
       } else {
@@ -554,6 +555,7 @@ export default function CreateCampaignPage() {
     } finally {
       setSaving(false)
     }
+    return null
   }
 
   // The cover needs a saved Campaign, and the wizard asks for it before the
@@ -926,6 +928,7 @@ export default function CreateCampaignPage() {
                 onChange={changeDraft}
                 onCoverImage={api.signedIn && !readOnly ? (image) => void uploadCoverToApi(image) : undefined}
                 coverUploading={coverUploading}
+                onNeedCampaign={api.signedIn ? saveToApi : undefined}
                 briefFiles={briefFiles}
                 onBriefFiles={changeBriefFiles}
                 onNext={advance}
