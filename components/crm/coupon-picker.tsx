@@ -11,7 +11,14 @@ import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n } from "@/lib/i18n"
 
-const names = (stores: CouponStore[]) => stores.map((store) => store.storeName || platformMeta(store.platform).name).join(", ")
+// Nuvemshop names a store by a number, which says nothing to the Brand.
+const names = (stores: CouponStore[]) =>
+  stores
+    .map((store) => {
+      const platform = platformMeta(store.platform).name
+      return store.storeName && !/^\d+$/.test(store.storeName) ? `${platform} (${store.storeName})` : platform
+    })
+    .join(", ")
 
 // Picks a coupon the stores already have. A typed code stays valid too: some
 // platforms cannot list their coupons.

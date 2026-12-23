@@ -228,7 +228,9 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
   const manual = manualConfirmationFor(missing, coupons)
   const storeName = (connectionId: string) => {
     const store = connections.find((item) => item.id === connectionId)
-    return store?.storeIdentifier || (store ? platformMeta(store.platform).name : connectionId.slice(0, 8))
+    if (!store) return connectionId.slice(0, 8)
+    const platform = platformMeta(store.platform).name
+    return store.storeIdentifier && !/^\d+$/.test(store.storeIdentifier) ? `${platform} (${store.storeIdentifier})` : platform
   }
   const locked = onboarding.status === "linked"
   const roleLabel = (role: string) => (role === "owner" ? t("marca.roleOwner") : role === "manager" ? t("marca.roleManager") : role)
