@@ -32,6 +32,7 @@ import { OnboardingSheet } from "@/components/crm/approve-creator-dialog"
 import { CreatorLegalData } from "@/components/crm/creator-legal-data"
 import { isCreatorUuid } from "@/lib/api/brand-legal-data"
 import { EntryFunnelPanel } from "@/components/crm/entry-funnel-panel"
+import { LinkedCreatorsPanel } from "@/components/crm/linked-creators-panel"
 import { OnboardingsPanel } from "@/components/crm/onboardings-panel"
 import { ApprovalQueue } from "@/components/crm/approval-queue"
 import { useCreatorStore } from "@/lib/stores/creators"
@@ -887,11 +888,16 @@ export default function CRMPage() {
               <TooltipContent>Performance</TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          <PeriodFilter value={period} onChange={setPeriod} />
+          {/* The real roster has no dates to filter by. */}
+          {!(signedIn && activeTab === "active") && <PeriodFilter value={period} onChange={setPeriod} />}
           </div>
           </div>
 
           <TabsContent value="active">
+            {signedIn ? (
+              <LinkedCreatorsPanel />
+            ) : (
+              <>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex min-w-0 flex-wrap items-center gap-3">
                     <Select value={activeListId} onValueChange={(value) => setListId(value ?? ALL_LISTS)}>
@@ -1037,6 +1043,8 @@ export default function CRMPage() {
                     </tbody>
                   </table>
                 </div>
+              </>
+            )}
           </TabsContent>
 
           {/* Approval Queue: kept mounted so the count shows on the button */}

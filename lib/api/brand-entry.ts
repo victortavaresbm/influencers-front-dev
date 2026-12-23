@@ -71,6 +71,14 @@ export function entryHref(address: string) {
   return `/creator/brands/${encodeURIComponent(address)}/entry`
 }
 
+// The id of the Brand at this address, from the Creator's own entries: the page
+// knows the Brand by its address, and the creator routes need the id. Null for
+// an old address, which the entries do not list.
+export function entryBrandId(entries: Pick<MyEntry, "brandId" | "address">[], address: string) {
+  const wanted = address.trim().toLowerCase()
+  return entries.find((entry) => entry.address.trim().toLowerCase() === wanted)?.brandId ?? null
+}
+
 // Only an entry with an onboarding has a page to open; an application alone
 // (or a blank address) is shown without a link.
 export function entryLink(entry: Pick<MyEntry, "address" | "onboardingStatus">) {

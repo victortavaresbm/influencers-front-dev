@@ -127,4 +127,11 @@ describe("avisos na Plataforma", () => {
       vars: { date: "20/12/2026 10:00" },
     })
   })
+
+  it("o aceite avisa a Marca e dá boas-vindas ao Creator", () => {
+    const accepted = noticeView(notice({ template: "final_acceptance_accepted" }))
+    assert.deepEqual([accepted.textKey, accepted.href], ["notices.final_acceptance_accepted", "/crm"])
+    const welcome = noticeView(notice({ template: "creator_welcome" }))
+    assert.deepEqual([welcome.textKey, welcome.href], ["notices.creator_welcome", "/creator/applications"])
+  })
 })

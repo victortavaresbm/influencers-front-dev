@@ -50,6 +50,11 @@ export async function listBrandCreators(request: Request): Promise<{ creators: B
   return { creators, complete: false }
 }
 
+// The list also brings who only applied and whose Vínculo ended.
+export function linkedCreators(creators: BrandCreator[]) {
+  return creators.filter((creator) => creator.linkStatus === "active")
+}
+
 export function creatorHandle(creator: BrandCreator) {
   return Object.values(creator.handles ?? {})[0] ?? ""
 }
