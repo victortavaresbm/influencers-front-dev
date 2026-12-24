@@ -1,7 +1,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { couponsPath, storeCouponsPath } from "../api/coupons"
-import { COUPON_STATES, couponErrorKey, couponStateBadge, formatStoreDiscount } from "./coupons"
+import { couponsPath, searchCouponAgain, storeCouponsPath } from "../api/coupons"
+import { canSearchAgain, COUPON_STATES, couponErrorKey, couponStateBadge, formatStoreDiscount, storeAlertKey } from "./coupons"
 
 // Intl separates "R$" from the amount with a no-break space.
 const plain = (text: string) => text.replace(/\s/g, " ")
@@ -26,6 +26,48 @@ describe("couponStateBadge", () => {
   it("estado desconhecido → rótulo neutro, sem quebrar", () => {
     assert.deepEqual(couponStateBadge("archived"), { labelKey: "coupons.state.unknown", tone: "neutral" })
     assert.deepEqual(couponStateBadge(undefined), { labelKey: "coupons.state.unknown", tone: "neutral" })
+  })
+})
+
+describe("storeAlertKey", () => {
+  it("avisa quando a loja não tem mais o Cupom ou ele não vale", () => {
+    assert.equal(storeAlertKey({ state: "active", storeStatus: "not_found" }), "coupons.alert.notFound")
+    assert.equal(storeAlertKey({ state: "active", storeStatus: "disabled" }), "coupons.alert.disabled")
+  })
+
+  it("ok, vazio, desconhecido ou campo ausente (sales antigo) → sem alerta", () => {
+    for (const storeStatus of ["ok", null, undefined, "other"]) assert.equal(storeAlertKey({ state: "active", storeStatus }), null)
+    assert.equal(storeAlertKey({ state: "active" }), null)
+  })
+
+  it("Cupom que não está ativo → sem alerta", () => {
+    assert.equal(storeAlertKey({ state: "deactivated", storeStatus: "not_found" }), null)
+  })
+})
+
+describe("canSearchAgain", () => {
+  const failed = { state: "failed", linkEndedAt: null }
+
+  it("só Dono e Gestor, no Cupom que a loja não tinha", () => {
+    assert.equal(canSearchAgain(failed, "owner"), true)
+    assert.equal(canSearchAgain(failed, "manager"), true)
+    for (const role of ["viewer", null, undefined]) assert.equal(canSearchAgain(failed, role), false)
+    assert.equal(canSearchAgain({ state: "active", linkEndedAt: null }, "owner"), false)
+  })
+
+  it("Vínculo encerrado → não mostra o botão", () => {
+    assert.equal(canSearchAgain({ state: "failed", linkEndedAt: "2026-12-01T00:00:00Z" }, "owner"), false)
+  })
+
+  it("pede a busca na rota do Cupom", async () => {
+    const calls: string[] = []
+    const request = async <T,>(method: string, path: string) => {
+      calls.push(`${method} ${path}`)
+      return { couponId: "c 1", state: "pending" } as T
+    }
+    await searchCouponAgain(request, "c 1")
+    assert.deepEqual(calls, ["POST /v1/sales/marca/coupons/c%201/recheck"])
+    assert.equal(couponErrorKey("coupon_not_recheckable"), "coupons.error.notRecheckable")
   })
 })
 

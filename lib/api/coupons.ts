@@ -18,6 +18,10 @@ export interface BrandCouponRow {
   creatorId: string
   linkEndedAt: string | null
   createdAt: string
+  // Active coupons only, checked once a day: ok, not_found or disabled. Null or
+  // missing: not checked yet, a platform that cannot tell or an older sales.
+  storeStatus?: string | null
+  storeCheckedAt?: string | null
 }
 
 export interface BrandCouponPage {
@@ -81,6 +85,13 @@ export async function listCoupons(request: Request, cursor?: string | null): Pro
 export async function listStoreCoupons(request: Request, connectionId: string, cursor?: string | null): Promise<StoreCouponListing> {
   const page = await request<StoreCouponListing>("GET", storeCouponsPath(connectionId, cursor))
   return { supported: page?.supported ?? false, items: page?.items ?? [], nextCursor: page?.nextCursor ?? null }
+}
+
+// Looks a `failed` coupon of an active Creator up again, after the Marca created
+// the code in that store. 202: the answer comes later, in the list. 404
+// coupon_not_found and 409 coupon_not_recheckable: reload the list.
+export function searchCouponAgain(request: Request, couponId: string) {
+  return request<{ couponId: string; state: string }>("POST", `${MARCA_COUPONS}/${encodeURIComponent(couponId)}/recheck`)
 }
 
 // A coupon of an onboarding in one store (sales coupon/dto/OnboardingCoupon.java).

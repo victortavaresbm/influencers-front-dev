@@ -1,6 +1,6 @@
 // Pure rules of the Marca's Coupons screen: state badges, the store's
 // discount and the coupon errors.
-import type { StoreDiscount } from "../api/coupons"
+import type { BrandCouponRow, StoreDiscount } from "../api/coupons"
 
 export const COUPON_STATES = [
   "pending",
@@ -40,6 +40,22 @@ export function couponStateBadge(state: string | null | undefined): CouponStateB
   return { labelKey: `coupons.state.${state}`, tone: TONE[state] }
 }
 
+export type StoreAlertKey = "coupons.alert.notFound" | "coupons.alert.disabled"
+
+// An active coupon that stopped working in its store. Anything else, a status
+// this screen does not know included, shows no alert.
+export function storeAlertKey(coupon: Pick<BrandCouponRow, "state" | "storeStatus">): StoreAlertKey | null {
+  if (coupon.state !== "active") return null
+  if (coupon.storeStatus === "not_found") return "coupons.alert.notFound"
+  if (coupon.storeStatus === "disabled") return "coupons.alert.disabled"
+  return null
+}
+
+// The store did not have the code of a Creator still in the Marca.
+export function canSearchAgain(coupon: Pick<BrandCouponRow, "state" | "linkEndedAt">, role: string | null | undefined): boolean {
+  return coupon.state === "failed" && !coupon.linkEndedAt && (role === "owner" || role === "manager")
+}
+
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" })
 const PERCENT = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 })
 
@@ -66,6 +82,7 @@ export function formatStoreDiscount(discount: StoreDiscount | null | undefined):
 
 const ERROR_KEY = {
   coupon_not_found: "coupons.error.notFound",
+  coupon_not_recheckable: "coupons.error.notRecheckable",
   connection_not_found: "coupons.error.connectionNotFound",
   store_unavailable: "coupons.error.storeUnavailable",
   invalid_page_cursor: "coupons.error.badCursor",
