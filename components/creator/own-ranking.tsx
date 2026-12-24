@@ -1,11 +1,13 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { OwnPrizes } from "@/components/prizes/own-prizes"
 import { CampaignRankingTable } from "@/components/campaigns/campaign-ranking"
 import { Card } from "@/components/ui/card"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { loadCampaignRanking, loadOwnRanking, type OwnRankingLoad } from "@/lib/campaigns/creator-ranking"
+import { showsPodium } from "@/lib/campaigns/prizes"
 import { useI18n } from "@/lib/i18n"
 
 // Where the Ranking comes from: the id of the own participation, or the
@@ -58,6 +60,7 @@ export function OwnCampaignRanking(source: Source) {
         </Card>
       ) : null}
       <CampaignRankingTable view={load.view} />
+      {showsPodium(load.view.status) ? <OwnPrizes participationId={load.participationId} /> : null}
     </section>
   )
 }

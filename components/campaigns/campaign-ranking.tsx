@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react"
 import { User } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { BrandPrizes } from "@/components/prizes/brand-prizes"
 import { getBrandRanking } from "@/lib/api/campaign-ranking"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { buildRankingView, type RankingView } from "@/lib/campaigns/campaign-ranking"
+import { showsPodium } from "@/lib/campaigns/prizes"
 import { useI18n } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -94,5 +96,10 @@ export function CampaignRanking({ campaignId, campaignStatus }: { campaignId: st
 
   if (error) return <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
   if (view === null) return <p className="text-sm text-zinc-500">Carregando ranking…</p>
-  return <CampaignRankingTable view={view} />
+  return (
+    <div className="space-y-6">
+      <CampaignRankingTable view={view} />
+      {showsPodium(view.status) ? <BrandPrizes campaignId={campaignId} /> : null}
+    </div>
+  )
 }
