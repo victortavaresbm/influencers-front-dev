@@ -5,6 +5,7 @@ import type { HttpMethod } from "../api/client"
 import { changeCampaignState, publishCampaign } from "../api/campaigns"
 import type { CampaignStatus } from "../mock-data/campaigns"
 import type { WizardDraft } from "../stores/campaigns"
+import { podiumNeedsEndDate } from "./podium-step"
 import { statusFromApi } from "./api-mapping"
 import { saveDraft, type SaveResult } from "./save-draft"
 
@@ -17,6 +18,9 @@ export type PublishResult =
   | Exclude<SaveResult, { status: "saved" }>
 
 export async function publishDraft(request: Request, draft: WizardDraft): Promise<PublishResult> {
+  // The server refuses it too (422 on endDate); this spares the request and
+  // takes the Member to the date.
+  if (podiumNeedsEndDate(draft)) return { status: "invalid", code: "campaign_invalid", stepId: "identity", field: "endDate" }
   const saved = await saveDraft(request, draft)
   if (saved.status !== "saved") return saved
   let view

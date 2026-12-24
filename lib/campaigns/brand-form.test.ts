@@ -44,10 +44,12 @@ describe("application form out of the Campaign wizard", () => {
 
   it("rascunho salvo na etapa removida abre na comunidade; os demais ficam na mesma etapa", () => {
     // The saved step is an index: 9 was the form step, between cap and community.
-    const before = [...ids.slice(0, 9), "form", ...ids.slice(9)]
-    assert.equal(ids[stepWithoutForm(9)], "community")
+    // (and before the Pódio step existed, which is a later shift: see podium-step.test.ts).
+    const idsBeforePodium = ids.filter((id) => id !== "podium")
+    const before = [...idsBeforePodium.slice(0, 9), "form", ...idsBeforePodium.slice(9)]
+    assert.equal(idsBeforePodium[stepWithoutForm(9)], "community")
     before.forEach((id, index) => {
-      if (id !== "form") assert.equal(ids[stepWithoutForm(index)], id)
+      if (id !== "form") assert.equal(idsBeforePodium[stepWithoutForm(index)], id)
     })
   })
 })

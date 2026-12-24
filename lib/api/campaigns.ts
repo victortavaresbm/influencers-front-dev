@@ -15,6 +15,7 @@ export type ApiCommercialTerm = "FIXED_FEE" | "BARTER" | "COMMISSION"
 export type ApiCommissionMode = "PERCENT" | "FIXED" | "CONTRACT"
 export type ApiBannerOffer = "CONTACT" | "SHOW"
 export type ApiBannerItem = "FIXED_FEE" | "COMMISSION_PERCENT" | "COMMISSION_FIXED"
+export type ApiPrizeKind = "CASH" | "PHYSICAL" | "DIGITAL"
 export type ApiScoringMode = "PER_UNIT" | "PER_BLOCK"
 export type ApiCampaignStatus = "DRAFT" | "OPEN" | "RUNNING" | "FINISHED" | "CANCELLED" | "ARCHIVED"
 
@@ -33,6 +34,19 @@ export interface ApiScoringRule {
   mode: ApiScoringMode
   points: number
   every?: number | null
+}
+
+// Prêmio of a Pódio position (PodiumPrize.java): money in cents with CASH,
+// a description with PHYSICAL and DIGITAL.
+export interface ApiPodiumPrize {
+  kind: ApiPrizeKind
+  amountCents?: number | null
+  description?: string | null
+}
+
+export interface ApiPodiumPosition {
+  position: number
+  prizes: ApiPodiumPrize[]
 }
 
 export interface ApiSeedingProduct {
@@ -102,6 +116,9 @@ export interface CampaignBody {
   invitedCreatorIds?: string[]
   // The whole list: what is left out is removed, and none = all inherited.
   scoringRules?: ApiScoringRule[]
+  // The whole list, like scoringRules: absent = none, so a PUT without it
+  // erases the Pódio.
+  podium?: ApiPodiumPosition[]
 }
 
 // What the API answers: the content flat, next to id and status. Absent

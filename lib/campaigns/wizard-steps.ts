@@ -12,6 +12,7 @@ export const WIZARD_STEPS = [
   { id: "terms", group: "condicoes", title: "Condições comerciais", optional: true },
   { id: "budget", group: "condicoes", title: "Valores e oferta", optional: false },
   { id: "scoring", group: "condicoes", title: "Pontuação", optional: true },
+  { id: "podium", group: "condicoes", title: "Pódio", optional: true },
   { id: "brief", group: "briefing", title: "Briefing", optional: true },
   { id: "scope", group: "briefing", title: "Escopo", optional: true },
   { id: "metrics", group: "briefing", title: "Métricas", optional: true },
@@ -28,6 +29,14 @@ const REMOVED_FORM_INDEX = 9
 
 export function stepWithoutForm(index: number) {
   return index > REMOVED_FORM_INDEX ? index - 1 : index
+}
+
+// The Pódio step went in at 13, right after the scoring one: whoever stopped
+// on a later step lands on the same step, one position over.
+const PODIUM_INDEX = 13
+
+export function stepWithPodium(index: number) {
+  return index >= PODIUM_INDEX ? index + 1 : index
 }
 
 export const WIZARD_GROUPS = [
