@@ -24,6 +24,7 @@ const BRAND_ROUTES = [
   "/creator/links",
   "/creator/ranking",
   "/creator/materials",
+  "/creator/deliveries",
   "/creator/partner",
 ]
 
