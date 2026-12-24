@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { ApiError, buildRequest, type HttpMethod } from "./client"
 import {
   canClaim,
+  pointsFor,
   claimBody,
   claimCustomDelivery,
   deliveryErrorKey,
@@ -26,6 +27,7 @@ const claim = (status: DeliveryClaim["status"]): DeliveryClaim => ({
 const delivery = (lastClaim: DeliveryClaim | null, campaigns: CustomDelivery["campaigns"] = [], factTypeKey = "custom_delivery_1"): CustomDelivery => ({
   factTypeKey,
   name: "Gravar depoimento",
+  points: 50,
   lastClaim,
   campaigns,
 })
@@ -42,6 +44,21 @@ function recorder(answer: unknown) {
 }
 
 describe("Entregas personalizadas do Creator", () => {
+  it("mostra os pontos da Entrega sem Campanha e os da Regra com Campanha", () => {
+    const campaigns = [
+      { id: CAMPAIGN, name: "Verão", points: 120 },
+      { id: "0193a1b2-0000-7000-8000-0000000000c2", name: "Inverno", points: 0 },
+    ]
+    const row = delivery(null, campaigns)
+    assert.equal(pointsFor(row, null), 50)
+    assert.equal(pointsFor(row, CAMPAIGN), 120)
+    // A Regra of zero points is a value, not a missing one.
+    assert.equal(pointsFor(row, "0193a1b2-0000-7000-8000-0000000000c2"), 0)
+    // A Campaign that is not on offer falls back to the Entrega's own points.
+    assert.equal(pointsFor(row, "0193a1b2-0000-7000-8000-0000000000ff"), 50)
+  })
+
+
   it("lista as Entregas da Marca com a situação do servidor", async () => {
     const rows = [delivery(null), delivery(claim("CONFIRMED"))]
     const { calls, request } = recorder(rows)
@@ -70,7 +87,7 @@ describe("Entregas personalizadas do Creator", () => {
   it("oferece as Campanhas que o servidor devolve e a opção nenhuma", () => {
     // The screen offers exactly the server's list (plus "nenhuma", the empty
     // choice): the claim without a Campaign carries no campaignId.
-    const choices = [{ id: CAMPAIGN, name: "Verão" }]
+    const choices = [{ id: CAMPAIGN, name: "Verão", points: 120 }]
     assert.deepEqual(delivery(null, choices).campaigns, choices)
     assert.equal("campaignId" in claimBody({ note: "", link: "", campaignId: "" }), false)
     assert.equal(claimBody({ note: "", link: "", campaignId: CAMPAIGN }).campaignId, CAMPAIGN)
