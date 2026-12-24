@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { listBrandScoringRules, type BrandScoringRule } from "@/lib/api/scoring"
 import { useApi } from "@/lib/api/use-api"
-import { modeOptions, newRule, ruleText, ruleValid, scoringRows, setRule, type ScoringRuleMode, type ScoringStepRow } from "@/lib/campaigns/scoring-step"
+import { everyOneViolation, modeOptions, newRule, ruleText, ruleValid, scoringRows, setRule, type ScoringRuleMode, type ScoringStepRow } from "@/lib/campaigns/scoring-step"
 import { useI18n } from "@/lib/i18n"
 import type { WizardDraft } from "@/lib/stores/campaigns"
 
@@ -118,7 +118,9 @@ function RuleEditor({ row, onChange }: { row: ScoringStepRow; onChange: (rule: N
           <Input
             type="number"
             min={1}
+            max={row.everyOneOnly ? 1 : undefined}
             step={1}
+            disabled={row.everyOneOnly}
             inputMode="numeric"
             aria-label={`Tamanho da fatia — ${row.name}`}
             className="w-24 text-right tabular-nums"
@@ -129,6 +131,14 @@ function RuleEditor({ row, onChange }: { row: ScoringStepRow; onChange: (rule: N
       ) : (
         <span className="text-sm text-zinc-600">por unidade</span>
       )}
+      {everyOneViolation(row) ? (
+        <span className="flex w-full flex-wrap items-center gap-2 text-xs text-amber-700">
+          Entrega personalizada só pontua a cada 1. Esta Regra tem fatia {shown(rule.every) || "vazia"}: ajuste para continuar pontuando.
+          <button type="button" className="font-medium underline" onClick={() => onChange({ ...rule, every: 1 })}>
+            Ajustar para 1
+          </button>
+        </span>
+      ) : null}
       {!ruleValid(rule) ? <span className="w-full text-xs text-red-600">Use pontos inteiros de 0 para cima e uma fatia maior que 0.</span> : null}
     </div>
   )

@@ -76,6 +76,7 @@ const CODE_STEP: Record<string, WizardStepId> = {
   fact_type_not_found: "scoring",
   fact_type_platform_only: "scoring",
   fact_type_per_block_only: "scoring",
+  custom_delivery_every_one_only: "scoring",
 }
 
 function fieldOf(err: ApiError) {

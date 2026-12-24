@@ -2,8 +2,11 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import type { BrandScoringRule } from "../api/scoring"
 import type { CampaignView } from "../api/campaigns"
+import { ApiError } from "../api/client"
+import { saveDraft } from "./save-draft"
+import { reuseInto } from "./reuse"
 import { fromApi, toApi } from "./api-mapping"
-import { modeOptions, newRule, ruleText, ruleValid, scoringErrorText, scoringRows, setRule, type CampaignScoringRule } from "./scoring-step"
+import { everyOneViolation, modeOptions, newRule, ruleText, ruleValid, scoringErrorText, scoringRows, setRule, type CampaignScoringRule } from "./scoring-step"
 
 function brand(overrides: Partial<BrandScoringRule> = {}): BrandScoringRule {
   return { factTypeKey: "link_click", name: "Clique no link", kind: "link_click", points: 1, suggestedPoints: 1, customized: false, ...overrides }
@@ -88,5 +91,49 @@ describe("campaign scoring step", () => {
     assert.equal(scoringErrorText("fact_type_per_block_only"), "Métrica de publicação só pontua por fatia.")
     assert.equal(scoringErrorText("campaign_invalid_period"), null)
     assert.equal(scoringErrorText(undefined), null)
+  })
+
+  it("Entrega personalizada trava a fatia em 1; os outros Tipos de fato não mudam", () => {
+    const rows = scoringRows(
+      [brand({ factTypeKey: "cd_1", name: "Resenha", kind: "custom_delivery" }), brand({ factTypeKey: "post_reels", name: "Reel", kind: "post" })],
+      []
+    )
+    const [delivery, reel] = rows
+
+    assert.ok(delivery.everyOneOnly)
+    assert.equal(newRule(delivery, "fatia").every, 1)
+    assert.equal(reel.everyOneOnly, false)
+    assert.equal(rows.find((row) => row.key === "post_metric_reach")!.everyOneOnly, false)
+    assert.equal(everyOneViolation({ ...reel, rule: REEL }), false)
+  })
+
+  it("Regra antiga a cada N > 1 em Entrega personalizada abre e é sinalizada", () => {
+    const old: CampaignScoringRule = { factTypeKey: "cd_1", mode: "fatia", points: 2, every: 5 }
+    const [delivery] = scoringRows([brand({ factTypeKey: "cd_1", kind: "custom_delivery" })], [old])
+
+    assert.equal(delivery.rule, old)
+    assert.ok(everyOneViolation(delivery))
+    assert.equal(everyOneViolation({ ...delivery, rule: { ...old, every: 1 } }), false)
+    assert.equal(everyOneViolation({ ...delivery, rule: { factTypeKey: "cd_1", mode: "unidade", points: 2 } }), false)
+    assert.deepEqual(toApi({ name: "x", scoringRules: [old] }).scoringRules, [{ factTypeKey: "cd_1", mode: "PER_BLOCK", points: 2, every: 5 }])
+  })
+
+  it("explica o 422 custom_delivery_every_one_only", () => {
+    assert.match(scoringErrorText("custom_delivery_every_one_only") ?? "", /Entrega personalizada/)
+  })
+
+  it("Campanha reaproveitada com N > 1 vai como nova, e o 422 leva ao passo de pontuação", async () => {
+    const old: CampaignScoringRule = { factTypeKey: "cd_1", mode: "fatia", points: 2, every: 5 }
+    const reused = reuseInto({}, { name: "Velha (cópia)", scoringRules: [old], campaignId: "c1", version: 4 })
+    const calls: { method: string; body?: unknown }[] = []
+    const request = async (method: string, _path: string, body?: unknown): Promise<never> => {
+      calls.push({ method, body })
+      throw new ApiError(422, "custom_delivery_every_one_only")
+    }
+
+    const result = await saveDraft(request as never, reused)
+
+    assert.equal(calls[0].method, "POST")
+    assert.deepEqual(result, { status: "invalid", code: "custom_delivery_every_one_only", stepId: "scoring" })
   })
 })
