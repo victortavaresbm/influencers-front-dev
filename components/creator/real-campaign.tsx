@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Markdown } from "@/components/ui/markdown"
+import { OwnCampaignRanking } from "@/components/creator/own-ranking"
 import {
   briefingDeliverables,
   campaignBriefing,
@@ -21,6 +22,7 @@ import {
 import type { CampaignMaterial } from "@/lib/api/campaign-materials"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
+import { closingDeadline } from "@/lib/campaigns/creator-ranking"
 import { formatDateRangeBR } from "@/lib/dates"
 import { fileSize } from "@/lib/file-size"
 import { useI18n } from "@/lib/i18n"
@@ -85,6 +87,8 @@ export function RealCampaign({ id, marcaId }: { id: string; marcaId: string | nu
   const { campaign } = load
   const status = campaign.participationStatus
   const briefing = campaignBriefing(campaign)
+  // For everyone, before joining; null without an end date or once it closed.
+  const rankingCloses = closingDeadline(campaign.endDate)
 
   const join = async () => {
     setBusy(true)
@@ -153,6 +157,10 @@ export function RealCampaign({ id, marcaId }: { id: string; marcaId: string | nu
           ) : null}
         </Card>
 
+        {rankingCloses ? (
+          <p className="px-1 text-sm text-zinc-600">{t("creatorCampaigns.ranking.closesAt", { date: rankingCloses })}</p>
+        ) : null}
+
         {campaign.description ? (
           <Card className="p-4">
             <p className="mb-1 text-xs text-zinc-400">Descrição</p>
@@ -160,6 +168,7 @@ export function RealCampaign({ id, marcaId }: { id: string; marcaId: string | nu
           </Card>
         ) : null}
 
+        <OwnCampaignRanking campaignId={campaign.id} />
         {briefing ? <BriefingCard briefing={briefing} /> : null}
         {campaign.materials?.length ? <MaterialsCard materials={campaign.materials} /> : null}
       </div>

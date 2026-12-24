@@ -15,6 +15,7 @@ import {
   type ParticipationStatus,
 } from "@/lib/api/creator-campaigns"
 import { apiErrorMessage } from "@/lib/api/errors"
+import { hasOwnRanking, ownRankingHref } from "@/lib/campaigns/creator-ranking"
 import { useApi } from "@/lib/api/use-api"
 import { formatDateBR } from "@/lib/dates"
 import { useI18n } from "@/lib/i18n"
@@ -102,6 +103,11 @@ export function RealMyCampaigns() {
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${statusClass(p.status)}`}>
           {t(participationStatusKey(p.status))}
         </span>
+        {hasOwnRanking(p) ? (
+          <Link href={ownRankingHref(p.id)}>
+            <Button variant="outline" size="sm">{t("creatorCampaigns.ranking.view")}</Button>
+          </Link>
+        ) : null}
         {leave ? (
           <Button variant="outline" size="sm" disabled={busy} onClick={() => setLeaving(p)}>
             {t(leave.label)}
