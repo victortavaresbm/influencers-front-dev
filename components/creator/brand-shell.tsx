@@ -9,6 +9,7 @@ import link2 from "react-useanimations/lib/link2"
 import award from "react-useanimations/lib/award"
 import image from "react-useanimations/lib/image"
 import target from "react-useanimations/lib/target"
+import checkBox from "react-useanimations/lib/checkBox"
 import notification from "react-useanimations/lib/notification"
 import users from "react-useanimations/lib/users"
 import { HeaderUtilities } from "@/components/layout/header-utilities"
@@ -32,6 +33,7 @@ const CREATOR_TABS: { href: string; labelKey: MessageKey; animation: Animation }
   { href: "/creator/ranking", labelKey: "nav.ranking", animation: award },
   { href: "/creator/materials", labelKey: "nav.materials", animation: image },
   { href: "/creator/partner/campaigns", labelKey: "nav.myCampaigns", animation: target },
+  { href: "/creator/deliveries", labelKey: "nav.deliveries", animation: checkBox },
 ]
 
 const MANAGE_TABS: { href: string; labelKey: MessageKey; animation: Animation }[] = [
