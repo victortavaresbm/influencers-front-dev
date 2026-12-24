@@ -21,6 +21,7 @@ import {
   type ClaimStatus,
   type CustomDelivery,
 } from "@/lib/api/custom-deliveries"
+import { ApiError } from "@/lib/api/client"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n, type MessageKey } from "@/lib/i18n"
@@ -94,6 +95,15 @@ export function CustomDeliveries() {
     setBrandId(id)
   }
 
+  // Reads the list again without blanking it: a 409 means it is stale.
+  const refresh = () => {
+    if (!brandId) return
+    listCustomDeliveries(requestIn(brandId)).then(
+      (rows) => setLoad({ status: "ready", rows }),
+      () => undefined,
+    )
+  }
+
   const retry = () => {
     setLoad({ status: "loading" })
     setAttempt((n) => n + 1)
@@ -105,6 +115,12 @@ export function CustomDeliveries() {
         <h1 className="text-lg font-semibold text-zinc-900">{t("creatorDeliveries.title")}</h1>
         <p className="mt-1 text-sm text-zinc-500">{t("creatorDeliveries.help")}</p>
       </div>
+      {brands && brands.length === 1 && (
+        <p className="text-sm text-zinc-700">
+          <span className="text-xs text-zinc-500">{t("creatorDeliveries.brand")}: </span>
+          <span className="font-medium">{brands[0].name}</span>
+        </p>
+      )}
       {brands && brands.length > 1 && (
         <div className="flex items-center gap-2">
           <Label htmlFor="deliveries-brand" className="text-xs font-normal">
@@ -183,7 +199,9 @@ export function CustomDeliveries() {
           key={claiming.factTypeKey}
           delivery={claiming}
           brandId={brandId}
+          brandName={brands?.find((brand) => brand.id === brandId)?.name ?? ""}
           onClose={() => setClaiming(null)}
+          onConflict={refresh}
           onSent={(claim) => {
             setLoad((prev) => (prev.status === "ready" ? { status: "ready", rows: withClaim(prev.rows, claiming.factTypeKey, claim) } : prev))
             setClaiming(null)
@@ -198,13 +216,18 @@ export function CustomDeliveries() {
 function ClaimDialog({
   delivery,
   brandId,
+  brandName,
   onClose,
   onSent,
+  onConflict,
 }: {
   delivery: CustomDelivery
   brandId: string
+  brandName: string
   onClose: () => void
   onSent: (claim: Awaited<ReturnType<typeof claimCustomDelivery>>) => void
+  // The server refused with a 409: the list is stale, so it is read again.
+  onConflict: () => void
 }) {
   const { t } = useI18n()
   const { requestIn } = useApi()
@@ -222,17 +245,19 @@ function ClaimDialog({
       onSent(await claimCustomDelivery(requestIn(brandId), delivery.factTypeKey, { note, link, campaignId: campaignId === NO_CAMPAIGN ? null : campaignId }))
     } catch (err) {
       setError(apiErrorMessage(t, err))
+      if (err instanceof ApiError && err.status === 409) onConflict()
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("creatorDeliveries.dialogTitle")}</DialogTitle>
           <DialogDescription>
+            {brandName ? `${brandName} · ` : ""}
             {delivery.name} — {t("creatorDeliveries.dialogHelp")}
           </DialogDescription>
         </DialogHeader>
@@ -289,7 +314,7 @@ function ClaimDialog({
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             {t("creatorDeliveries.cancel")}
           </Button>
           <Button disabled={busy} onClick={() => void submit()}>

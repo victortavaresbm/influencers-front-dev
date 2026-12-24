@@ -42,7 +42,7 @@ function recorder(answer: unknown) {
 }
 
 describe("Entregas personalizadas do Creator", () => {
-  it("lista as Entregas da Marca com pontos e situação", async () => {
+  it("lista as Entregas da Marca com a situação do servidor", async () => {
     const rows = [delivery(null), delivery(claim("CONFIRMED"))]
     const { calls, request } = recorder(rows)
     assert.deepEqual(await listCustomDeliveries(request), rows)
