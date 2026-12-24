@@ -25,11 +25,15 @@ export interface DeliveryClaim {
 export interface CampaignChoice {
   id: string
   name: string
+  // What this Campaign's Regra gives for the Entrega.
+  points: number
 }
 
 export interface CustomDelivery {
   factTypeKey: string
   name: string
+  // What the Marca gives for it when no Campaign is chosen.
+  points: number
   // Null while the Creator never signaled it.
   lastClaim: DeliveryClaim | null
   campaigns: CampaignChoice[]
@@ -78,6 +82,12 @@ export function claimCustomDelivery(request: Request, factTypeKey: string, form:
 export function canClaim(delivery: Pick<CustomDelivery, "lastClaim">) {
   const status = delivery.lastClaim?.status
   return status === undefined || status === "REJECTED"
+}
+
+// The points the Creator gets for signaling with the chosen Campaign: the Regra
+// of that Campaign's, or the Entrega's own without one (or one not on offer).
+export function pointsFor(delivery: Pick<CustomDelivery, "points" | "campaigns">, campaignId: string | null) {
+  return delivery.campaigns.find((campaign) => campaign.id === campaignId)?.points ?? delivery.points
 }
 
 export function withClaim(rows: CustomDelivery[], factTypeKey: string, lastClaim: DeliveryClaim) {
