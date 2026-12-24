@@ -1,14 +1,17 @@
 "use client"
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { CouponTicket } from "@/components/ui/coupon-ticket"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { listCoupons, type BrandCouponRow } from "@/lib/api/coupons"
+import { toast } from "@/components/ui/toast"
+import { listCoupons, searchCouponAgain, type BrandCouponRow } from "@/lib/api/coupons"
 import { brandCreatorsByIds, creatorLabel } from "@/lib/api/brand-creators"
+import { apiErrorCode } from "@/lib/api/errors"
+import { useActiveBrand } from "@/lib/api/marca"
 import { useApi } from "@/lib/api/use-api"
-import { couponStateBadge, shortId } from "@/lib/coupons/coupons"
+import { canSearchAgain, couponStateBadge, shortId, storeAlertKey } from "@/lib/coupons/coupons"
 import { useI18n } from "@/lib/i18n"
 import type { ConnectionView } from "@/lib/integrations/stores"
 import { cn } from "@/lib/utils"
@@ -25,8 +28,10 @@ interface Loaded {
 export function CreatorCouponsTable({ connections }: { connections: ConnectionView[] }) {
   const { t, locale } = useI18n()
   const { marcaId, request } = useApi()
+  const brand = useActiveBrand()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
+  const [searching, setSearching] = useState<string | null>(null)
   const [names, setNames] = useState<Record<string, string>>({})
 
   useEffect(() => {
@@ -58,6 +63,32 @@ export function CreatorCouponsTable({ connections }: { connections: ConnectionVi
       setLoaded((prev) => (prev === from ? { ...prev, error: err } : prev))
     } finally {
       setLoadingMore(false)
+    }
+  }
+
+  // Back to the first page: the lookup may move more than the pressed row.
+  const reload = useCallback(async () => {
+    if (!marcaId) return
+    try {
+      const page = await listCoupons(request)
+      setLoaded({ marcaId, items: page.items, nextCursor: page.nextCursor, error: null })
+    } catch (err) {
+      setLoaded((prev) => (prev?.marcaId === marcaId ? { ...prev, error: err } : prev))
+    }
+  }, [marcaId, request])
+
+  const searchAgain = async (couponId: string) => {
+    setSearching(couponId)
+    try {
+      await searchCouponAgain(request, couponId)
+      toast.add({ type: "success", title: t("coupons.searchAgain.started") })
+      await reload()
+    } catch (err) {
+      toast.add({ type: "error", title: couponErrorText(t, err) })
+      const code = apiErrorCode(err)
+      if (code === "coupon_not_found" || code === "coupon_not_recheckable") await reload()
+    } finally {
+      setSearching(null)
     }
   }
 
@@ -107,6 +138,7 @@ export function CreatorCouponsTable({ connections }: { connections: ConnectionVi
             <TableBody>
               {current.items.map((coupon) => {
                 const badge = couponStateBadge(coupon.state)
+                const alert = storeAlertKey(coupon)
                 return (
                   <TableRow key={coupon.id}>
                     <TableCell className="pl-4">
@@ -127,6 +159,19 @@ export function CreatorCouponsTable({ connections }: { connections: ConnectionVi
                       <Badge variant="outline" className={cn(TONE_CLASS[badge.tone])}>
                         {t(badge.labelKey)}
                       </Badge>
+                      {alert && <p className="mt-1 max-w-64 text-xs whitespace-normal text-amber-800">{t(alert)}</p>}
+                      {canSearchAgain(coupon, brand?.role) && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="mt-1 block"
+                          disabled={searching !== null}
+                          onClick={() => void searchAgain(coupon.id)}
+                        >
+                          {t("coupons.searchAgain")}
+                        </Button>
+                      )}
                     </TableCell>
                     <TableCell className="pr-4 whitespace-nowrap">{dateFormat.format(new Date(coupon.createdAt))}</TableCell>
                   </TableRow>
