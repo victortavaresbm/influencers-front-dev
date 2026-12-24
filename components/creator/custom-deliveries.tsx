@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -17,6 +17,7 @@ import {
   canClaim,
   claimCustomDelivery,
   listCustomDeliveries,
+  pointsFor,
   withClaim,
   type ClaimStatus,
   type CustomDelivery,
@@ -24,6 +25,7 @@ import {
 import { ApiError } from "@/lib/api/client"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
+import { formatInteger } from "@/lib/format"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 
 const NO_CAMPAIGN = "none"
@@ -61,6 +63,12 @@ export function CustomDeliveries() {
   const [load, setLoad] = useState<Load>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
   const [claiming, setClaiming] = useState<CustomDelivery | null>(null)
+  // The Marca on screen now: a late answer for another one is dropped.
+  const currentBrand = useRef<string | null>(null)
+
+  useEffect(() => {
+    currentBrand.current = brandId
+  }, [brandId])
 
   useEffect(() => {
     let cancelled = false
@@ -98,8 +106,9 @@ export function CustomDeliveries() {
   // Reads the list again without blanking it: a 409 means it is stale.
   const refresh = () => {
     if (!brandId) return
+    const asked = brandId
     listCustomDeliveries(requestIn(brandId)).then(
-      (rows) => setLoad({ status: "ready", rows }),
+      (rows) => currentBrand.current === asked && setLoad({ status: "ready", rows }),
       () => undefined,
     )
   }
@@ -167,6 +176,7 @@ export function CustomDeliveries() {
             <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-zinc-900">{row.name}</p>
+                <p className="mt-0.5 text-xs font-medium text-zinc-700">{t("creatorDeliveries.points", { count: formatInteger(row.points) })}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   {row.lastClaim ? (
                     <Badge variant="outline" className={STATUS_CLASS[row.lastClaim.status]}>
@@ -300,13 +310,16 @@ function ClaimDialog({
                   <SelectItem value={NO_CAMPAIGN}>{t("creatorDeliveries.campaignNone")}</SelectItem>
                   {delivery.campaigns.map((campaign) => (
                     <SelectItem key={campaign.id} value={campaign.id}>
-                      {campaign.name}
+                      {campaign.name} · {t("creatorDeliveries.points", { count: formatInteger(campaign.points) })}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
           )}
+          <p className="text-sm font-medium text-zinc-700">
+            {t("creatorDeliveries.pointsChosen", { count: formatInteger(pointsFor(delivery, campaignId === NO_CAMPAIGN ? null : campaignId)) })}
+          </p>
           {error && (
             <p role="alert" className="text-sm text-red-600">
               {error}
