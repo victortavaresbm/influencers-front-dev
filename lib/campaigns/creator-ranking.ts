@@ -47,13 +47,13 @@ export function closingDeadline(endDate: string | null | undefined, now: Date = 
   return formatDeadlineBR(new Date(instant).toISOString()) || null
 }
 
-export type OwnRankingLoad = { kind: "ready"; view: RankingView; me: RankingRowView | null } | { kind: "hidden" }
+export type OwnRankingLoad = { kind: "ready"; participationId: string; view: RankingView; me: RankingRowView | null } | { kind: "hidden" }
 
 // 404 is "not in the list": the section goes away without an error.
 export async function loadOwnRanking(request: Request, participationId: string, campaignStatus?: string): Promise<OwnRankingLoad> {
   try {
     const view = buildRankingView(await getOwnRanking(request, participationId), campaignStatus)
-    return { kind: "ready", view, me: view.rows.find((row) => row.isMe) ?? null }
+    return { kind: "ready", participationId, view, me: view.rows.find((row) => row.isMe) ?? null }
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return { kind: "hidden" }
     throw error
