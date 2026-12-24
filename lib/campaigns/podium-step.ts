@@ -87,3 +87,16 @@ const PODIUM_ERRORS: Record<string, string> = {
 export function podiumErrorText(field: string | undefined): string | null {
   return (field && PODIUM_ERRORS[field]) || null
 }
+
+// What skipping the step leaves in the draft: an incomplete Pódio would only
+// make the next save fail with 422, so it is dropped.
+export function podiumAfterSkip(podium: PodiumPosition[] | undefined): PodiumPosition[] | undefined {
+  return podiumValid(podium) ? podium : undefined
+}
+
+// One line per Prêmio, for the review: "R$ 1.500,50", "Kit de produtos".
+export function prizeText(prize: PodiumPrize): string {
+  if (prize.kind === "dinheiro") return (prize.amount ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })
+  const label = prize.kind === "fisico" ? "Prêmio físico" : "Benefício digital"
+  return `${label}: ${prize.description ?? ""}`
+}

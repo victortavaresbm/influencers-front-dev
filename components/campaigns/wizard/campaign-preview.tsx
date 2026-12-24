@@ -15,6 +15,7 @@ import { brandCreatorsByIds, creatorLabel, type BrandCreator } from "@/lib/api/b
 import { useApi } from "@/lib/api/use-api"
 import { visibilityLabel } from "@/lib/campaign-access"
 import { contentFormatByValue } from "@/lib/campaign-types"
+import { prizeText } from "@/lib/campaigns/podium-step"
 import { COMMERCIAL_TERMS, formatBannerOfferLabel, strategyLabel, tacticLabel } from "@/lib/campaigns/shape"
 import { TIERS } from "@/lib/audience-tiers"
 import { formatDateBR, formatDateRangeBR } from "@/lib/dates"
@@ -184,6 +185,22 @@ export function CampaignPreview({ draft }: { draft: WizardDraft }) {
         </Section>
 
         <Separator />
+
+        {draft.podium?.length ? (
+          <>
+            <Section title="Pódio">
+              <ol className="space-y-1 text-sm text-zinc-800">
+                {draft.podium.map((item) => (
+                  <li key={item.position}>
+                    <span className="font-medium">{item.position}º lugar:</span> {item.prizes.map(prizeText).join(" + ")}
+                  </li>
+                ))}
+              </ol>
+            </Section>
+
+            <Separator />
+          </>
+        ) : null}
 
         <Section title="Público">
           {draft.audienceCountry || draft.audienceAges?.length ? (

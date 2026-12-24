@@ -29,12 +29,13 @@ export function isReadOnly(status: CampaignStatus | undefined) {
 // The first field of the patch the status does not let change: "readOnly"
 // for a closed Campaign, "endDate" for an end before today while RUNNING, and
 // "endDateWithPodium" for taking the end date off a published Campaign that
-// has a Pódio (`current` is the draft on screen).
+// has a Pódio (`current` is the draft on screen). Giving a date to a Campaign
+// that has none (Pódio added later) is a change that adds, so it passes.
 export function blockedChange(status: CampaignStatus | undefined, patch: Partial<WizardDraft>, today: string, current?: WizardDraft): string | null {
   if (isReadOnly(status)) return "readOnly"
   const published = status === "aberta" || status === "em_execucao"
   const touchesEnd = "endDate" in patch || "endDateNotApplicable" in patch
-  if (published && touchesEnd && current && podiumNeedsEndDate({ ...current, ...patch })) return "endDateWithPodium"
+  if (published && touchesEnd && current && !podiumNeedsEndDate(current) && podiumNeedsEndDate({ ...current, ...patch })) return "endDateWithPodium"
   if (status !== "em_execucao") return null
   const locked = LOCKED_WHEN_RUNNING.find((field) => field in patch)
   if (locked) return locked

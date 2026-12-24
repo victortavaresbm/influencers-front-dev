@@ -4,7 +4,8 @@ import { ApiError, type HttpMethod } from "../api/client"
 import type { CampaignView } from "../api/campaigns"
 import { fromApi, toApi } from "./api-mapping"
 import { blockedChange, campaignErrorText, lockedFieldText, lockedSteps } from "./edit-rules"
-import { addPrize, podiumNeedsEndDate, podiumValid, prizeValid, removePrize, resizePodium, setPrize, type PodiumPosition } from "./podium-step"
+import { reusableContent, reuseInto } from "./reuse"
+import { addPrize, podiumAfterSkip, prizeText, podiumNeedsEndDate, podiumValid, prizeValid, removePrize, resizePodium, setPrize, type PodiumPosition } from "./podium-step"
 import { publishDraft } from "./publish"
 import { saveDraft } from "./save-draft"
 import { WIZARD_STEPS, stepWithPodium, stepWithoutForm } from "./wizard-steps"
@@ -130,6 +131,12 @@ describe("Pódio step", () => {
       // No Pódio, nothing holds the date.
       assert.equal(blockedChange(status, { endDate: undefined }, TODAY, { ...base, podium: [] }), null)
     }
+    // A Campaign with a Pódio but no date yet may get one (and uncheck "sem data").
+    const undated = { ...base, endDate: undefined, endDateNotApplicable: true }
+    for (const status of ["aberta", "em_execucao"] as const) {
+      assert.equal(blockedChange(status, { endDateNotApplicable: false }, TODAY, undated), null)
+      assert.equal(blockedChange(status, { endDate: "2027-01-15", endDateNotApplicable: false }, TODAY, undated), null)
+    }
     // A draft is free to take it off.
     assert.equal(blockedChange("rascunho", { endDate: undefined }, TODAY, base), null)
     assert.match(lockedFieldText("endDateWithPodium"), /Pódio/)
@@ -145,6 +152,27 @@ describe("Pódio step", () => {
     assert.equal(lockedFieldText("podium"), "O Pódio não muda com a Campanha em execução.")
     const locked = new ApiError(409, "campaign_field_locked", "x", { field: "podium" })
     assert.equal(campaignErrorText(locked), "O Pódio não muda com a Campanha em execução.")
+  })
+
+  it("reuse and saved templates bring the Pódio, without the date", () => {
+    const next = reuseInto({ reservedId: "camp_1" }, base)
+    assert.deepEqual(next.podium, podium)
+    assert.equal(next.endDate, undefined)
+    assert.deepEqual(reusableContent(base).podium, podium)
+    // ... so the copy cannot be published until the Member sets a date.
+    assert.equal(podiumNeedsEndDate(next), true)
+  })
+
+  it("skipping the step drops an incomplete Pódio and keeps a complete one", () => {
+    assert.equal(podiumAfterSkip([{ position: 1, prizes: [{ kind: "dinheiro" }] }]), undefined)
+    assert.deepEqual(podiumAfterSkip(podium), podium)
+    assert.equal(podiumAfterSkip(undefined), undefined)
+  })
+
+  it("writes each Prêmio for the review", () => {
+    assert.match(prizeText({ kind: "dinheiro", amount: 1500.5 }), /1\.500,50/)
+    assert.equal(prizeText({ kind: "fisico", description: "Kit" }), "Prêmio físico: Kit")
+    assert.equal(prizeText({ kind: "digital", description: "Curso" }), "Benefício digital: Curso")
   })
 
   it("keeps who stopped on a later step on the same step", () => {
