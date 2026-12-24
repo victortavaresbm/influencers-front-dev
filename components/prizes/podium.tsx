@@ -2,7 +2,7 @@
 
 import { Medal, Trophy } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { formatDateBR } from "@/lib/dates"
+import { claimDay } from "@/lib/scoring/delivery-claims"
 import { formatBrl } from "@/lib/format"
 import { PRIZE_KIND_KEY, PRIZE_STATUS_KEY, type BrandPrizeItemView, type PodiumPositionView, type PrizeItemView } from "@/lib/campaigns/prizes"
 import { useI18n } from "@/lib/i18n"
@@ -51,14 +51,14 @@ export function PrizeInfo({ item }: { item: PrizeItemView }) {
   return (
     <div className="min-w-0">
       <p className="text-xs text-zinc-500">{t(PRIZE_KIND_KEY[item.kind])}</p>
-      <p className="truncate text-sm font-medium text-zinc-900">{prizeLabel(item)}</p>
+      <p className="break-words text-sm font-medium text-zinc-900">{prizeLabel(item)}</p>
     </div>
   )
 }
 
 export function PrizeStatusBadge({ item }: { item: PrizeItemView }) {
   const { t } = useI18n()
-  const date = item.status === "DELIVERED" ? formatDateBR(item.deliveredAt) : ""
+  const date = item.status === "DELIVERED" ? claimDay(item.deliveredAt ?? "") : ""
   return (
     <span className="flex flex-col items-end gap-0.5 text-right">
       <span
