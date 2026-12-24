@@ -9,9 +9,9 @@ import { listMyParticipations, type OwnParticipation, type ParticipationStatus, 
 import { formatDeadlineBR } from "../dates"
 import { buildRankingView, type RankingRowView, type RankingView } from "./campaign-ranking"
 
-// Who can be in the server's list. Pending, rejected, withdrawn, left and
-// removed are not (the server answers 404); not asking for them saves a call.
-const RANKED: ParticipationStatus[] = ["SELECTED", "PARTICIPATING", "LINK_ENDED", "CLOSED"]
+// Who can be in the server's list. Pending, rejected, withdrawn, left, removed
+// and closed (a request still open when the Campaign ended) are not (the server answers 404); not asking for them saves a call.
+const RANKED: ParticipationStatus[] = ["SELECTED", "PARTICIPATING", "LINK_ENDED"]
 
 export function hasOwnRanking(participation: Pick<OwnParticipation, "status">): boolean {
   return RANKED.includes(participation.status)

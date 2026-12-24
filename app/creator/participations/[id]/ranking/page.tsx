@@ -25,7 +25,7 @@ export default function CreatorParticipationRankingPage({ params }: { params: Pr
         }
       />
       <div className="mx-auto w-full max-w-3xl p-6">
-        <OwnCampaignRanking participationId={id} />
+        <OwnCampaignRanking participationId={id} showHidden />
       </div>
     </div>
   )

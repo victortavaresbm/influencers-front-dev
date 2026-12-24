@@ -75,7 +75,7 @@ describe("Ranking do Creator (front#180)", () => {
   })
 
   it("quem não participa vê o aviso, sem o Ranking", async () => {
-    for (const status of ["PENDING", "AWAITING_LINK", "REJECTED", "WITHDRAWN", "LEFT", "REMOVED"] as const) {
+    for (const status of ["PENDING", "AWAITING_LINK", "REJECTED", "WITHDRAWN", "LEFT", "REMOVED", "CLOSED"] as const) {
       const { calls, request } = fake({ [LIST]: { items: [part("p1", status)] } })
       assert.deepEqual(await loadCampaignRanking(request, CAMPAIGN), { kind: "hidden" })
       // Never asked for a Ranking it cannot have.
@@ -97,18 +97,19 @@ describe("Ranking do Creator (front#180)", () => {
   })
 
   it("Campanha terminada abre o Ranking pelo histórico, mesmo sem Vínculo", async () => {
-    const lists = { current: [], history: [part("p1", "CLOSED"), part("p2", "LINK_ENDED", OTHER)] }
+    const lists = { current: [], history: [part("p1", "PARTICIPATING"), part("p2", "LINK_ENDED", OTHER)] }
     assert.equal(findRankedParticipation(lists, CAMPAIGN)?.id, "p1")
     assert.equal(findRankedParticipation(lists, OTHER)?.id, "p2")
     // The link goes by the participation id, not by the Campaign detail.
     assert.equal(ownRankingHref("p1"), "/creator/participations/p1/ranking")
     assert.equal(ownRankingHref("a/b"), "/creator/participations/a%2Fb/ranking")
-    assert.equal(hasOwnRanking(part("p1", "CLOSED")), true)
+    assert.equal(hasOwnRanking(part("p1", "LINK_ENDED")), true)
     assert.equal(hasOwnRanking(part("p1", "LEFT")), false)
+    assert.equal(hasOwnRanking(part("p1", "CLOSED")), false)
   })
 
   it("uma participação em andamento vale mais que a do histórico da mesma Campanha", () => {
-    const lists = { current: [part("now", "PARTICIPATING")], history: [part("old", "CLOSED")] }
+    const lists = { current: [part("now", "PARTICIPATING")], history: [part("old", "LINK_ENDED")] }
     assert.equal(findRankedParticipation(lists, CAMPAIGN)?.id, "now")
   })
 
