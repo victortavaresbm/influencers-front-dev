@@ -95,7 +95,7 @@ export function ServerCampaignDetail({ id }: { id: string }) {
           </TabsContent>
           {showsRankingTab(campaign.status) ? (
             <TabsContent value="ranking" className="mt-4">
-              <CampaignRanking campaignId={campaign.id} />
+              <CampaignRanking campaignId={campaign.id} campaignStatus={campaign.status} />
             </TabsContent>
           ) : null}
         </Tabs>

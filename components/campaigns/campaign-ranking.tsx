@@ -57,7 +57,7 @@ export function CampaignRankingTable({ view }: { view: RankingView }) {
                       </span>
                     </div>
                   </td>
-                  <td className="py-2.5 px-4 text-right text-sm tabular-nums text-zinc-900">{row.points}</td>
+                  <td className="py-2.5 px-4 text-right text-sm tabular-nums text-zinc-900">{row.points.toLocaleString("pt-BR")}</td>
                 </tr>
               ))
             )}
@@ -69,7 +69,7 @@ export function CampaignRankingTable({ view }: { view: RankingView }) {
 }
 
 // The Ranking of one server Campaign, as the Marca sees it.
-export function CampaignRanking({ campaignId }: { campaignId: string }) {
+export function CampaignRanking({ campaignId, campaignStatus }: { campaignId: string; campaignStatus: string }) {
   const { t } = useI18n()
   const { marcaId, request } = useApi()
   const [view, setView] = useState<RankingView | null>(null)
@@ -81,7 +81,7 @@ export function CampaignRanking({ campaignId }: { campaignId: string }) {
     getBrandRanking(request, campaignId)
       .then((ranking) => {
         if (cancelled) return
-        setView(buildRankingView(ranking))
+        setView(buildRankingView(ranking, campaignStatus))
         setError(null)
       })
       .catch((err: unknown) => !cancelled && setError(apiErrorMessage(t, err)))
@@ -90,7 +90,7 @@ export function CampaignRanking({ campaignId }: { campaignId: string }) {
     }
     // t only formats the error.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [marcaId, request, campaignId])
+  }, [marcaId, request, campaignId, campaignStatus])
 
   if (error) return <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
   if (view === null) return <p className="text-sm text-zinc-500">Carregando ranking…</p>

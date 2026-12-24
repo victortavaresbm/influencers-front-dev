@@ -93,6 +93,26 @@ describe("Ranking da Campanha (front#179)", () => {
     assert.equal(REMOVED_CREATOR, "Creator removido")
   })
 
+  it("cancelada não mostra Aberto nem o aviso de fechamento, mesmo com LIVE e closesAt", () => {
+    for (const status of ["LIVE", "COUNTING", "CLOSED"] as const) {
+      const view = buildRankingView(ranking({ status }), "CANCELLED")
+      assert.equal(view.statusLabel, "Cancelada")
+      assert.equal(view.notice, "Campanha cancelada: o Ranking não fecha.")
+    }
+  })
+
+  it("arquivada com Ranking LIVE não mostra Aberto nem aviso; arquivada fechada segue o servidor", () => {
+    const live = buildRankingView(ranking({ status: "LIVE" }), "ARCHIVED")
+    assert.equal(live.statusLabel, "Arquivada")
+    assert.doesNotMatch(live.notice ?? "", /fecha em/)
+    assert.equal(buildRankingView(ranking({ status: "CLOSED" }), "ARCHIVED").statusLabel, "Fechado")
+    assert.equal(buildRankingView(ranking({ status: "COUNTING" }), "ARCHIVED").statusLabel, "Em apuração")
+  })
+
+  it("Campanha em andamento segue o servidor", () => {
+    assert.equal(buildRankingView(ranking(), "RUNNING").statusLabel, "Aberto")
+  })
+
   it("Campanha em rascunho não mostra a aba", () => {
     assert.equal(showsRankingTab("DRAFT"), false)
     for (const status of ["OPEN", "RUNNING", "FINISHED", "CANCELLED", "ARCHIVED"]) assert.equal(showsRankingTab(status), true)

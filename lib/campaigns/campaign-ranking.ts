@@ -44,11 +44,27 @@ function noticeOf(status: RankingStatus, closesAt: string | null): string | null
   return `O Ranking fecha em ${deadline}. Estornos depois disso não mudam a classificação.`
 }
 
-export function buildRankingView(ranking: Ranking<RankingEntry & { creatorId?: string; isMe?: boolean }>): RankingView {
+// A cancelled Campaign never closes and the server keeps it LIVE with its
+// closesAt; so does one archived before it ended. Neither is "Aberto" and
+// neither has a closing to announce.
+function stoppedOf(ranking: { status: RankingStatus }, campaignStatus?: string): { label: string; notice: string } | null {
+  if (campaignStatus === "CANCELLED") return { label: "Cancelada", notice: "Campanha cancelada: o Ranking não fecha." }
+  if (campaignStatus === "ARCHIVED" && ranking.status === "LIVE") {
+    return { label: "Arquivada", notice: "Campanha arquivada: o Ranking não fecha." }
+  }
+  return null
+}
+
+// campaignStatus is the Campaign's own status (CampaignView.status).
+export function buildRankingView(
+  ranking: Ranking<RankingEntry & { creatorId?: string; isMe?: boolean }>,
+  campaignStatus?: string,
+): RankingView {
+  const stopped = stoppedOf(ranking, campaignStatus)
   return {
     status: ranking.status,
-    statusLabel: RANKING_STATUS_LABEL[ranking.status] ?? ranking.status,
-    notice: noticeOf(ranking.status, ranking.closesAt),
+    statusLabel: stopped?.label ?? RANKING_STATUS_LABEL[ranking.status] ?? ranking.status,
+    notice: stopped?.notice ?? noticeOf(ranking.status, ranking.closesAt),
     rows: ranking.entries.map((entry) => {
       const name = entry.name?.trim() ?? ""
       return {
