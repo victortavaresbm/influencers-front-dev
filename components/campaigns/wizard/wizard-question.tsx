@@ -14,6 +14,7 @@ import { EngagementHint } from "@/components/campaigns/wizard/engagement-hint"
 import { InvitesField } from "@/components/campaigns/wizard/invites-field"
 import { LocationSuggest } from "@/components/campaigns/wizard/location-suggest"
 import { MaterialsField } from "@/components/campaigns/wizard/materials-field"
+import { PodiumStep } from "@/components/campaigns/wizard/podium-step"
 import { ScoringStep } from "@/components/campaigns/wizard/scoring-step"
 import { StoreProductPicker } from "@/components/campaigns/wizard/store-product-picker"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -1016,6 +1017,7 @@ export function WizardQuestion({
   }
 
   if (step === "scoring") return <ScoringStep draft={draft} onChange={onChange} />
+  if (step === "podium") return <PodiumStep draft={draft} onChange={onChange} />
 
   if (step === "brief") {
     return (

@@ -134,6 +134,14 @@ export const WIZARD_GUIDELINES: WizardGuideline[] = [
     blocked: ["scoringRules"],
   },
   {
+    id: "podium",
+    prompt: "NUNCA PREENCHE NADA: os Prêmios do Pódio são decisão da marca. Só oriente no card.",
+    card:
+      "Escolha quantas posições a Campanha premia e o que cada uma ganha: dinheiro, prêmio físico ou benefício digital. O Ranking fecha na data de fim, então o Pódio exige data de fim. Cancelar a Campanha não premia ninguém.",
+    fields: [],
+    blocked: ["podium"],
+  },
+  {
     id: "brief",
     prompt:
       "PREENCHE description (até 3 blocos: Objetivo/Contexto; Pontos-chave + integração à rotina; CTA coerente com Estratégia), doList (3–4), dontList (2–4) e productCategories do site. Anti-propaganda: proibido texto institucional em 3ª pessoa e falas prontas/scripts. Falar com o creator. doList traduz Estratégia (Alcance: gancho 3s + rotina; Engajamento: pergunta/tutorial/salvamento; Vendas: quebra de objeção + link/cupom fluido) + #publi. dontList só editorial/compliance (sinalizar publi, sem concorrentes, sem promessas clínicas/financeiras irreais). PROIBIDO vazar regras comerciais da plataforma no briefing. NUNCA preencha produtos da loja.",

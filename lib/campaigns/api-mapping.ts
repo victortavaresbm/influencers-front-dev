@@ -11,6 +11,8 @@ import type {
   ApiCreatorRequirement,
   ApiSeedingMode,
   ApiSocialNetwork,
+  ApiPodiumPrize,
+  ApiPrizeKind,
   ApiScoringMode,
   ApiStrategy,
   ApiTactic,
@@ -33,6 +35,7 @@ import type {
 import type { SeedingMode, SeedingProduct } from "../mock-data/seeding"
 import type { WizardDraft } from "../stores/campaigns"
 import { isFree, quantityRange } from "./format-quantity"
+import type { PodiumPrize, PrizeKind } from "./podium-step"
 import type { ScoringRuleMode } from "./scoring-step"
 
 type BannerItem = "fixedFee" | "commissionPercent" | "commissionFixed"
@@ -110,6 +113,8 @@ const FROM_COMMISSION_MODE = invert(COMMISSION_MODE)
 const FROM_BANNER_OFFER = invert(BANNER_OFFER)
 const FROM_BANNER_ITEM = invert(BANNER_ITEM)
 const FROM_SCORING_MODE = invert(SCORING_MODE)
+const PRIZE_KIND: Record<PrizeKind, ApiPrizeKind> = { dinheiro: "CASH", fisico: "PHYSICAL", digital: "DIGITAL" }
+const FROM_PRIZE_KIND = invert(PRIZE_KIND)
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
@@ -128,6 +133,14 @@ function compact<T extends object>(value: T): T {
 
 function number(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) ? value : undefined
+}
+
+function prizeToApi(prize: PodiumPrize): ApiPodiumPrize {
+  if (prize.kind === "dinheiro") {
+    const amount = number(prize.amount)
+    return compact({ kind: PRIZE_KIND.dinheiro, amountCents: amount === undefined ? undefined : toCents(amount) })
+  }
+  return compact({ kind: PRIZE_KIND[prize.kind], description: prize.description })
 }
 
 export function toApi(draft: WizardDraft): CampaignBody {
@@ -216,6 +229,12 @@ export function toApi(draft: WizardDraft): CampaignBody {
         ? { factTypeKey: rule.factTypeKey, mode: SCORING_MODE.fatia, points: rule.points, every: rule.every }
         : { factTypeKey: rule.factTypeKey, mode: SCORING_MODE.unidade, points: rule.points }
     ),
+    // Always sent, like the scoring rules: the PUT carries the whole Campaign,
+    // so an absent list would erase the saved Pódio.
+    podium: (draft.podium ?? []).map((item) => ({
+      position: item.position,
+      prizes: item.prizes.map(prizeToApi),
+    })),
   })
 }
 
@@ -252,6 +271,11 @@ function formatsFromApi(view: CampaignView): FormatQuantity[] {
     }),
     ...(view.contentFormats ?? []).filter((format) => format in FROM_FORMAT && !counted.has(format)).map((format) => ({ format: FROM_FORMAT[format] })),
   ]
+}
+
+function prizeFromApi(prize: ApiPodiumPrize): PodiumPrize {
+  const kind = FROM_PRIZE_KIND[prize.kind]
+  return kind === "dinheiro" ? compact({ kind, amount: cents(prize.amountCents) }) : compact({ kind, description: text(prize.description) })
 }
 
 export interface LoadedCampaign {
@@ -337,6 +361,12 @@ export function fromApi(view: CampaignView): LoadedCampaign {
       )
     ),
     inviteIds: list(view.invitedCreatorIds),
+    podium: list(
+      (view.podium ?? []).map((item) => ({
+        position: item.position,
+        prizes: (item.prizes ?? []).filter((prize) => prize.kind in FROM_PRIZE_KIND).map(prizeFromApi),
+      }))
+    ),
     scoringRules: list(
       (view.scoringRules ?? [])
         .filter((rule) => rule.mode in FROM_SCORING_MODE)

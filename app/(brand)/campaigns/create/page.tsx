@@ -32,6 +32,7 @@ import { availableActions, blockedChange, campaignErrorText, canPublish, isReadO
 import { changeState, publishDraft } from "@/lib/campaigns/publish"
 import { reuseInto } from "@/lib/campaigns/reuse"
 import { saveDraft } from "@/lib/campaigns/save-draft"
+import { podiumErrorText } from "@/lib/campaigns/podium-step"
 import { scoringErrorText } from "@/lib/campaigns/scoring-step"
 import { saveCover } from "@/lib/campaigns/save-cover"
 import type { WizardDraft } from "@/lib/stores/campaigns"
@@ -53,6 +54,10 @@ function wait(ms: number) {
 function invalidMessage(code: string, field?: string) {
   const scoring = scoringErrorText(code)
   if (scoring) return scoring
+  if (code === "campaign_invalid") {
+    const podium = podiumErrorText(field)
+    if (podium) return podium
+  }
   if (code === "campaign_invalid_period") return "Ajuste as datas da campanha: o fim precisa vir depois do início."
   if (code === "campaign_invalid_application_window") return "Ajuste o período de candidatura: ele precisa fechar antes do fim da campanha."
   return field ? `Revise este passo: o servidor recusou o campo ${field}.` : "Revise a Campanha: o servidor recusou o rascunho."
@@ -653,7 +658,7 @@ export default function CreateCampaignPage() {
     const changed = Object.fromEntries(
       Object.entries(patch).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(draft[key as keyof WizardDraft]))
     ) as WizardDraft
-    const blocked = blockedChange(draft.status, changed, today)
+    const blocked = blockedChange(draft.status, changed, today, draft)
     if (blocked) {
       setError(lockedFieldText(blocked))
       return

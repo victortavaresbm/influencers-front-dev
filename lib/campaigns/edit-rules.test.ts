@@ -45,7 +45,7 @@ describe("campaign status rules in the UI", () => {
     assert.equal(blockedChange("em_execucao", { endDate: "2026-12-02" }, TODAY), "endDate")
     assert.equal(blockedChange("em_execucao", { endDate: TODAY }, TODAY), null)
     assert.equal(blockedChange("em_execucao", { description: "nova" }, TODAY), null)
-    assert.deepEqual(lockedSteps("em_execucao"), ["privacy", "terms", "scoring"])
+    assert.deepEqual(lockedSteps("em_execucao"), ["privacy", "terms", "scoring", "podium"])
     assert.deepEqual(lockedSteps("aberta"), [])
   })
 

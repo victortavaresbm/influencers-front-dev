@@ -1,5 +1,6 @@
 import { isInverted, quantityRange } from "@/lib/campaigns/format-quantity"
 import { applicationWindowValid, datesAreValid } from "@/lib/campaigns/shape"
+import { podiumValid } from "@/lib/campaigns/podium-step"
 import { WIZARD_GROUPS, WIZARD_STEPS, type WizardGroupId, type WizardStepId } from "@/lib/campaigns/wizard-steps"
 import type { WizardDraft } from "@/lib/stores/campaigns"
 import type { AutofillSuggestion } from "@/lib/campaigns/autofill"
@@ -74,6 +75,7 @@ export function stepCanContinue(id: WizardStepId, draft: WizardDraft) {
   if (id === "privacy") return Boolean(draft.visibility)
   if (id === "budget") return budgetReady(draft)
   if (id === "scope") return quantitiesReady(draft)
+  if (id === "podium") return podiumValid(draft.podium)
   return true
 }
 
@@ -89,6 +91,7 @@ export function continueHint(id: WizardStepId, draft: WizardDraft) {
   if (id === "budget" && draft.commercialTerms?.includes("permuta") && !draft.seedingProducts?.some((product) => product.name.trim())) {
     return "Adicione ao menos um produto da permuta e dê um nome a ele"
   }
+  if (id === "podium" && !podiumValid(draft.podium)) return "Complete os Prêmios: dinheiro com valor, físico e digital com descrição"
   if (id === "budget" && !budgetReady(draft)) return "Complete os valores da condição comercial escolhida"
   return null
 }
@@ -124,6 +127,7 @@ export function stepDone(id: WizardStepId, draft: WizardDraft) {
   if (id === "terms") return Boolean(draft.commercialTerms?.length)
   if (id === "budget") return Boolean(draft.budget || draft.fixedFeePerPost || draft.maxInfluencers || draft.commission || draft.seedingProducts?.some((product) => product.name.trim()))
   if (id === "scoring") return Boolean(draft.scoringRules?.length)
+  if (id === "podium") return Boolean(draft.podium?.length)
   if (id === "brief") return Boolean(draft.description?.trim() || draft.productCategories?.length)
   if (id === "scope") return Boolean(draft.formatQuantities?.length || draft.contentFormats?.length || draft.targetNetworks?.length)
   if (id === "metrics") return Boolean(draft.successTargets?.length || draft.mandatoryHashtags?.length)
@@ -156,6 +160,7 @@ const STEP_KEYS: Record<WizardStepId, (keyof AutofillSuggestion)[]> = {
   terms: ["commercialTerms"],
   budget: [],
   scoring: [],
+  podium: [],
   brief: ["description", "doList", "dontList", "productCategories"],
   scope: ["formatQuantities", "contentFormats"],
   metrics: ["successTargets", "mandatoryHashtags", "mandatoryMentions"],

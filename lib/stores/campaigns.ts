@@ -13,7 +13,8 @@ import type { CompanyResearch } from "@/lib/campaigns/autofill"
 import type { SeedingMode, SeedingProduct } from "@/lib/mock-data/seeding"
 import type { StoreProduct } from "@/lib/campaigns/store-products"
 import type { CampaignScoringRule } from "@/lib/campaigns/scoring-step"
-import { stepWithoutForm } from "@/lib/campaigns/wizard-steps"
+import type { PodiumPosition } from "@/lib/campaigns/podium-step"
+import { stepWithoutForm, stepWithPodium } from "@/lib/campaigns/wizard-steps"
 
 export type WizardDraft = Partial<Campaign> & {
   audienceTiers?: string[]
@@ -27,6 +28,8 @@ export type WizardDraft = Partial<Campaign> & {
   // The Campaign's own Regras de pontuação; a Tipo de fato without one
   // inherits the Marca's table.
   scoringRules?: CampaignScoringRule[]
+  // The Pódio: positions and their Prêmios; absent = none.
+  podium?: PodiumPosition[]
   skippedSteps?: string[]
   inviteIds?: string[]
   reservedId?: string
@@ -142,7 +145,7 @@ export const useCampaignStore = create<CampaignState>()(
     }),
     {
       name: "wesell-campaign-wizard",
-      version: 7,
+      version: 8,
       migrate: (persisted, version) => {
         const state = (persisted ?? {}) as {
           wizardStep?: number
@@ -170,6 +173,7 @@ export const useCampaignStore = create<CampaignState>()(
         if (version < 5 && (state.wizardStep ?? 0) > 6) state.wizardStep = (state.wizardStep ?? 0) - 1
         if (version < 6) state.wizardStep = 0
         if (version < 7) state.wizardStep = stepWithoutForm(state.wizardStep ?? 0)
+        if (version < 8) state.wizardStep = stepWithPodium(state.wizardStep ?? 0)
         return {
           wizardStep: state.wizardStep ?? 0,
           wizardDraft: draft ?? {},

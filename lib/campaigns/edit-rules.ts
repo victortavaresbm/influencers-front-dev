@@ -4,6 +4,7 @@
 import { ApiError } from "../api/client"
 import type { CampaignStatus } from "../mock-data/campaigns"
 import type { WizardDraft } from "../stores/campaigns"
+import { podiumNeedsEndDate } from "./podium-step"
 import type { WizardStepId } from "./wizard-steps"
 
 const READ_ONLY: CampaignStatus[] = ["concluida", "cancelada", "arquivada"]
@@ -18,6 +19,7 @@ const LOCKED_WHEN_RUNNING: (keyof WizardDraft)[] = [
   "commissionPercent",
   "commissionFixed",
   "scoringRules",
+  "podium",
 ]
 
 export function isReadOnly(status: CampaignStatus | undefined) {
@@ -25,9 +27,14 @@ export function isReadOnly(status: CampaignStatus | undefined) {
 }
 
 // The first field of the patch the status does not let change: "readOnly"
-// for a closed Campaign, "endDate" for an end before today while RUNNING.
-export function blockedChange(status: CampaignStatus | undefined, patch: Partial<WizardDraft>, today: string): string | null {
+// for a closed Campaign, "endDate" for an end before today while RUNNING, and
+// "endDateWithPodium" for taking the end date off a published Campaign that
+// has a Pódio (`current` is the draft on screen).
+export function blockedChange(status: CampaignStatus | undefined, patch: Partial<WizardDraft>, today: string, current?: WizardDraft): string | null {
   if (isReadOnly(status)) return "readOnly"
+  const published = status === "aberta" || status === "em_execucao"
+  const touchesEnd = "endDate" in patch || "endDateNotApplicable" in patch
+  if (published && touchesEnd && current && podiumNeedsEndDate({ ...current, ...patch })) return "endDateWithPodium"
   if (status !== "em_execucao") return null
   const locked = LOCKED_WHEN_RUNNING.find((field) => field in patch)
   if (locked) return locked
@@ -37,7 +44,7 @@ export function blockedChange(status: CampaignStatus | undefined, patch: Partial
 
 // Steps whose every field is locked.
 export function lockedSteps(status: CampaignStatus | undefined): WizardStepId[] {
-  return status === "em_execucao" ? ["privacy", "terms", "scoring"] : []
+  return status === "em_execucao" ? ["privacy", "terms", "scoring", "podium"] : []
 }
 
 export function availableActions(status: CampaignStatus | undefined) {
@@ -64,10 +71,12 @@ const FIELD_LABEL: Record<string, string> = {
   commissionFixedCents: "A comissão fixa",
   commissionFixed: "A comissão fixa",
   scoringRules: "A pontuação",
+  podium: "O Pódio",
 }
 
 export function lockedFieldText(field: string) {
   if (field === "readOnly") return "Esta Campanha está concluída, cancelada ou arquivada e não aceita mudanças."
+  if (field === "endDateWithPodium") return "Com Pódio, a Campanha publicada precisa manter a data de fim: o Ranking fecha nela. Tire o Pódio antes, se for o caso."
   if (field === "endDate") return "Com a Campanha em execução, a data de fim só pode ser de hoje em diante."
   return `${FIELD_LABEL[field] ?? "Este campo"} não muda com a Campanha em execução.`
 }

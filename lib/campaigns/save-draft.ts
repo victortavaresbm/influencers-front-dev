@@ -65,6 +65,7 @@ const FIELD_STEP: Record<string, WizardStepId> = {
   mandatoryMentions: "scope",
   successTargets: "metrics",
   scoringRules: "scoring",
+  podium: "podium",
 }
 
 // Codes whose step does not depend on a field.
