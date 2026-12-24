@@ -10,6 +10,7 @@ import { useI18n } from "@/lib/i18n"
 import { startCircleThemeTransition } from "@/components/lightswind/toggle-theme"
 import { usePreferencesStore, type Locale, type Theme } from "@/lib/stores/preferences"
 import { CreatorLevelsPanel } from "@/components/settings/creator-levels-panel"
+import { DeliveryClaimsPanel } from "@/components/settings/delivery-claims-panel"
 import { ScoringRulesPanel } from "@/components/settings/scoring-rules-panel"
 import { genericIntegrations } from "@/lib/settings/integrations"
 import { StoreIntegrations } from "@/components/settings/store-integrations"
@@ -106,7 +107,10 @@ export default function SettingsPage() {
           {section === "levels" && role === "brand" ? (
             <CreatorLevelsPanel />
           ) : section === "scoring" && role === "brand" ? (
-            <ScoringRulesPanel />
+            <>
+              <ScoringRulesPanel />
+              <DeliveryClaimsPanel />
+            </>
           ) : section === "preferences" ? (
             <>
               <Card className="p-5">
