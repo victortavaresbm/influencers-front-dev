@@ -7,10 +7,12 @@ import { TopBar } from "@/components/layout/top-bar"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { CampaignCreators } from "@/components/campaigns/campaign-creators"
+import { CampaignRanking } from "@/components/campaigns/campaign-ranking"
 import { getCampaign, type CampaignView } from "@/lib/api/campaigns"
 import { apiErrorCode, apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { statusFromApi } from "@/lib/campaigns/api-mapping"
+import { showsRankingTab } from "@/lib/campaigns/campaign-ranking"
 import { campaignHref } from "@/lib/campaigns/list"
 import { formatDateRangeBR } from "@/lib/dates"
 import { campaignStatusKey, useI18n } from "@/lib/i18n"
@@ -18,7 +20,7 @@ import { campaignStatusKey, useI18n } from "@/lib/i18n"
 // Past these the Campaign takes no more decisions (409 campaign_read_only).
 const READ_ONLY = ["FINISHED", "CANCELLED", "ARCHIVED"]
 
-// A Campaign saved on the server. Only the Creators tab has real data so far;
+// A Campaign saved on the server. Only the Creators and Ranking tabs have real data so far;
 // the prototype's tabs (content, performance, ROI) stay with demo Campaigns.
 export function ServerCampaignDetail({ id }: { id: string }) {
   const { t } = useI18n()
@@ -86,10 +88,16 @@ export function ServerCampaignDetail({ id }: { id: string }) {
         <Tabs defaultValue="participants">
           <TabsList>
             <TabsTrigger value="participants">Creators ({count})</TabsTrigger>
+            {showsRankingTab(campaign.status) ? <TabsTrigger value="ranking">Ranking</TabsTrigger> : null}
           </TabsList>
           <TabsContent value="participants" className="mt-4">
             <CampaignCreators campaignId={campaign.id} readOnly={READ_ONLY.includes(campaign.status)} onCount={onCount} />
           </TabsContent>
+          {showsRankingTab(campaign.status) ? (
+            <TabsContent value="ranking" className="mt-4">
+              <CampaignRanking campaignId={campaign.id} />
+            </TabsContent>
+          ) : null}
         </Tabs>
       </div>
     </div>
