@@ -88,10 +88,11 @@ export function podiumErrorText(field: string | undefined): string | null {
   return (field && PODIUM_ERRORS[field]) || null
 }
 
-// What skipping the step leaves in the draft: an incomplete Pódio would only
-// make the next save fail with 422, so it is dropped.
-export function podiumAfterSkip(podium: PodiumPosition[] | undefined): PodiumPosition[] | undefined {
-  return podiumValid(podium) ? podium : undefined
+// Skipping leaves the Pódio as it is, and an incomplete one would fail the next
+// save with 422. Dropping it would silently erase a saved Pódio, so the skip is
+// refused with the way out instead (null = free to skip).
+export function podiumSkipBlock(podium: PodiumPosition[] | undefined): string | null {
+  return podiumValid(podium) ? null : "O Pódio está incompleto. Complete os Prêmios ou escolha \"Sem Pódio\" antes de pular."
 }
 
 // One line per Prêmio, for the review: "R$ 1.500,50", "Kit de produtos".

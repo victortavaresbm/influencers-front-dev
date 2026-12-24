@@ -5,7 +5,7 @@ import type { CampaignView } from "../api/campaigns"
 import { fromApi, toApi } from "./api-mapping"
 import { blockedChange, campaignErrorText, lockedFieldText, lockedSteps } from "./edit-rules"
 import { reusableContent, reuseInto } from "./reuse"
-import { addPrize, podiumAfterSkip, prizeText, podiumNeedsEndDate, podiumValid, prizeValid, removePrize, resizePodium, setPrize, type PodiumPosition } from "./podium-step"
+import { addPrize, podiumSkipBlock, prizeText, podiumNeedsEndDate, podiumValid, prizeValid, removePrize, resizePodium, setPrize, type PodiumPosition } from "./podium-step"
 import { publishDraft } from "./publish"
 import { saveDraft } from "./save-draft"
 import { WIZARD_STEPS, stepWithPodium, stepWithoutForm } from "./wizard-steps"
@@ -163,10 +163,14 @@ describe("Pódio step", () => {
     assert.equal(podiumNeedsEndDate(next), true)
   })
 
-  it("skipping the step drops an incomplete Pódio and keeps a complete one", () => {
-    assert.equal(podiumAfterSkip([{ position: 1, prizes: [{ kind: "dinheiro" }] }]), undefined)
-    assert.deepEqual(podiumAfterSkip(podium), podium)
-    assert.equal(podiumAfterSkip(undefined), undefined)
+  it("skipping with a half-edited saved Pódio is refused, never drops it", () => {
+    // Saved and complete, then one prize half-edited: the draft still holds all of it.
+    const edited = setPrize(podium, 1, 0, { kind: "dinheiro" })
+    assert.match(podiumSkipBlock(edited) ?? "", /incompleto/)
+    assert.equal(edited.length, 3)
+    assert.equal(podiumSkipBlock(podium), null)
+    assert.equal(podiumSkipBlock(undefined), null)
+    assert.equal(podiumSkipBlock([]), null)
   })
 
   it("writes each Prêmio for the review", () => {

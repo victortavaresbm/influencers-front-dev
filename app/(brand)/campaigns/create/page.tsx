@@ -32,7 +32,7 @@ import { availableActions, blockedChange, campaignErrorText, canPublish, isReadO
 import { changeState, publishDraft } from "@/lib/campaigns/publish"
 import { reuseInto } from "@/lib/campaigns/reuse"
 import { saveDraft } from "@/lib/campaigns/save-draft"
-import { podiumAfterSkip, podiumErrorText } from "@/lib/campaigns/podium-step"
+import { podiumErrorText, podiumSkipBlock } from "@/lib/campaigns/podium-step"
 import { scoringErrorText } from "@/lib/campaigns/scoring-step"
 import { saveCover } from "@/lib/campaigns/save-cover"
 import type { WizardDraft } from "@/lib/stores/campaigns"
@@ -167,10 +167,12 @@ export default function CreateCampaignPage() {
   }
 
   const skip = () => {
-    updateWizardDraft({
-      skippedSteps: [...new Set([...(draft.skippedSteps ?? []), step.id])],
-      ...(step.id === "podium" ? { podium: podiumAfterSkip(draft.podium) } : {}),
-    })
+    const blocked = step.id === "podium" ? podiumSkipBlock(draft.podium) : null
+    if (blocked) {
+      setError(blocked)
+      return
+    }
+    updateWizardDraft({ skippedSteps: [...new Set([...(draft.skippedSteps ?? []), step.id])] })
     const latest = useCampaignStore.getState().wizardDraft
     goTo(nextStepIndex(wizardStep, latest, 1))
   }
