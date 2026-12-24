@@ -21,9 +21,24 @@ export function isStaleClaim(code: string): boolean {
   return STALE_CODES.has(code)
 }
 
-// Campaign names by id; an unknown id stays null so the screen says "no Campaign".
-export function campaignName(names: ReadonlyMap<string, string>, campaignId: string | null): string | null {
-  return campaignId === null ? null : (names.get(campaignId) ?? null)
+// What to say about the claim's Campaign: "none" only when the Creator chose
+// none; "unknown" when it chose one whose name is not loaded (still loading,
+// failed, beyond the list), so a Campaign is never shown as no Campaign.
+export type CampaignLabel = { kind: "none" } | { kind: "unknown" } | { kind: "named"; name: string }
+
+export function campaignLabel(names: ReadonlyMap<string, string>, campaignId: string | null): CampaignLabel {
+  if (campaignId === null) return { kind: "none" }
+  const name = names.get(campaignId)
+  return name ? { kind: "named", name } : { kind: "unknown" }
+}
+
+// The day the Creator signalled, as the Marca lives it (Brasília), not the UTC
+// day of the timestamp: a signal at 22:00 Brasília is still that day.
+const DAY = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" })
+
+export function claimDay(claimedAt: string): string {
+  const date = new Date(claimedAt)
+  return Number.isNaN(date.getTime()) ? "" : DAY.format(date)
 }
 
 // Name of a Creator without public profile or erased.

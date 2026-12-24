@@ -9,7 +9,7 @@ import {
   safeHttpsUrl,
   type DeliveryClaim,
 } from "../api/delivery-claims"
-import { CLAIM_FILTERS, campaignName, creatorInitial, isStaleClaim, withoutClaim } from "./delivery-claims"
+import { CLAIM_FILTERS, campaignLabel, claimDay, creatorInitial, isStaleClaim, withoutClaim } from "./delivery-claims"
 
 const ctx: ApiContext = { baseUrl: "https://api.example.com", token: "tok", marcaId: "0f8e6a52-3c1d-4b7e-9a2f-5d6c7b8a9e01" }
 
@@ -123,11 +123,21 @@ describe("delivery claims list rules", () => {
 
   it("nomeia a Campanha ou diz que não há", () => {
     const names = new Map([["camp1", "Verão"]])
-    assert.equal(campaignName(names, "camp1"), "Verão")
-    assert.equal(campaignName(names, "outra"), null)
-    assert.equal(campaignName(names, null), null)
+    assert.deepEqual(campaignLabel(names, "camp1"), { kind: "named", name: "Verão" })
+    // A Campaign whose name is not known is not "no Campaign".
+    assert.deepEqual(campaignLabel(names, "outra"), { kind: "unknown" })
+    assert.deepEqual(campaignLabel(new Map(), "camp1"), { kind: "unknown" })
+    assert.deepEqual(campaignLabel(names, null), { kind: "none" })
+    assert.notEqual(ptText("settings.claims.noCampaign"), ptText("settings.claims.unknownCampaign"))
+    assert.match(ptText("settings.claims.unknownCampaign"), /sem nome/)
     assert.equal(creatorInitial("ana"), "A")
     assert.equal(creatorInitial(null), "?")
+  })
+
+  it("mostra o dia de Brasília, não o dia UTC", () => {
+    assert.equal(claimDay("2026-12-02T01:30:00Z"), "01/12/2026")
+    assert.equal(claimDay("2026-12-01T12:00:00Z"), "01/12/2026")
+    assert.equal(claimDay("nope"), "")
   })
 
   it("o link só abre se for https", () => {

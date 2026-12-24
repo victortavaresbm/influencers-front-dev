@@ -18,9 +18,8 @@ import {
 } from "@/lib/api/delivery-claims"
 import { apiErrorCode, apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
-import { formatDateBR } from "@/lib/dates"
 import { type MessageKey, useI18n } from "@/lib/i18n"
-import { CLAIM_FILTERS, campaignName, creatorInitial, isStaleClaim, withoutClaim, type ClaimDecision } from "@/lib/scoring/delivery-claims"
+import { CLAIM_FILTERS, campaignLabel, claimDay, creatorInitial, isStaleClaim, withoutClaim, type CampaignLabel, type ClaimDecision } from "@/lib/scoring/delivery-claims"
 
 const FILTER_LABEL: Record<DeliveryClaimStatus, MessageKey> = {
   PENDING: "settings.claims.filter.PENDING",
@@ -78,6 +77,9 @@ export function DeliveryClaimsPanel() {
   }, [marcaId, request])
 
   const current = loaded?.marcaId === marcaId && loaded.status === status ? loaded : null
+
+  const campaignText = (label: CampaignLabel) =>
+    label.kind === "named" ? label.name : t(label.kind === "none" ? "settings.claims.noCampaign" : "settings.claims.unknownCampaign")
 
   const decide = useCallback(async () => {
     if (!deciding || busy) return
@@ -143,7 +145,7 @@ export function DeliveryClaimsPanel() {
             {current.claims.map((claim) => {
               const link = safeHttpsUrl(claim.linkUrl)
               const photo = safeHttpsUrl(claim.creatorPhotoUrl)
-              const campaign = campaignName(names, claim.campaignId)
+              const campaign = campaignText(campaignLabel(names, claim.campaignId))
               return (
                 <TableRow key={claim.id}>
                   <TableCell className="pl-5">
@@ -156,8 +158,8 @@ export function DeliveryClaimsPanel() {
                     </span>
                   </TableCell>
                   <TableCell className="text-sm text-zinc-900">{claim.deliveryName}</TableCell>
-                  <TableCell className="text-sm text-zinc-600">{campaign ?? t("settings.claims.noCampaign")}</TableCell>
-                  <TableCell className="text-sm text-zinc-600">{formatDateBR(claim.claimedAt)}</TableCell>
+                  <TableCell className="text-sm text-zinc-600">{campaign}</TableCell>
+                  <TableCell className="text-sm text-zinc-600">{claimDay(claim.claimedAt)}</TableCell>
                   <TableCell className="max-w-64 whitespace-normal break-words text-sm text-zinc-600">
                     {/* Plain text only: the Creator wrote it. */}
                     <span>{claim.note ?? t("settings.claims.noComment")}</span>
@@ -193,7 +195,7 @@ export function DeliveryClaimsPanel() {
               <DialogDescription>{t(deciding.decision === "confirm" ? "settings.claims.confirmBody" : "settings.claims.rejectBody")}</DialogDescription>
             </DialogHeader>
             <p className="text-sm text-zinc-900">
-              {deciding.claim.creatorName ?? t("settings.claims.noName")} · {deciding.claim.deliveryName}
+              {deciding.claim.creatorName ?? t("settings.claims.noName")} · {deciding.claim.deliveryName} · {campaignText(campaignLabel(names, deciding.claim.campaignId))}
             </p>
             <DialogFooter>
               <Button variant="outline" disabled={busy} onClick={() => setDeciding(null)}>
