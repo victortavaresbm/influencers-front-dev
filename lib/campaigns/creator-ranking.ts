@@ -52,7 +52,9 @@ export type OwnRankingLoad = { kind: "ready"; participationId: string; view: Ran
 // 404 is "not in the list": the section goes away without an error.
 export async function loadOwnRanking(request: Request, participationId: string, campaignStatus?: string): Promise<OwnRankingLoad> {
   try {
-    const view = buildRankingView(await getOwnRanking(request, participationId), campaignStatus)
+    const ranking = await getOwnRanking(request, participationId)
+    // The server's own word wins over a caller's guess; absent, behave as before.
+    const view = buildRankingView(ranking, ranking.campaignStatus ?? campaignStatus)
     return { kind: "ready", participationId, view, me: view.rows.find((row) => row.isMe) ?? null }
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return { kind: "hidden" }

@@ -29,11 +29,17 @@ export interface OwnRankingEntry extends RankingEntry {
   isMe: boolean
 }
 
+// The Campaign's own status. The Creator's Ranking carries it (a cancelled
+// Campaign that was later archived comes as CANCELLED); optional because a
+// server that does not send it yet must keep working.
+export type RankingCampaignStatus = "DRAFT" | "OPEN" | "RUNNING" | "FINISHED" | "CANCELLED" | "ARCHIVED"
+
 // closesAt is the midnight after the last day; null when the Campaign has no
 // end date.
 export interface Ranking<E extends RankingEntry = RankingEntry> {
   status: RankingStatus
   closesAt: string | null
+  campaignStatus?: RankingCampaignStatus
   entries: E[]
 }
 

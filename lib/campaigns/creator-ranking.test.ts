@@ -142,4 +142,29 @@ describe("Ranking do Creator (front#180)", () => {
     assert.equal(closingDeadline("2026-12-28", new Date("2026-12-29T02:59:00Z")), "28/12/2026 às 23:59")
     assert.equal(closingDeadline("2026-12-28", new Date("2026-12-29T03:00:00Z")), null)
   })
+
+  it("Campanha cancelada: o Creator vê Cancelada, sem data de fechamento (gamification#123)", async () => {
+    const path = "GET /v1/gamification/me/participations/p1/ranking"
+    for (const campaignStatus of ["CANCELLED"] as const) {
+      const { request } = fake({ [path]: ranking({ campaignStatus }) })
+      const result = await loadOwnRanking(request, "p1")
+      assert.equal(result.kind, "ready")
+      if (result.kind !== "ready") return
+      assert.equal(result.view.statusLabel, "Cancelada")
+      assert.doesNotMatch(result.view.notice ?? "", /fecha em/)
+      assert.equal(result.view.rows.length, 2)
+    }
+  })
+
+  it("Campanha não cancelada, ou resposta sem campaignStatus, segue como antes", async () => {
+    const path = "GET /v1/gamification/me/participations/p1/ranking"
+    for (const campaignStatus of [undefined, "RUNNING", "OPEN"] as const) {
+      const { request } = fake({ [path]: ranking({ campaignStatus }) })
+      const result = await loadOwnRanking(request, "p1")
+      assert.equal(result.kind, "ready")
+      if (result.kind !== "ready") return
+      assert.equal(result.view.statusLabel, "Aberto")
+      assert.match(result.view.notice ?? "", /fecha em/)
+    }
+  })
 })
