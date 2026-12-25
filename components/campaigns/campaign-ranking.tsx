@@ -50,11 +50,11 @@ export function CampaignRankingTable({ view, hideClosingNotice = false }: { view
                   <td className="py-2.5 px-3 sm:px-4 text-sm font-medium tabular-nums text-zinc-700">{row.position}º</td>
                   <td className="py-2.5 px-3 sm:px-4">
                     <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-                      <Avatar size="sm">
+                      <Avatar size="sm" className="hidden sm:flex">
                         {row.photoUrl ? <AvatarImage src={row.photoUrl} alt="" /> : null}
                         <AvatarFallback>{row.named ? initials(row.name) : <User size={12} aria-hidden />}</AvatarFallback>
                       </Avatar>
-                      <span className={cn("min-w-0 truncate text-sm", row.named ? "font-medium text-zinc-900" : "italic text-zinc-500")}>
+                      <span className={cn("min-w-0 break-words text-sm", row.named ? "font-medium text-zinc-900" : "italic text-zinc-500")}>
                         {row.name}
                         {row.isMe ? " (você)" : ""}
                       </span>
