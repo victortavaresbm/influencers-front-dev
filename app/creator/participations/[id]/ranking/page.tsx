@@ -18,8 +18,8 @@ export default function CreatorParticipationRankingPage({ params }: { params: Pr
         title={t("creatorCampaigns.ranking.title")}
         leading={
           <Link href="/creator/campaigns">
-            <Button variant="outline" size="sm" className="gap-1.5">
-              <ArrowLeft size={14} /> {t("creatorCampaigns.ranking.back")}
+            <Button variant="outline" size="sm" className="gap-1.5" aria-label={t("creatorCampaigns.ranking.back")}>
+              <ArrowLeft size={14} aria-hidden /> <span className="sr-only sm:not-sr-only">{t("creatorCampaigns.ranking.back")}</span>
             </Button>
           </Link>
         }

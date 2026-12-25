@@ -168,7 +168,7 @@ export function RealCampaign({ id, marcaId }: { id: string; marcaId: string | nu
           </Card>
         ) : null}
 
-        <OwnCampaignRanking key={status ?? "none"} campaignId={campaign.id} />
+        <OwnCampaignRanking key={status ?? "none"} campaignId={campaign.id} hideClosingNotice />
         {briefing ? <BriefingCard briefing={briefing} /> : null}
         {campaign.materials?.length ? <MaterialsCard materials={campaign.materials} /> : null}
       </div>

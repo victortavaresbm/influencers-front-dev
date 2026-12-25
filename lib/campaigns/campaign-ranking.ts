@@ -28,6 +28,9 @@ export interface RankingView {
   statusLabel: string
   // null when there is nothing to warn about.
   notice: string | null
+  // True when the notice only says when the Ranking closes, which a page that
+  // already says it can leave out.
+  announcesClosing: boolean
   rows: RankingRowView[]
 }
 
@@ -61,10 +64,12 @@ export function buildRankingView(
   campaignStatus?: string,
 ): RankingView {
   const stopped = stoppedOf(ranking, campaignStatus)
+  const notice = stopped?.notice ?? noticeOf(ranking.status, ranking.closesAt)
   return {
     status: ranking.status,
     statusLabel: stopped?.label ?? RANKING_STATUS_LABEL[ranking.status] ?? ranking.status,
-    notice: stopped?.notice ?? noticeOf(ranking.status, ranking.closesAt),
+    notice,
+    announcesClosing: !stopped && ranking.status === "LIVE" && notice !== null,
     rows: ranking.entries.map((entry) => {
       const name = entry.name?.trim() ?? ""
       return {
