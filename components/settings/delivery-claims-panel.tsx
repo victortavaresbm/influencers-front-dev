@@ -154,7 +154,7 @@ export function DeliveryClaimsPanel() {
               const campaign = campaignText(campaignLabel(names, claim.campaignId))
               return (
                 <TableRow key={claim.id}>
-                  <TableCell className="pl-5">
+                  <TableCell className="whitespace-normal pl-5">
                     <span className="flex items-center gap-2">
                       <Avatar size="sm">
                         {photo && <AvatarImage src={photo} alt="" />}

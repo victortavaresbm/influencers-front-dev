@@ -86,7 +86,7 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-1 flex-col">
       <TopBar title={t("settings.title")} subtitle={t("settings.subtitle")} />
-      <div className="grid w-full gap-6 p-6 xl:px-[200px] lg:grid-cols-[220px_minmax(0,1fr)]">
+      <div className="grid w-full gap-6 p-6 2xl:px-[200px] lg:grid-cols-[220px_minmax(0,1fr)]">
         <nav aria-label={t("settings.title")} className="space-y-1">
           {sections.map(({ id, label, icon: Icon }) => (
             <Button

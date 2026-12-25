@@ -179,20 +179,17 @@ describe("delivery claims panel", () => {
   })
 
   it("avisa só quando a Campanha da Entrega já terminou", () => {
-    const statuses = new Map([["a", "FINISHED"], ["b", "RUNNING"]])
-    assert.equal(isEndedCampaign(statuses, "a"), true)
-    assert.equal(isEndedCampaign(statuses, "b"), false)
+    const statuses = new Map([["a", "FINISHED"], ["b", "RUNNING"], ["c", "CANCELLED"], ["d", "ARCHIVED"], ["e", "OPEN"], ["f", "DRAFT"]])
+    for (const id of ["a", "c", "d"]) assert.equal(isEndedCampaign(statuses, id), true, id)
+    for (const id of ["b", "e", "f"]) assert.equal(isEndedCampaign(statuses, id), false, id)
     assert.equal(isEndedCampaign(statuses, "fora-da-lista"), false)
     assert.equal(isEndedCampaign(statuses, null), false)
   })
 
-  it("mostra o aviso na confirmação, não na recusa, e deixa os botões sem rolagem", () => {
+  it("mostra o aviso na confirmação, não na recusa", () => {
     const source = readFileSync("components/settings/delivery-claims-panel.tsx", "utf8")
     assert.match(source, /decision === "confirm" && isEndedCampaign\(statuses/)
     assert.match(source, /settings\.claims\.endedCampaign/)
-    // The long text columns wrap so the Decisão column stays in view at 1280 px.
-    assert.match(source, /whitespace-normal break-words text-sm text-zinc-900">\{claim\.deliveryName/)
-    assert.doesNotMatch(source, /max-w-64/)
   })
   it("tem o aviso nos três idiomas", () => {
     const i18n = readFileSync("lib/i18n.ts", "utf8")

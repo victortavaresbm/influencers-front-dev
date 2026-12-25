@@ -32,11 +32,15 @@ export function campaignLabel(names: ReadonlyMap<string, string>, campaignId: st
   return name ? { kind: "named", name } : { kind: "unknown" }
 }
 
-// A Campaign that already ended (FINISHED): a Entrega confirmada depois do fim
-// conta Pontos para a Marca, não para a Campanha. Unknown Campaign (not
-// loaded, beyond the list) is never reported as ended, so no false warning.
+// A Campaign that already ended (FINISHED, CANCELLED or ARCHIVED): a Entrega
+// confirmada depois disso conta Pontos para a Marca, não para a Campanha.
+// Unknown Campaign (not loaded, beyond the list) is never reported as ended,
+// so no false warning.
+const ENDED_CAMPAIGN = new Set(["FINISHED", "CANCELLED", "ARCHIVED"])
+
 export function isEndedCampaign(statuses: ReadonlyMap<string, string>, campaignId: string | null): boolean {
-  return campaignId !== null && statuses.get(campaignId) === "FINISHED"
+  const status = campaignId === null ? undefined : statuses.get(campaignId)
+  return status !== undefined && ENDED_CAMPAIGN.has(status)
 }
 
 // The day the Creator signalled, as the Marca lives it (Brasília), not the UTC
