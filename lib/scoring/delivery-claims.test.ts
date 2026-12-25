@@ -9,7 +9,7 @@ import {
   safeHttpsUrl,
   type DeliveryClaim,
 } from "../api/delivery-claims"
-import { CLAIM_FILTERS, campaignLabel, claimDay, creatorInitial, isStaleClaim, withoutClaim } from "./delivery-claims"
+import { CLAIM_FILTERS, campaignLabel, claimDay, creatorInitial, isEndedCampaign, isStaleClaim, withoutClaim } from "./delivery-claims"
 
 const ctx: ApiContext = { baseUrl: "https://api.example.com", token: "tok", marcaId: "0f8e6a52-3c1d-4b7e-9a2f-5d6c7b8a9e01" }
 
@@ -176,5 +176,26 @@ describe("delivery claims panel", () => {
     const i18n = readFileSync("lib/i18n.ts", "utf8")
     const count = i18n.split('"settings.claims.confirmBody"').length - 1
     assert.equal(count, 3)
+  })
+
+  it("avisa só quando a Campanha da Entrega já terminou", () => {
+    const statuses = new Map([["a", "FINISHED"], ["b", "RUNNING"]])
+    assert.equal(isEndedCampaign(statuses, "a"), true)
+    assert.equal(isEndedCampaign(statuses, "b"), false)
+    assert.equal(isEndedCampaign(statuses, "fora-da-lista"), false)
+    assert.equal(isEndedCampaign(statuses, null), false)
+  })
+
+  it("mostra o aviso na confirmação, não na recusa, e deixa os botões sem rolagem", () => {
+    const source = readFileSync("components/settings/delivery-claims-panel.tsx", "utf8")
+    assert.match(source, /decision === "confirm" && isEndedCampaign\(statuses/)
+    assert.match(source, /settings\.claims\.endedCampaign/)
+    // The long text columns wrap so the Decisão column stays in view at 1280 px.
+    assert.match(source, /whitespace-normal break-words text-sm text-zinc-900">\{claim\.deliveryName/)
+    assert.doesNotMatch(source, /max-w-64/)
+  })
+  it("tem o aviso nos três idiomas", () => {
+    const i18n = readFileSync("lib/i18n.ts", "utf8")
+    assert.equal(i18n.split('"settings.claims.endedCampaign"').length - 1, 3)
   })
 })

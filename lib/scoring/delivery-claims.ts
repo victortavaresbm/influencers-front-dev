@@ -32,6 +32,13 @@ export function campaignLabel(names: ReadonlyMap<string, string>, campaignId: st
   return name ? { kind: "named", name } : { kind: "unknown" }
 }
 
+// A Campaign that already ended (FINISHED): a Entrega confirmada depois do fim
+// conta Pontos para a Marca, não para a Campanha. Unknown Campaign (not
+// loaded, beyond the list) is never reported as ended, so no false warning.
+export function isEndedCampaign(statuses: ReadonlyMap<string, string>, campaignId: string | null): boolean {
+  return campaignId !== null && statuses.get(campaignId) === "FINISHED"
+}
+
 // The day the Creator signalled, as the Marca lives it (Brasília), not the UTC
 // day of the timestamp: a signal at 22:00 Brasília is still that day.
 const DAY = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" })
