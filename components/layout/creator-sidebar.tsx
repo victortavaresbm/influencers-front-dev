@@ -2,7 +2,7 @@
 import { startTransition, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { CalendarDays, CircleDollarSign, LayoutDashboard, Megaphone, Search, Store, type LucideIcon } from "lucide-react"
+import { CalendarDays, CircleDollarSign, LayoutDashboard, PackageCheck, Megaphone, Search, Store, type LucideIcon } from "lucide-react"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Separator } from "@/components/ui/separator"
@@ -22,6 +22,8 @@ const GLOBAL_NAV: { href: string; icon: LucideIcon; labelKey: MessageKey }[] = [
   { href: "/creator/campaigns", icon: Megaphone, labelKey: "nav.myCampaigns" },
   { href: "/creator/calendar", icon: CalendarDays, labelKey: "nav.calendar" },
   { href: "/creator/opportunities", icon: Search, labelKey: "nav.opportunities" },
+  // The Marca's Entregas personalizadas: reads the Creator's own links, not the demo store.
+  { href: "/creator/deliveries", icon: PackageCheck, labelKey: "nav.deliveries" },
 ]
 
 function isActive(pathname: string, href: string) {

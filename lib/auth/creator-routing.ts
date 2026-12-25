@@ -43,6 +43,22 @@ export function registrationPath(registration: CreatorRegistration | null) {
   return STEP_PATHS[stepsLeft(registration)[0] ?? "socialAccount"]
 }
 
+// Where the Creator app sends the visitor, if anywhere. The proxy already
+// demands a session, so a missing user only means ClerkBridge has not loaded
+// it yet: the login is for a visitor Clerk reports as signed out, never for
+// one still loading (a reload would lose the page).
+export function creatorShellRedirect(state: {
+  hasUser: boolean
+  role?: string
+  signedOut: boolean
+  registration: CreatorRegistration | null | undefined
+}) {
+  if (!state.hasUser) return state.signedOut ? "/login" : null
+  if (state.role !== "creator") return "/dashboard"
+  if (state.registration !== undefined && state.registration?.status !== "active") return REGISTER_HOME
+  return null
+}
+
 // Which app a real account opens on this page. The registration pages pick
 // their own side: the Brand one is Brand, a Creator included; the Creator one
 // is Creator, a Member included. Elsewhere a Member (or an invited one) keeps
