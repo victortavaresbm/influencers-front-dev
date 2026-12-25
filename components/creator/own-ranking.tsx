@@ -15,6 +15,8 @@ import { useI18n } from "@/lib/i18n"
 type Source = ({ participationId: string } | { campaignId: string }) & {
   // The standalone page says so on a 404; inside the Campaign page it stays silent.
   showHidden?: boolean
+  // The page around already says when the Ranking closes.
+  hideClosingNotice?: boolean
 }
 
 // The Ranking of a Campaign the Creator takes part in, or took part in. It
@@ -59,7 +61,7 @@ export function OwnCampaignRanking(source: Source) {
           </p>
         </Card>
       ) : null}
-      <CampaignRankingTable view={load.view} />
+      <CampaignRankingTable view={load.view} hideClosingNotice={source.hideClosingNotice} />
       {showsPodium(load.view.status) ? <OwnPrizes participationId={load.participationId} /> : null}
     </section>
   )

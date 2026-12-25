@@ -54,6 +54,15 @@ describe("Ranking da Campanha (front#179)", () => {
     )
   })
 
+  it("só o aviso de fechamento do Ranking aberto pode ser omitido por quem já o mostra", () => {
+    assert.equal(buildRankingView(ranking()).announcesClosing, true)
+    assert.equal(buildRankingView(ranking({ closesAt: null })).announcesClosing, false)
+    assert.equal(buildRankingView(ranking({ status: "COUNTING" })).announcesClosing, false)
+    assert.equal(buildRankingView(ranking({ status: "CLOSED" })).announcesClosing, false)
+    assert.equal(buildRankingView(ranking(), "CANCELLED").announcesClosing, false)
+    assert.equal(buildRankingView(ranking(), "ARCHIVED").announcesClosing, false)
+  })
+
   it("o fim é o último dia, não o dia seguinte", () => {
     assert.equal(formatDeadlineBR(CLOSES_AT), "28/12/2026 às 23:59")
     // Not at midnight: shown as it is.
