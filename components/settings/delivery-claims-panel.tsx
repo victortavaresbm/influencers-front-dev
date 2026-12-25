@@ -19,7 +19,7 @@ import {
 import { apiErrorCode, apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
 import { type MessageKey, useI18n } from "@/lib/i18n"
-import { CLAIM_FILTERS, campaignLabel, claimDay, creatorInitial, isStaleClaim, withoutClaim, type CampaignLabel, type ClaimDecision } from "@/lib/scoring/delivery-claims"
+import { CLAIM_FILTERS, campaignLabel, claimDay, creatorInitial, isEndedCampaign, isStaleClaim, withoutClaim, type CampaignLabel, type ClaimDecision } from "@/lib/scoring/delivery-claims"
 
 const FILTER_LABEL: Record<DeliveryClaimStatus, MessageKey> = {
   PENDING: "settings.claims.filter.PENDING",
@@ -50,6 +50,7 @@ export function DeliveryClaimsPanel() {
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [version, setVersion] = useState(0)
   const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
+  const [statuses, setStatuses] = useState<ReadonlyMap<string, string>>(new Map())
   const [deciding, setDeciding] = useState<{ claim: DeliveryClaim; decision: ClaimDecision } | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -64,11 +65,16 @@ export function DeliveryClaimsPanel() {
     }
   }, [marcaId, request, status, version])
 
-  // Campaign names are a nicety: without them the row says "no campaign".
+  // Campaign names and status are a nicety: without them the row says "unknown
+  // Campaign" and no warning about an ended one.
   useEffect(() => {
     let cancelled = false
     listCampaigns(request, { size: 100 }).then(
-      (page) => !cancelled && setNames(new Map(page.items.flatMap((item) => (item.name ? [[item.id, item.name] as const] : [])))),
+      (page) => {
+        if (cancelled) return
+        setNames(new Map(page.items.flatMap((item) => (item.name ? [[item.id, item.name] as const] : []))))
+        setStatuses(new Map(page.items.map((item) => [item.id, String(item.status)] as const)))
+      },
       () => undefined
     )
     return () => {
@@ -148,7 +154,7 @@ export function DeliveryClaimsPanel() {
               const campaign = campaignText(campaignLabel(names, claim.campaignId))
               return (
                 <TableRow key={claim.id}>
-                  <TableCell className="pl-5">
+                  <TableCell className="whitespace-normal pl-5">
                     <span className="flex items-center gap-2">
                       <Avatar size="sm">
                         {photo && <AvatarImage src={photo} alt="" />}
@@ -157,10 +163,10 @@ export function DeliveryClaimsPanel() {
                       <span className="text-sm text-zinc-900">{claim.creatorName ?? t("settings.claims.noName")}</span>
                     </span>
                   </TableCell>
-                  <TableCell className="text-sm text-zinc-900">{claim.deliveryName}</TableCell>
-                  <TableCell className="text-sm text-zinc-600">{campaign}</TableCell>
+                  <TableCell className="whitespace-normal break-words text-sm text-zinc-900">{claim.deliveryName}</TableCell>
+                  <TableCell className="whitespace-normal break-words text-sm text-zinc-600">{campaign}</TableCell>
                   <TableCell className="text-sm text-zinc-600">{claimDay(claim.claimedAt)}</TableCell>
-                  <TableCell className="max-w-64 whitespace-normal break-words text-sm text-zinc-600">
+                  <TableCell className="max-w-48 whitespace-normal break-words text-sm text-zinc-600">
                     {/* Plain text only: the Creator wrote it. */}
                     <span>{claim.note ?? t("settings.claims.noComment")}</span>
                     {link && (
@@ -171,7 +177,7 @@ export function DeliveryClaimsPanel() {
                   </TableCell>
                   {status === "PENDING" && (
                     <TableCell className="pr-5">
-                      <span className="flex items-center justify-end gap-2">
+                      <span className="flex items-center justify-end gap-2 whitespace-nowrap">
                         <Button size="sm" variant="outline" onClick={() => setDeciding({ claim, decision: "reject" })}>
                           {t("settings.claims.reject")}
                         </Button>
@@ -197,6 +203,11 @@ export function DeliveryClaimsPanel() {
             <p className="text-sm text-zinc-900">
               {deciding.claim.creatorName ?? t("settings.claims.noName")} · {deciding.claim.deliveryName} · {campaignText(campaignLabel(names, deciding.claim.campaignId))}
             </p>
+            {deciding.decision === "confirm" && isEndedCampaign(statuses, deciding.claim.campaignId) && (
+              <p role="note" className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                {t("settings.claims.endedCampaign")}
+              </p>
+            )}
             <DialogFooter>
               <Button variant="outline" disabled={busy} onClick={() => setDeciding(null)}>
                 {t("settings.claims.cancel")}

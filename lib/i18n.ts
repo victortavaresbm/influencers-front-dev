@@ -427,6 +427,7 @@ const pt = {
   "settings.claims.cancel": "Cancelar",
   "settings.claims.confirmed": "Entrega confirmada",
   "settings.claims.rejected": "Entrega recusada",
+  "settings.claims.endedCampaign": "Esta Campanha já foi encerrada. Se você confirmar, os Pontos contam para a Marca e não para a Campanha.",
   "settings.claims.stale": "Outro Membro já decidiu esta Entrega. A lista foi atualizada.",
 
   "invitations.tab": "Convites",
@@ -2609,6 +2610,7 @@ const en: Record<MessageKey, string> = {
   "settings.claims.cancel": "Cancel",
   "settings.claims.confirmed": "Delivery confirmed",
   "settings.claims.rejected": "Delivery refused",
+  "settings.claims.endedCampaign": "This Campaign has already been closed. If you confirm, the Points count for the Brand, not for the Campaign.",
   "settings.claims.stale": "Another Member already decided this Delivery. The list was refreshed.",
 
   "invitations.tab": "Invitations",
@@ -4789,6 +4791,7 @@ const es: Record<MessageKey, string> = {
   "settings.claims.cancel": "Cancelar",
   "settings.claims.confirmed": "Entrega confirmada",
   "settings.claims.rejected": "Entrega rechazada",
+  "settings.claims.endedCampaign": "Esta Campaña ya fue cerrada. Si confirmas, los Puntos cuentan para la Marca y no para la Campaña.",
   "settings.claims.stale": "Otro Miembro ya decidió esta Entrega. La lista se actualizó.",
 
   "invitations.tab": "Invitaciones",
