@@ -6,7 +6,8 @@ import { CreatorSidebar } from "@/components/layout/creator-sidebar"
 import { CreatorSaleTicker } from "@/components/creator/sale-ticker"
 import { OptInBanner } from "@/components/creator/opt-in-banner"
 import { TermsAcceptance } from "@/components/creator/terms-acceptance"
-import { REGISTER_HOME, isRegisterPath } from "@/lib/auth/creator-routing"
+import { useSignedOut } from "@/components/auth/use-signed-out"
+import { creatorShellRedirect, isRegisterPath } from "@/lib/auth/creator-routing"
 
 // The pathname is known only in the browser; the shell renders nothing
 // before the signed-in user anyway.
@@ -29,12 +30,13 @@ function CreatorShell({ children }: { children: React.ReactNode }) {
   const registering = isRegisterPath(pathname)
   const active = registration?.status === "active"
 
+  const signedOut = useSignedOut()
+
   useEffect(() => {
     if (registering) return
-    if (!user) router.replace("/login")
-    else if (user.role !== "creator") router.replace("/dashboard")
-    else if (registration !== undefined && !active) router.replace(REGISTER_HOME)
-  }, [registering, user, registration, active, router])
+    const to = creatorShellRedirect({ hasUser: Boolean(user), role: user?.role, signedOut, registration })
+    if (to) router.replace(to)
+  }, [registering, user, registration, signedOut, router])
 
   if (registering) return user ? children : null
   if (!user || user.role !== "creator" || !active) return null
