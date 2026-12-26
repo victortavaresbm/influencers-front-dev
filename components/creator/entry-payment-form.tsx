@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -22,6 +22,8 @@ import {
 import type { AddressForm } from "@/lib/api/creator-registration"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
+import type { CepPlace } from "@/lib/geo/cep"
+import { useCep } from "@/lib/geo/use-cep"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 
 const FIELD_ERROR: Record<PaymentField, MessageKey> = {
@@ -56,6 +58,16 @@ export function EntryPaymentForm({ stored, onSaved }: { stored: StoredLegalData 
   const [submitError, setSubmitError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
   const set = (patch: Partial<PaymentForm>) => setForm((current) => ({ ...current, ...patch }))
+  const fillDelivery = useCallback(
+    (update: <A extends CepPlace>(address: A) => A) =>
+      setForm((current) => ({ ...current, deliveryAddress: update(current.deliveryAddress) })),
+    []
+  )
+  const cep = useCep(fillDelivery)
+  const setDelivery = (key: keyof AddressForm, value: string) => {
+    setForm((current) => ({ ...current, deliveryAddress: { ...current.deliveryAddress, [key]: value } }))
+    if (key === "postalCode") void cep.search(value)
+  }
   const fieldError = (field: PaymentField) => (errors[field] ? <p className="text-xs text-red-600">{t(errors[field])}</p> : null)
   const pixSaved = maskedPixLabel(stored?.pix ?? null)
 
@@ -175,8 +187,11 @@ export function EntryPaymentForm({ stored, onSaved }: { stored: StoredLegalData 
                   <Input
                     id={`delivery-${key}`}
                     value={form.deliveryAddress[key]}
-                    onChange={(e) => set({ deliveryAddress: { ...form.deliveryAddress, [key]: e.target.value } })}
+                    onChange={(e) => setDelivery(key, e.target.value)}
                   />
+                  {key === "postalCode" && cep.message && (
+                    <p role="status" className="text-xs text-zinc-500">{t(cep.message)}</p>
+                  )}
                 </div>
               ))}
             </div>

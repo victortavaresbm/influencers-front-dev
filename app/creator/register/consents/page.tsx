@@ -1,5 +1,6 @@
 "use client"
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -17,7 +18,7 @@ import {
 } from "@/lib/api/creator-registration"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
-import { afterRegistrationPath } from "@/lib/auth/creator-routing"
+import { afterRegistrationPath, BRAND_REGISTER_HOME } from "@/lib/auth/creator-routing"
 import { useI18n } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 
@@ -101,6 +102,12 @@ export default function CreatorConsentsPage() {
       <Card className="w-full max-w-md p-6">
         <h1 className="text-lg font-semibold text-zinc-900">{t("creatorRegister.consents.title")}</h1>
         <p className="mt-1 text-sm text-zinc-500">{t("creatorRegister.consents.subtitle")}</p>
+        <p className="mt-1 text-sm text-zinc-500">
+          {t("creatorRegister.brandInstead")}{" "}
+          <Link href={BRAND_REGISTER_HOME} className="underline">
+            {t("creatorRegister.brandInsteadLink")}
+          </Link>
+        </p>
 
         {loadError ? (
           <div className="mt-6 space-y-3">
