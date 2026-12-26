@@ -1,5 +1,6 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -18,7 +19,9 @@ import {
 } from "@/lib/api/creator-registration"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
-import { afterRegistrationPath } from "@/lib/auth/creator-routing"
+import { afterRegistrationPath, BRAND_REGISTER_HOME } from "@/lib/auth/creator-routing"
+import type { CepPlace } from "@/lib/geo/cep"
+import { useCep } from "@/lib/geo/use-cep"
 import { useI18n, type MessageKey } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 
@@ -55,6 +58,13 @@ export default function CreatorPersonalPage() {
   const [errors, setErrors] = useState<Partial<Record<PersonalField, MessageKey>>>({})
   const [submitError, setSubmitError] = useState<unknown>(null)
   const [saving, setSaving] = useState(false)
+
+  const fillAddress = useCallback(
+    (update: <A extends CepPlace>(address: A) => A) =>
+      setForm((current) => current && { ...current, address: update(current.address) }),
+    []
+  )
+  const cep = useCep(fillAddress)
 
   useEffect(() => {
     if (!signedIn) return
@@ -118,8 +128,11 @@ export default function CreatorPersonalPage() {
     )
   }
 
-  const set = (patch: Partial<PersonalForm>) => setForm({ ...form, ...patch })
-  const setAddress = (key: keyof AddressForm, value: string) => set({ address: { ...form.address, [key]: value } })
+  const set = (patch: Partial<PersonalForm>) => setForm((current) => current && { ...current, ...patch })
+  const setAddress = (key: keyof AddressForm, value: string) => {
+    setForm((current) => current && { ...current, address: { ...current.address, [key]: value } })
+    if (key === "postalCode") void cep.search(value)
+  }
   const fieldError = (field: PersonalField) =>
     errors[field] ? <p className="text-xs text-red-600">{t(errors[field])}</p> : null
 
@@ -128,6 +141,12 @@ export default function CreatorPersonalPage() {
       <Card className="w-full max-w-lg p-6">
         <h1 className="text-lg font-semibold text-zinc-900">{t("creatorRegister.personal.title")}</h1>
         <p className="mt-1 text-sm text-zinc-500">{t("creatorRegister.personal.subtitle")}</p>
+        <p className="mt-1 text-sm text-zinc-500">
+          {t("creatorRegister.brandInstead")}{" "}
+          <Link href={BRAND_REGISTER_HOME} className="underline">
+            {t("creatorRegister.brandInsteadLink")}
+          </Link>
+        </p>
 
         <form className="mt-6 space-y-5" onSubmit={submit} noValidate>
           <div className="space-y-2">
@@ -183,6 +202,9 @@ export default function CreatorPersonalPage() {
                     aria-invalid={!!errors.address && key !== "complement" && !form.address[key].trim()}
                     onChange={(e) => setAddress(key, e.target.value)}
                   />
+                  {key === "postalCode" && cep.message && (
+                    <p role="status" className="text-xs text-zinc-500">{t(cep.message)}</p>
+                  )}
                 </div>
               ))}
             </div>

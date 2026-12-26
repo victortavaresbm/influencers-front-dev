@@ -43,6 +43,8 @@ import {
   type MetricKey,
   type ProfileForm,
 } from "@/lib/api/creator-profile"
+import type { CepPlace } from "@/lib/geo/cep"
+import { useCep } from "@/lib/geo/use-cep"
 import { useI18n } from "@/lib/i18n"
 import { useAuthStore } from "@/lib/stores/auth"
 
@@ -120,6 +122,12 @@ export default function CreatorProfilePage() {
   const [zoom, setZoom] = useState(1)
   const [area, setArea] = useState<Area | null>(null)
   const [connecting, setConnecting] = useState(false)
+
+  const fillAddress = useCallback(
+    (update: <A extends CepPlace>(address: A) => A) => setAddress((current) => update(current)),
+    []
+  )
+  const cep = useCep(fillAddress)
 
   const errorText = useCallback((err: unknown) => {
     const code = err instanceof ApiError ? err.code : ""
@@ -435,7 +443,13 @@ export default function CreatorProfilePage() {
                     {([["postalCode", "CEP"], ["street", "Rua"], ["number", "Número"], ["complement", "Complemento"], ["district", "Bairro"], ["city", "Cidade"], ["state", "UF"], ["country", "País"]] as const).map(([key, label]) => (
                       <div key={key} className="space-y-1.5">
                         <Label htmlFor={`address-${key}`}>{label}</Label>
-                        <Input id={`address-${key}`} value={address[key] ?? ""} onChange={(e) => setAddress((a) => ({ ...a, [key]: e.target.value }))} />
+                        <Input id={`address-${key}`} value={address[key] ?? ""} onChange={(e) => {
+                          setAddress((a) => ({ ...a, [key]: e.target.value }))
+                          if (key === "postalCode" && address.country.trim().toUpperCase() === "BR") void cep.search(e.target.value)
+                        }} />
+                        {key === "postalCode" && cep.message && (
+                          <p role="status" className="text-xs text-zinc-500">{t(cep.message)}</p>
+                        )}
                       </div>
                     ))}
                   </div>
