@@ -50,6 +50,7 @@ import {
 } from "@/lib/meta-discovery/network"
 import { FOLLOWER_TIERS, GENDERS, INTERESTS, MAX_INTERESTS, stateCodes, toggleInterest } from "@/lib/meta-discovery/filters"
 import { YouTubeProfilePanel } from "@/components/meta-discovery/youtube-profile-panel"
+import { TikTokSearch } from "@/components/tiktok-discovery/tiktok-search"
 import type { YouTubeConnection } from "@/lib/meta-discovery/youtube"
 import { youtubeCardView } from "@/lib/meta-discovery/youtube-profile"
 
@@ -129,8 +130,10 @@ const selectClass = "h-8 w-full rounded-lg border border-input bg-background px-
 // Spike: real search on Meta's Creator Marketplace through social-listening.
 // Every page, profile and period change is a paid action: coins, or the free
 // quota while the Marca is a lead.
-export function MetaDiscoveryScreen() {
+export function MetaDiscoveryScreen({ initialTikTok = false }: { initialTikTok?: boolean } = {}) {
   const { signedIn, marcaId, request } = useApi()
+  // TikTok (TikTok One) has its own filters, results and profile: a tab apart.
+  const [tiktok, setTikTok] = useState(initialTikTok)
   const [network, setNetwork] = useState<SearchNetwork>("instagram")
   const [conn, setConn] = useState<InstagramConnection | null>(null)
   const [ytConn, setYtConn] = useState<YouTubeConnection | null>(null)
@@ -168,6 +171,7 @@ export function MetaDiscoveryScreen() {
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }))
 
   const pick = (to: SearchNetwork) => {
+    setTikTok(false)
     if (to === network) return
     const next = switchNetwork({ network, filters: toFilters(form), creators: pages }, to)
     const drop = to === "youtube" ? META_ONLY_FIELDS : YOUTUBE_ONLY_FIELDS
@@ -208,6 +212,23 @@ export function MetaDiscoveryScreen() {
     : !marcaId
       ? "Defina a Marca ativa em Configurações → Integrações."
       : null
+
+  if (tiktok) {
+    return (
+      <div className="flex min-h-screen flex-1 flex-col">
+        <TopBar title="Descoberta · TikTok (real)" subtitle="TikTok One Creator Marketplace via social-listening" />
+        <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-white px-6 py-2">
+          <NetworkTabs active="tiktok" onPick={pick} onTikTok={() => setTikTok(true)} />
+          {balance !== null && (
+            <span className="ml-auto flex items-center gap-1 text-xs font-medium text-zinc-900">
+              <Coins size={14} /> {balanceLabel(balance)}
+            </span>
+          )}
+        </div>
+        <TikTokSearch prices={prices} balance={balance} onBalance={setBalance} />
+      </div>
+    )
+  }
 
   return (
     <div className="flex min-h-screen flex-1 flex-col">
@@ -252,13 +273,7 @@ export function MetaDiscoveryScreen() {
             void run(toFilters(form))
           }}
         >
-          <div role="group" aria-label="Rede" className="flex gap-1">
-            {NETWORKS.map((n) => (
-              <Button key={n.id} type="button" size="sm" variant={network === n.id ? "default" : "outline"} aria-pressed={network === n.id} onClick={() => pick(n.id)}>
-                {n.label}
-              </Button>
-            ))}
-          </div>
+          <NetworkTabs active={network} onPick={pick} onTikTok={() => setTikTok(true)} />
           <Field label="Texto livre">
             <Input value={form.text} onChange={(e) => set("text", e.target.value)} placeholder="moda, skincare…" />
           </Field>
@@ -557,6 +572,21 @@ function CreatorPanel({
           <Media title="Conteúdo de marca" items={p.brandedContent} />
         </section>
       )}
+    </div>
+  )
+}
+
+function NetworkTabs({ active, onPick, onTikTok }: { active: SearchNetwork | "tiktok"; onPick: (n: SearchNetwork) => void; onTikTok: () => void }) {
+  return (
+    <div role="group" aria-label="Rede" className="flex gap-1">
+      {NETWORKS.map((n) => (
+        <Button key={n.id} type="button" size="sm" variant={active === n.id ? "default" : "outline"} aria-pressed={active === n.id} onClick={() => onPick(n.id)}>
+          {n.label}
+        </Button>
+      ))}
+      <Button type="button" size="sm" variant={active === "tiktok" ? "default" : "outline"} aria-pressed={active === "tiktok"} onClick={onTikTok}>
+        TikTok
+      </Button>
     </div>
   )
 }
