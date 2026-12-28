@@ -17,6 +17,7 @@ import { StoreIntegrations } from "@/components/settings/store-integrations"
 import { CreatorSocialAccounts } from "@/components/settings/creator-social-accounts"
 import { InstagramIntegration } from "@/components/meta-discovery/instagram-integration"
 import { YouTubeIntegration } from "@/components/meta-discovery/youtube-integration"
+import { TikTokIntegration } from "@/components/tiktok-discovery/tiktok-integration"
 import { useAuthStore } from "@/lib/stores/auth"
 import { Check, Medal, Moon, Plug, SlidersHorizontal, Sun, Trophy, type LucideIcon } from "lucide-react"
 import { SiFacebook, SiInstagram, SiTiktok, SiYoutube } from "react-icons/si"
@@ -179,6 +180,7 @@ export default function SettingsPage() {
             <>
             {role === "brand" && <InstagramIntegration />}
             {role === "brand" && <YouTubeIntegration />}
+            {role === "brand" && <TikTokIntegration />}
             {role === "brand" && <StoreIntegrations />}
             {role !== "brand" ? (
               <CreatorSocialAccounts />
