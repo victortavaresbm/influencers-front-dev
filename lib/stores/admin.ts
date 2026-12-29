@@ -1,7 +1,7 @@
 "use client"
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import type { CoinOffer, CoinOfferKind, CoinPrice, ModuleKey, TermsVersion } from "@/lib/api/admin"
+import type { BrandStatus, CoinOffer, CoinOfferKind, CoinPrice, ModuleKey, TermsVersion } from "@/lib/api/admin"
 
 // What the Admin created or picked from this browser. The gateway lists the
 // Marcas but not the offers, so this registry is how the panel remembers ids
@@ -15,6 +15,8 @@ export interface RegistryBrand {
   plan: string
   modules: ModuleKey[]
   suspended: boolean
+  // Absent on a released Marca the Admin created and then picked from the list.
+  leadStatus?: BrandStatus
   createdAt: string
 }
 

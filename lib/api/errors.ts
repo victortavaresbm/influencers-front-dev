@@ -48,6 +48,16 @@ const KNOWN: Record<string, MessageKey> = {
   campaign_read_only: "api.error.campaignReadOnly",
   prize_not_found: "api.error.prizeNotFound",
   prize_cash_not_deliverable: "api.error.prizeCashNotDeliverable",
+  closing_not_found: "api.error.closingNotFound",
+  closing_not_open: "api.error.closingNotOpen",
+  closing_balance_carried: "api.error.closingBalanceCarried",
+  adjustment_below_zero: "api.error.adjustmentBelowZero",
+  charge_not_found: "api.error.chargeNotFound",
+  invoice_not_found: "api.error.invoiceNotFound",
+  invoice_storage_unavailable: "api.error.invoiceStorage",
+  billing_profile_required: "api.error.billingProfileRequired",
+  invalid_billing_profile: "api.error.invalidBillingProfile",
+  billing_provider_rejected: "api.error.billingProviderRejected",
 }
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string

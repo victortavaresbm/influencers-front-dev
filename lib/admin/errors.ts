@@ -13,7 +13,8 @@ export const ADMIN_ERRORS: Record<string, string> = {
   // Never names the other Marca nor its Owner.
   cnpj_taken: "Já existe uma Marca com esse CNPJ.",
   brand_not_found: "Marca não encontrada.",
-  brand_not_released: "A Marca ainda é lead: só o Dono acessa até a liberação. Convide Membros depois de liberá-la.",
+  brand_not_released: "A Marca ainda não foi liberada. Libere-a antes de convidar Membros ou mudar Plano e Módulos.",
+  brand_awaiting_release: "A Marca foi criada pelo Admin e só aguarda a liberação: não há o que recusar.",
   unknown_plan: "Esse Plano não existe no identity.",
   unknown_module: "Módulo fora do catálogo.",
   plan_change_requires_confirmation: "A troca de Plano apaga ajustes manuais. Confirme para seguir.",
@@ -37,6 +38,19 @@ export const ADMIN_ERRORS: Record<string, string> = {
   invalid_end_date: "Data inválida: não pode ser antes do início da cobrança, em um mês já fechado nem depois de 2100.",
   invalid_cursor: "A lista de leads mudou de página. Recarregue a lista.",
   invalid_query: "Filtro inválido na lista de leads.",
+  invalid_closing_page: "A lista de Fechamentos não foi aceita. Recarregue a lista.",
+  closing_not_found: "Fechamento não encontrado.",
+  closing_not_approved: "O Fechamento não está mais aprovado.",
+  invoice_invalid_type: "Arquivo inválido: envie a nota em PDF ou XML.",
+  // The finance and the gateway name the same limit differently.
+  content_too_large: "Arquivo grande demais: a nota pode ter até 10 MB.",
+  body_too_large: "Arquivo grande demais: a nota pode ter até 10 MB.",
+  invoice_storage_unavailable: "O armazenamento das notas está fora do ar. Tente de novo em instantes.",
+  invoice_not_found: "Nota não encontrada.",
+  invoice_required: "Falta nota nova para esta cobrança: anexe a nota e lance de novo.",
+  charge_cancellation_pending: "Há um cancelamento em curso: espere o Asaas confirmar.",
+  billing_profile_pending:
+    "O Asaas ainda não confirmou o cadastro de cobrança da Marca. Salve a configuração de novo (o Dono faz isso em Financeiro, nos dados de cobrança) e lance outra vez.",
   route_not_found: "O gateway não conhece essa rota neste ambiente.",
   ...SCORING_ADMIN_ERRORS,
 }

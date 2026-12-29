@@ -4,8 +4,8 @@ import { apiFetch, type ApiContext } from "./client"
 
 export const BRAND_LEAD_PATH = "/v1/identity/marca/lead"
 
-// A Marca created by the Admin is always released.
-export type LeadStatus = "lead" | "demo_requested" | "released" | "not_released"
+// awaiting_release: created by the Admin and not released yet. It is not a lead.
+export type LeadStatus = "lead" | "demo_requested" | "released" | "not_released" | "awaiting_release"
 
 export interface BrandLeadStatus {
   status: LeadStatus

@@ -47,6 +47,8 @@ Como o app sabe quem é Admin: não existe rota "sou Admin?". Após o login, o a
 
 O gateway não lista Marcas nem ofertas para o Admin. O painel guarda no navegador (`wesell-admin-registry`) o que criou, para reaproveitar ids. Marca criada em outro lugar entra por "Adicionar por id".
 
+A Marca criada pelo Admin nasce sem Módulos, como "Aguardando liberação": libere-a no menu da linha, na aba **Marcas** (cobrança, Plano e Módulos; o CNPJ pode ser informado ou corrigido ali). Os Dados de base já a liberam; se a liberação falhar, rodar de novo não a repete: libere na aba **Marcas**.
+
 Tornar alguém Admin não passa pela API: `infra/scripts/dev-services.sh admin <clerk_user_id>` no repo de arquitetura.
 
 Testes unitários: `npm test`.

@@ -1,6 +1,6 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { ApiError, apiFetch, buildRequest, isMarcaId, parseError, type ApiContext } from "./client"
+import { ApiError, apiFetch, buildRequest, isMarcaId, parseError, apiDownload, type ApiContext } from "./client"
 
 const MARCA = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 const ctx: ApiContext = { baseUrl: "https://api.example.com/", token: "tok", marcaId: MARCA }
@@ -98,5 +98,40 @@ describe("marca ativa", () => {
     assert.equal(isMarcaId(""), false)
     assert.equal(isMarcaId(null), false)
     assert.equal(isMarcaId(MARCA), true)
+  })
+})
+
+describe("apiDownload", () => {
+  const ctx = { baseUrl: "https://api.test", token: "t", marcaId: "0b7f2a10-1111-4222-8333-444455556666" }
+  const path = "/v1/finance/marca/billing/charges/c/invoices/i"
+  const answering = (res: Response, seen: RequestInit[] = []) =>
+    (async (_url: unknown, init?: RequestInit) => {
+      seen.push(init!)
+      return res
+    }) as typeof fetch
+
+  it("fetches the file with the token and takes the name the API gives", async () => {
+    const seen: RequestInit[] = []
+    const res = new Response("%PDF", { headers: { "Content-Disposition": 'attachment; filename="invoice-i.pdf"' } })
+    const file = await apiDownload(ctx, path, answering(res, seen))
+    assert.equal(file.fileName, "invoice-i.pdf")
+    assert.equal(await file.blob.text(), "%PDF")
+    assert.equal((seen[0].headers as Record<string, string>).Authorization, "Bearer t")
+  })
+
+  it("gives no name when the header cannot be read", async () => {
+    assert.equal((await apiDownload(ctx, path, answering(new Response("x")))).fileName, null)
+  })
+
+  it("throws the problem code, as apiFetch does", async () => {
+    const res = new Response(JSON.stringify({ code: "invoice_storage_unavailable" }), { status: 503 })
+    await assert.rejects(apiDownload(ctx, path, answering(res)), (err) => err instanceof ApiError && err.code === "invoice_storage_unavailable")
+  })
+
+  it("reports a network failure", async () => {
+    const failing = (async () => {
+      throw new TypeError("offline")
+    }) as typeof fetch
+    await assert.rejects(apiDownload(ctx, path, failing), (err) => err instanceof ApiError && err.code === "network_error")
   })
 })

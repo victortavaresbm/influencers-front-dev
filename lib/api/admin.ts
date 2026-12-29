@@ -50,8 +50,8 @@ export interface AdminBrandItem {
   // Enabled Modules, sorted.
   modules: ModuleKey[]
   suspended: boolean
-  // Absent when the Admin created the Marca: only a self-registered one has it.
-  leadStatus?: LeadStatus
+  // Absent on a released Marca the Admin created.
+  leadStatus?: BrandStatus
   createdAt: string
 }
 
@@ -150,6 +150,28 @@ export interface CoinEntryResult {
 
 export const LEAD_STATUSES = ["lead", "demo_requested", "released", "not_released"] as const
 export type LeadStatus = (typeof LEAD_STATUSES)[number]
+// A Marca the Admin created waits for the release without being a lead.
+export type BrandStatus = LeadStatus | "awaiting_release"
+
+// A Marca added to the panel by id: its situation comes from the identity, so
+// one awaiting the release does not look released. The CNPJ is left out.
+export function knownBrand(record: AdminBrandRecord, typed: { name: string; address: string }) {
+  return { id: record.id, name: typed.name.trim() || record.name, address: typed.address.trim() || record.address, leadStatus: record.status }
+}
+
+export function isUnreleased(status: BrandStatus | undefined) {
+  return status !== undefined && status !== "released"
+}
+
+// The Admin's read of any Marca. The CNPJ is "" when it has none and stays in
+// component state only.
+export interface AdminBrandRecord {
+  id: string
+  name: string
+  address: string
+  status: BrandStatus
+  cnpj: string
+}
 
 export interface BrandLead {
   id: string
@@ -227,9 +249,18 @@ export interface BrandRefusal {
   status: "not_released"
 }
 
+// What the release window knows beyond the release itself.
+export type ReleaseOptions = ReleaseBrandInput & {
+  // The CNPJ the identity holds: a different one in the billing is saved
+  // there first. Absent leaves the identity alone.
+  savedCnpj?: string
+  // Each part saved before the release, so a failure can say what is missing.
+  onSaved?: (part: "cnpj" | "billing") => void
+}
+
 // A release saves how the Marca pays before releasing it.
 export type LeadDecisionInput =
-  | ({ action: "released"; billing: BillingSetupInput } & ReleaseBrandInput)
+  | ({ action: "released"; billing: BillingSetupInput } & ReleaseOptions)
   | { action: "not_released"; reason: string }
 
 // --- Billing setup: the Assinatura, the Taxa da Plataforma and the billing
@@ -255,7 +286,8 @@ export type BillingSetup = { [K in keyof BillingSetupInput]: BillingSetupInput[K
   missingFields: BillingField[]
 }
 
-// What the Admin types. The CNPJ is not here: it comes from the sign-up.
+// What the Admin types about the billing. The CNPJ is apart: the release window
+// reads it from the Brand record and lets the Admin fix it.
 export interface BillingForm {
   amount: string
   feePercent: string
@@ -310,6 +342,8 @@ export const adminPaths = {
   release: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/release`,
   refuse: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/refuse`,
   brandAddress: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/address`,
+  brandRecord: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}`,
+  brandCnpj: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/cnpj`,
   planPreview: (brandId: string, plan: string) => `${IDENTITY}/brands/${enc(brandId)}/plan/preview?plan=${enc(plan)}`,
   plan: (brandId: string) => `${IDENTITY}/brands/${enc(brandId)}/plan`,
   module: (brandId: string, module: ModuleKey) => `${IDENTITY}/brands/${enc(brandId)}/modules/${enc(module)}`,
@@ -353,6 +387,11 @@ export const adminApi = {
     apiFetch<AdminBrand>(global(ctx), "POST", adminPaths.brands, brandBody(input), f),
   changeAddress: (ctx: ApiContext, brandId: string, address: string, f: Fetch = fetch) =>
     apiFetch<{ id: string; address: string }>(global(ctx), "PUT", adminPaths.brandAddress(brandId), { address }, f),
+  getBrandRecord: (ctx: ApiContext, brandId: string, f: Fetch = fetch) =>
+    apiFetch<AdminBrandRecord>(global(ctx), "GET", adminPaths.brandRecord(brandId), undefined, f),
+  // Changes the identity only: the finance gets the CNPJ with the billing setup.
+  changeCnpj: (ctx: ApiContext, brandId: string, cnpj: string, f: Fetch = fetch) =>
+    apiFetch<{ id: string; cnpj: string }>(global(ctx), "PUT", adminPaths.brandCnpj(brandId), { cnpj }, f),
   previewPlan: (ctx: ApiContext, brandId: string, plan: string, f: Fetch = fetch) =>
     apiFetch<PlanPreview>(global(ctx), "GET", adminPaths.planPreview(brandId, plan), undefined, f),
   changePlan: (ctx: ApiContext, brandId: string, plan: string, confirmOverrides: boolean, f: Fetch = fetch) =>
@@ -425,8 +464,13 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 
 // The billing setup goes first: a failed save releases nothing. Until the
 // identity hears of it, the release answers billing_setup_required.
-export async function configureAndRelease(ctx: ApiContext, brandId: string, billing: BillingSetupInput, release: ReleaseBrandInput, f: Fetch = fetch, wait = sleep) {
+export async function configureAndRelease(ctx: ApiContext, brandId: string, billing: BillingSetupInput, release: ReleaseOptions, f: Fetch = fetch, wait = sleep) {
+  if (release.savedCnpj !== undefined && release.savedCnpj !== billing.cnpj) {
+    await adminApi.changeCnpj(ctx, brandId, billing.cnpj, f)
+    release.onSaved?.("cnpj")
+  }
   await adminApi.saveBillingSetup(ctx, brandId, billing, f)
+  release.onSaved?.("billing")
   for (let attempt = 0; ; attempt++) {
     try {
       return await adminApi.releaseBrand(ctx, brandId, release, f)
@@ -444,6 +488,22 @@ export async function decideBrandLead(ctx: ApiContext, brandId: string, decision
   if (decision.action === "released") await configureAndRelease(ctx, brandId, decision.billing, decision, f, wait)
   else await adminApi.refuseBrand(ctx, brandId, decision.reason, f)
   return adminApi.getBrandLead(ctx, brandId, f)
+}
+
+export type SavedParts = { cnpj: boolean; billing: boolean }
+
+// What one release attempt saved. A CNPJ saved before counts only when `sent`
+// is the one the identity holds; the billing, only when this attempt saved it.
+export function releaseAttempt(previous?: SavedParts, sent?: string, held?: string) {
+  const saved: SavedParts = { cnpj: Boolean(previous?.cnpj) && sent === held, billing: false }
+  return { saved, onSaved: (part: keyof SavedParts) => void (saved[part] = true) }
+}
+
+// The error of a release that stopped halfway, naming what is still missing.
+export function releasePending(saved: SavedParts, message: string) {
+  if (saved.billing) return `Cobrança salva no finance, mas a liberação não foi confirmada. ${message}`
+  if (saved.cnpj) return `CNPJ salvo no cadastro (identity); falta a cobrança no finance. ${message}`
+  return message
 }
 
 export function isRefusalReason(reason: string) {
@@ -629,7 +689,7 @@ export function parseBillingForm(form: BillingForm, cnpj: string): { input?: Bil
     amountCents: subscriptionCents(form.amount),
     platformFeeRate: percentToRate(form.feePercent),
     billingStartsOn: form.billingStartsOn,
-    cnpj,
+    cnpj: cnpjCharacters(cnpj),
     legalName: form.legalName.trim(),
     billingEmail: form.billingEmail.trim(),
   }
@@ -638,7 +698,7 @@ export function parseBillingForm(form: BillingForm, cnpj: string): { input?: Bil
     amountCents: Number.isSafeInteger(input.amountCents),
     platformFeeRate: !Number.isNaN(input.platformFeeRate),
     billingStartsOn: /^\d{4}-\d{2}-\d{2}$/.test(input.billingStartsOn) && year >= 2000 && year <= 2100,
-    cnpj: cnpj !== "",
+    cnpj: isBrandCnpj(cnpj),
     legalName: input.legalName !== "" && input.legalName.length <= LEGAL_NAME_MAX,
     billingEmail: isEmail(input.billingEmail),
   }
@@ -649,7 +709,7 @@ export function parseBillingForm(form: BillingForm, cnpj: string): { input?: Bil
 // The fields the finance refused: its missingFields, or the one it names.
 export function billingErrorFields(err: unknown): BillingField[] {
   if (!(err instanceof ApiError)) return []
-  if (err.code === "invalid_cnpj") return ["cnpj"]
+  if (err.code === "invalid_cnpj" || err.code === "cnpj_taken") return ["cnpj"]
   const missing = err.problem?.missingFields
   const named: unknown[] = Array.isArray(missing) ? missing : [err.field]
   return BILLING_FIELDS.filter((field) => named.includes(field))
