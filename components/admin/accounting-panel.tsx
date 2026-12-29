@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "@/components/ui/toast"
 import { ClosingSheet } from "@/components/admin/accounting-detail"
 import { Section, useAdminAction, useAdminError } from "@/components/admin/admin-ui"
-import { CLOSING_STATES, closingStateParam, listAdminClosings, mergePage, type AdminClosing } from "@/lib/api/admin-billing"
+import { CLOSING_STATES, closingStateParam, findAdminClosing, listAdminClosings, mergePage, type AdminClosing } from "@/lib/api/admin-billing"
 import { formatCnpj, monthLabel, type ClosingState } from "@/lib/api/billing"
 import { meContext } from "@/lib/api/client"
 import { formatCents } from "@/lib/sales/sales"
@@ -30,6 +30,8 @@ export function AccountingPanel() {
   const [nextCursor, setNextCursor] = useState<string>()
   const [loading, setLoading] = useState(true)
   const [openId, setOpenId] = useState<string | null>(null)
+  // A call of the open Fechamento is running: closing it would allow a second one.
+  const [busy, setBusy] = useState(false)
   // Only the latest request lands: a slow page never overwrites a newer filter.
   const latest = useRef(0)
 
@@ -73,6 +75,22 @@ export function AccountingPanel() {
   }
 
   const opened = rows.find((row) => row.id === openId)
+
+  const change = (closingId: string, update: (closing: AdminClosing) => AdminClosing) =>
+    setRows((current) => current.map((row) => (row.id === closingId ? update(row) : row)))
+
+  // Reads the Fechamento again after a call whose effect the screen does not know.
+  const reread = async (closingId: string) => {
+    try {
+      const found = await findAdminClosing(await meContext(getToken), state, closingId)
+      if (found) return change(closingId, () => found)
+      toast.add({ type: "info", title: "O Fechamento mudou de situação: troque o filtro para vê-lo." })
+      setRows((current) => current.filter((row) => row.id !== closingId))
+      setOpenId(null)
+    } catch (err) {
+      toast.add({ type: "error", title: errorMessage(err) })
+    }
+  }
 
   return (
     <Section title="Contabilidade" description="Fechamentos de todas as Marcas, do mês mais recente para o mais antigo.">
@@ -138,8 +156,19 @@ export function AccountingPanel() {
         </Button>
       )}
 
-      <Sheet open={opened !== undefined} onOpenChange={(open) => !open && setOpenId(null)}>
-        <SheetContent className="overflow-y-auto">{opened && <ClosingSheet key={opened.id} closing={opened} />}</SheetContent>
+      <Sheet open={opened !== undefined} onOpenChange={(open) => !open && !busy && setOpenId(null)}>
+        <SheetContent className="overflow-y-auto">
+          {opened && (
+            <ClosingSheet
+              key={opened.id}
+              closing={opened}
+              busy={busy}
+              onBusy={setBusy}
+              onChange={(update) => change(opened.id, update)}
+              onStale={() => reread(opened.id)}
+            />
+          )}
+        </SheetContent>
       </Sheet>
     </Section>
   )
