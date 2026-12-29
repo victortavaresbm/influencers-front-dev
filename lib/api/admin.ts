@@ -458,10 +458,10 @@ export async function decideBrandLead(ctx: ApiContext, brandId: string, decision
 
 export type SavedParts = { cnpj: boolean; billing: boolean }
 
-// What one release attempt saved. The identity keeps a CNPJ saved before; the
-// billing counts only when this attempt saved it.
-export function releaseAttempt(previous?: SavedParts) {
-  const saved: SavedParts = { cnpj: previous?.cnpj ?? false, billing: false }
+// What one release attempt saved. A CNPJ saved before counts only when `sent`
+// is the one the identity holds; the billing, only when this attempt saved it.
+export function releaseAttempt(previous?: SavedParts, sent?: string, held?: string) {
+  const saved: SavedParts = { cnpj: Boolean(previous?.cnpj) && sent === held, billing: false }
   return { saved, onSaved: (part: keyof SavedParts) => void (saved[part] = true) }
 }
 
