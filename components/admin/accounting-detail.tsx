@@ -7,6 +7,7 @@ import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
 import { AttachInvoice, ChargeAction, RereadList, type ClosingActionProps } from "@/components/admin/accounting-actions"
+import { ClosingCorrections, type CorrectionProps } from "@/components/admin/accounting-corrections"
 import { formatDate, useAdminError } from "@/components/admin/admin-ui"
 import { LineDescription, lineSections, useCreatorNames } from "@/components/financial/closing-detail"
 import { downloadInvoice, type AdminChargeState, type AdminInvoice } from "@/lib/api/admin-billing"
@@ -31,7 +32,7 @@ const CHARGE_STATE_LABELS: Record<AdminChargeState, string> = {
 const invoiceType = (invoice: AdminInvoice) => (invoice.contentType === "application/xml" ? "XML" : "PDF")
 
 // One Fechamento with the fiscal data, lines, invoices and charges.
-export function ClosingSheet(props: ClosingActionProps) {
+export function ClosingSheet(props: ClosingActionProps & CorrectionProps) {
   const { closing } = props
   const { t } = useI18n()
   const { getToken } = useApi()
@@ -138,6 +139,8 @@ export function ClosingSheet(props: ClosingActionProps) {
           </ul>
           <ChargeAction {...props} />
         </section>
+
+        <ClosingCorrections {...props} name={name} />
       </div>
     </>
   )

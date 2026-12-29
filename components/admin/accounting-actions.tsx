@@ -37,20 +37,23 @@ export interface ClosingActionProps {
 
 // Runs one call that writes: once at a time, holding the sheet open, and
 // reading the Fechamento again when it fails, unless the file was refused.
-function useWrite({ onBusy, onStale }: ClosingActionProps, unknownOutcome: string) {
+export function useWrite({ onBusy, onStale }: ClosingActionProps, unknownOutcome: string, explain?: (err: unknown) => string | undefined) {
   const errorMessage = useAdminError()
   const [failure, setFailure] = useState("")
   const [once] = useState(() => singleFlight(async (write: () => Promise<void>) => write()))
 
-  const run = (write: () => Promise<void>, repeating = false) =>
+  // onFailure also hears of it: the sheet may close when it is read again.
+  const run = (write: () => Promise<void>, repeating = false, onFailure?: (err: unknown, message: string) => void) =>
     once(async () => {
       onBusy(true)
       setFailure("")
       try {
         await write()
       } catch (err) {
-        const message = chargeErrorMessage(err, repeating) ?? errorMessage(err)
-        setFailure(mayHaveWritten(err) ? `${message} ${unknownOutcome}` : message)
+        const message = (explain ? explain(err) : chargeErrorMessage(err, repeating)) ?? errorMessage(err)
+        const shown = mayHaveWritten(err) ? `${message} ${unknownOutcome}` : message
+        setFailure(shown)
+        onFailure?.(err, shown)
         if (!fileRefused(err)) await onStale()
       } finally {
         onBusy(false)
@@ -60,7 +63,7 @@ function useWrite({ onBusy, onStale }: ClosingActionProps, unknownOutcome: strin
   return { run, failure }
 }
 
-const Failure = ({ message }: { message: string }) =>
+export const Failure = ({ message }: { message: string }) =>
   message ? (
     <p role="alert" className="text-sm text-destructive">
       {message}
@@ -80,7 +83,7 @@ export function RereadList({ busy, unread, onBusy, onStale }: ClosingActionProps
 
   return (
     <div className="space-y-1.5">
-      <Failure message={unread ? "A lista NÃO foi atualizada. Atualize antes de enviar outra nota." : ""} />
+      <Failure message={unread ? "A lista NÃO foi atualizada. Atualize antes de enviar ou registrar de novo." : ""} />
       <Button variant="outline" size="sm" disabled={busy} onClick={() => void reread()}>
         Atualizar lista
       </Button>

@@ -3,6 +3,16 @@ import { describe, it } from "node:test"
 import {
   attachInvoice,
   canAttachInvoice,
+  canCorrect,
+  canReturn,
+  cancelCharge,
+  cancelErrorMessage,
+  cancellableCharge,
+  correctionForm,
+  needsNewInvoice,
+  reasonInput,
+  recordCorrection,
+  returnClosing,
   chargeDueOn,
   chargeErrorMessage,
   chargeStep,
@@ -295,5 +305,167 @@ describe("o que a tela guarda depois de uma chamada", () => {
     assert.equal((await findAdminClosing(ctx, "approved", "c2", impl))?.id, "c2")
     assert.deepEqual(calls, ["?state=approved&limit=100", "?state=approved&cursor=n&limit=100"])
     assert.equal(await findAdminClosing(ctx, "approved", "c9", impl), undefined)
+  })
+})
+
+// UUIDv7 of a charge launched at the instant.
+const launched = (iso: string) => {
+  const hex = Date.parse(iso).toString(16).padStart(12, "0")
+  return `${hex.slice(0, 8)}-${hex.slice(8)}-7000-8000-000000000000`
+}
+
+const chargeOf = (state: AdminCharge["state"], extra: Partial<AdminCharge> = {}): AdminCharge => ({
+  id: launched("2027-07-02T12:00:00Z"),
+  amountCents: 160_000,
+  dueOn: "2027-07-07",
+  state,
+  needsAttention: false,
+  ...extra,
+})
+
+const invoiceAt = (attachedAt: string, revision = 1): AdminInvoice => ({
+  id: attachedAt,
+  contentType: "application/pdf",
+  sizeBytes: 10,
+  revision,
+  attachedAt,
+})
+
+const withBody = (status: number, body: unknown) => {
+  const bodies: unknown[] = []
+  const { calls, impl } = gateway(status, body)
+  const spy = (async (url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(init.body as string))
+    return impl(url, init)
+  }) as unknown as typeof fetch
+  return { calls, bodies, impl: spy }
+}
+
+describe("cancelar a cobrança", () => {
+  it("envia o motivo para a rota da cobrança", async () => {
+    const { calls, bodies, impl } = withBody(200, { ...charge("cancelling"), closingId: "c1", revision: 1 })
+    const answer = await cancelCharge(ctx, "ch1", "Nota errada", impl)
+    assert.equal(calls[0].call, "POST /v1/finance/admin/charges/ch1/cancellation")
+    assert.deepEqual(bodies[0], { reason: "Nota errada" })
+    assert.equal(answer.state, "cancelling")
+  })
+
+  it("só a cobrança aberta ou em cancelamento pode ser cancelada", () => {
+    for (const state of ["open", "cancelling"] as const) {
+      assert.equal(cancellableCharge({ ...closing("c1"), charges: [chargeOf(state)] })?.state, state)
+    }
+    for (const state of ["pending_confirmation", "paid", "cancelled", "rejected"] as const) {
+      assert.equal(cancellableCharge({ ...closing("c1"), charges: [chargeOf(state)] }), undefined)
+    }
+  })
+
+  it("em curso, lançar outra fica desabilitado", () => {
+    assert.match(chargeStep({ ...closing("c1"), charges: [chargeOf("cancelling")] })?.blocked ?? "", /cancelamento/)
+  })
+
+  it("cancelada, pede nota anexada depois dela antes de lançar", () => {
+    const before = { ...closing("c1"), charges: [chargeOf("cancelled")], invoices: [invoiceAt("2027-07-02T11:00:00Z")] }
+    assert.equal(needsNewInvoice(before), true)
+    assert.match(chargeStep(before)?.blocked ?? "", /nota nova/)
+    const after = { ...before, invoices: [...before.invoices, invoiceAt("2027-07-02T13:00:00Z")] }
+    assert.equal(needsNewInvoice(after), false)
+    assert.deepEqual(chargeStep(after), { action: "launch" })
+  })
+
+  it("com um id sem instante, deixa a API decidir sobre a nota", () => {
+    const value = { ...closing("c1"), charges: [chargeOf("cancelled", { id: "ch1" })], invoices: [invoiceAt("2027-07-02T11:00:00Z")] }
+    assert.deepEqual(chargeStep(value), { action: "launch" })
+  })
+
+  it("charge_already_paid informa que o pagamento entrou", () => {
+    assert.match(cancelErrorMessage(new ApiError(409, "charge_already_paid")) ?? "", /pagamento entrou/)
+  })
+
+  it("recusa do Asaas diz que a cobrança segue em cancelamento", () => {
+    assert.match(cancelErrorMessage(new ApiError(502, "billing_provider_rejected")) ?? "", /segue em cancelamento/)
+  })
+})
+
+describe("devolver ao Dono", () => {
+  it("envia o motivo e devolve o Fechamento com o prazo novo", async () => {
+    const returned = { ...closing("c1"), state: "open", revision: 2, approvalDueOn: "2027-07-12" }
+    const { calls, bodies, impl } = withBody(200, returned)
+    assert.deepEqual(await returnClosing(ctx, "c1", "Valor errado", impl), returned)
+    assert.equal(calls[0].call, "POST /v1/finance/admin/closings/c1/return")
+    assert.deepEqual(bodies[0], { reason: "Valor errado" })
+  })
+
+  it("só no aprovado sem cobrança que ainda possa ser paga", () => {
+    const allows = (...charges: AdminCharge[]) => canReturn({ ...closing("c1"), charges })
+    assert.equal(allows(), true)
+    assert.equal(allows(chargeOf("cancelled")), true)
+    assert.equal(allows(chargeOf("paid", { needsAttention: true })), true)
+    for (const state of ["pending_confirmation", "open", "cancelling", "paid"] as const) assert.equal(allows(chargeOf(state)), false)
+    assert.equal(canReturn({ ...closing("c1"), state: "open" }), false)
+    assert.equal(canReturn({ ...closing("c1"), state: "paid" }), false)
+  })
+
+  it("depois de devolvido e aprovado, o pagamento antigo sob atenção não impede lançar nem anexar", () => {
+    const value = { ...closing("c1"), revision: 2, charges: [chargeOf("paid", { needsAttention: true })] }
+    assert.equal(canAttachInvoice(value), true)
+    assert.equal(chargeStep({ ...value, invoices: [invoiceAt("2027-07-10T00:00:00Z", 2)] })?.blocked, undefined)
+    assert.equal(chargeStep({ ...value, revision: 1 }), null)
+  })
+
+  it("exige motivo de até 500 caracteres", () => {
+    assert.deepEqual(reasonInput("  Valor errado "), { reason: "Valor errado" })
+    assert.ok(reasonInput("   ").invalid)
+    assert.ok(reasonInput("a".repeat(501)).invalid)
+    assert.ok(reasonInput("😀".repeat(500)).reason)
+  })
+})
+
+describe("registrar a diferença", () => {
+  const form = { target: "cr1", direction: "abate" as const, amount: "12,50", reason: "Valor a mais" }
+
+  it("só no Fechamento pago", () => {
+    assert.equal(canCorrect({ ...closing("c1"), state: "paid" }), true)
+    for (const state of ["approved", "open", "settled_empty"] as const) assert.equal(canCorrect({ ...closing("c1"), state }), false)
+  })
+
+  it("monta a diferença de um Creator ou da Assinatura, nunca dos dois", () => {
+    assert.deepEqual(correctionForm(form), { input: { creatorId: "cr1", amountCents: -1250, reason: "Valor a mais" } })
+    assert.deepEqual(correctionForm({ ...form, target: "subscription", direction: "add" }), {
+      input: { subscription: true, amountCents: 1250, reason: "Valor a mais" },
+    })
+  })
+
+  it("recusa sem alvo, valor ou motivo", () => {
+    assert.equal(correctionForm({ ...form, target: "" }).invalid, "target")
+    assert.equal(correctionForm({ ...form, amount: "0" }).invalid, "amount")
+    assert.equal(correctionForm({ ...form, reason: " " }).invalid, "reason")
+    assert.equal(correctionForm({ ...form, reason: "a".repeat(501) }).invalid, "reason")
+  })
+
+  it("envia uma vez para a rota do Fechamento", async () => {
+    const { calls, bodies, impl } = withBody(201, { id: "co1", closingId: "c1", originMonth: "2027-06", amountCents: -1250, reason: "x" })
+    const answer = await recordCorrection(ctx, "c1", { creatorId: "cr1", amountCents: -1250, reason: "x" }, impl)
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].call, "POST /v1/finance/admin/closings/c1/corrections")
+    assert.deepEqual(bodies[0], { creatorId: "cr1", amountCents: -1250, reason: "x" })
+    assert.equal(answer.originMonth, "2027-06")
+  })
+
+  it("sem resposta, o desfecho é desconhecido", async () => {
+    const impl = (async () => {
+      throw new Error("timeout")
+    }) as unknown as typeof fetch
+    await assert.rejects(recordCorrection(ctx, "c1", { subscription: true, amountCents: 1, reason: "x" }, impl), mayHaveWritten)
+  })
+})
+
+describe("códigos de erro das correções", () => {
+  it("todos têm tradução", () => {
+    const codes = [
+      "cancellation_reason_required", "cancellation_reason_invalid", "charge_not_found", "charge_not_open", "charge_already_paid",
+      "charge_active", "return_reason_required", "return_reason_invalid", "closing_not_paid", "correction_target_required",
+      "adjustment_reason_required", "adjustment_reason_invalid", "adjustment_amount_invalid", "creator_not_visible", "malformed_request",
+    ]
+    assert.deepEqual(codes.filter((code) => !ADMIN_ERRORS[code]), [])
   })
 })
