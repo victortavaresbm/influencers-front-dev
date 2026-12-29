@@ -1,6 +1,7 @@
 "use client"
 import { TopBar } from "@/components/layout/top-bar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { BillingProfileCard } from "@/components/financial/billing-profile"
 import { Charges } from "@/components/financial/charges"
 import { Closings } from "@/components/financial/closings"
 import { useActiveBrand } from "@/lib/api/marca"
@@ -22,6 +23,7 @@ export default function FinancialPage() {
             <TabsList>
               <TabsTrigger value="closings">{t("billing.tab.closings")}</TabsTrigger>
               <TabsTrigger value="charges">{t("billing.tab.charges")}</TabsTrigger>
+              {brand?.role === "owner" && <TabsTrigger value="profile">{t("billing.tab.profile")}</TabsTrigger>}
             </TabsList>
             <TabsContent value="closings" className="space-y-4">
               <Closings owner={brand?.role === "owner"} />
@@ -29,6 +31,11 @@ export default function FinancialPage() {
             <TabsContent value="charges" className="space-y-4">
               <Charges owner={brand?.role === "owner"} />
             </TabsContent>
+            {brand?.role === "owner" && (
+              <TabsContent value="profile">
+                <BillingProfileCard />
+              </TabsContent>
+            )}
           </Tabs>
         ) : (
           <p className="text-sm text-zinc-500">{t("billing.signIn")}</p>

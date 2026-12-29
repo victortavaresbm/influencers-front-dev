@@ -136,11 +136,19 @@ export interface ChargeSummary {
   state: ChargeState
 }
 
+export interface ChargeInvoice {
+  id: string
+  contentType: "application/pdf" | "application/xml"
+  sizeBytes: number
+  revision: number
+}
+
 export interface ChargeDetail extends ChargeSummary {
   referenceMonth: string
   // The Asaas page; only while the charge is open.
   paymentUrl?: string
   lines: ClosingLine[]
+  invoices: ChargeInvoice[]
 }
 
 export async function listCharges(request: Request): Promise<ChargeSummary[]> {
@@ -168,4 +176,43 @@ export function daysOverdue(charge: ChargeSummary, now = new Date()) {
   if (charge.state !== "open") return 0
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(now)
   return Math.max(0, Math.round((Date.parse(today) - Date.parse(charge.dueOn)) / 86_400_000))
+}
+
+export function invoicePath(chargeId: string, invoiceId: string) {
+  return `${CHARGES_PATH}/${encodeURIComponent(chargeId)}/invoices/${encodeURIComponent(invoiceId)}`
+}
+
+// The fallback is the name finance itself gives the file.
+export function invoiceFileName(invoice: Pick<ChargeInvoice, "id" | "contentType">, fromApi: string | null) {
+  return fromApi ?? `invoice-${invoice.id}.${invoice.contentType === "application/xml" ? "xml" : "pdf"}`
+}
+
+export const BILLING_PROFILE_PATH = "/v1/finance/marca/billing-profile"
+
+export interface BillingProfile {
+  cnpj: string
+  legalName: string
+  billingEmail: string
+  // pending_confirmation: Asaas did not confirm the last save.
+  state: "synced" | "pending_confirmation"
+}
+
+// null until the Platform Admin configures it.
+export async function getBillingProfile(request: Request) {
+  try {
+    return await request<BillingProfile>("GET", BILLING_PROFILE_PATH)
+  } catch (err) {
+    if (err instanceof ApiError && err.code === "billing_profile_not_found") return null
+    throw err
+  }
+}
+
+// The CNPJ is the Platform Admin's to set: it is not sent.
+export function saveBillingProfile(request: Request, input: Pick<BillingProfile, "legalName" | "billingEmail">) {
+  const body = { legalName: input.legalName.trim(), billingEmail: input.billingEmail.trim() }
+  return request<BillingProfile>("PUT", BILLING_PROFILE_PATH, body)
+}
+
+export function formatCnpj(cnpj: string) {
+  return cnpj.replace(/^(\w{2})(\w{3})(\w{3})(\w{4})(\w{2})$/, "$1.$2.$3/$4-$5")
 }

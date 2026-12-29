@@ -1,6 +1,6 @@
 "use client"
 import { createContext, useCallback, useContext, useMemo } from "react"
-import { apiFetch, type HttpMethod } from "@/lib/api/client"
+import { apiDownload, apiFetch, type HttpMethod } from "@/lib/api/client"
 import { useMarcaStore } from "@/lib/api/marca"
 
 export interface ApiAuth {
@@ -39,8 +39,13 @@ export function useApi() {
         ),
     [auth]
   )
+  const download = useCallback(
+    async (path: string) =>
+      apiDownload({ baseUrl: process.env.NEXT_PUBLIC_API_URL ?? "", token: await auth.getToken(), marcaId }, path),
+    [auth, marcaId]
+  )
   return useMemo(
-    () => ({ signedIn: auth.signedIn, marcaId, request, requestIn, getToken: auth.getToken }),
-    [auth.signedIn, marcaId, request, requestIn, auth.getToken]
+    () => ({ signedIn: auth.signedIn, marcaId, request, requestIn, download, getToken: auth.getToken }),
+    [auth.signedIn, marcaId, request, requestIn, download, auth.getToken]
   )
 }

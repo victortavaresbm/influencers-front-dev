@@ -120,13 +120,8 @@ export function askTermsAcceptance() {
   return termsGate ? termsGate() : Promise.resolve(false)
 }
 
-export async function apiFetch<T>(
-  ctx: ApiContext,
-  method: HttpMethod,
-  path: string,
-  body?: unknown,
-  fetchImpl: typeof fetch = fetch
-): Promise<T> {
+// The call with its token, errors and terms gate; the caller reads the body.
+async function authorizedFetch(ctx: ApiContext, method: HttpMethod, path: string, body: unknown, fetchImpl: typeof fetch) {
   const { url, init } = buildRequest(ctx, method, path, body)
   const send = async () => {
     try {
@@ -143,8 +138,31 @@ export async function apiFetch<T>(
     res = await send()
     if (!res.ok) throw await parseError(res)
   }
+  return res
+}
+
+export async function apiFetch<T>(
+  ctx: ApiContext,
+  method: HttpMethod,
+  path: string,
+  body?: unknown,
+  fetchImpl: typeof fetch = fetch
+): Promise<T> {
+  const res = await authorizedFetch(ctx, method, path, body, fetchImpl)
   const text = await res.text()
   // An export answers the file itself: the caller gets its text.
   if (res.headers.get("Content-Type")?.startsWith("text/csv")) return text as T
   return (text ? JSON.parse(text) : undefined) as T
+}
+
+// A file that needs the token, so it can't be a plain link. fileName is null
+// when the API names none or CORS keeps Content-Disposition from the page.
+export async function apiDownload(ctx: ApiContext, path: string, fetchImpl: typeof fetch = fetch) {
+  const res = await authorizedFetch(ctx, "GET", path, undefined, fetchImpl)
+  const fileName = res.headers.get("Content-Disposition")?.match(/filename="?([^";]+)/i)?.[1] ?? null
+  try {
+    return { blob: await res.blob(), fileName }
+  } catch {
+    throw new ApiError(0, "network_error")
+  }
 }
