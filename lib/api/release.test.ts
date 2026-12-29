@@ -7,7 +7,9 @@ import {
   billingForm,
   configureAndRelease,
   isUnreleased,
+  knownBrand,
   parseBillingForm,
+  releaseAttempt,
   releasePending,
   type BillingSetupInput,
 } from "./admin"
@@ -64,6 +66,15 @@ describe("brand record and CNPJ", () => {
   })
 })
 
+describe("Marca added by id", () => {
+  const record = { id: MARCA, name: "Marca Exemplo", address: "marca-exemplo", status: "awaiting_release" as const, cnpj: BILLING.cnpj }
+
+  it("keeps the status read from the identity, never the CNPJ", () => {
+    assert.deepEqual(knownBrand(record, { name: "", address: "" }), { id: MARCA, name: "Marca Exemplo", address: "marca-exemplo", leadStatus: "awaiting_release" })
+    assert.equal(knownBrand(record, { name: " Outro nome ", address: "" }).name, "Outro nome")
+  })
+})
+
 describe("release of an unreleased Marca", () => {
   const release = [/release$/, 200, { id: MARCA, status: "released", plan: "", modules: [] }] as Route
 
@@ -101,6 +112,22 @@ describe("release of an unreleased Marca", () => {
     assert.match(releasePending({ cnpj: true, billing: false }, "erro."), /identity.*finance.*erro\./)
     assert.match(releasePending({ cnpj: true, billing: true }, "erro."), /liberação não foi confirmada.*erro\./)
     assert.equal(releasePending({ cnpj: false, billing: false }, "erro."), "erro.")
+  })
+
+  it("counts what each attempt saved: a saved billing does not carry over", async () => {
+    const first = gateway([[/release$/, 502, { code: "unavailable" }]])
+    const one = releaseAttempt()
+    await assert.rejects(configureAndRelease(ctx, MARCA, BILLING, { plan: "", savedCnpj: "", onSaved: one.onSaved }, first.impl, wait))
+    assert.deepEqual(one.saved, { cnpj: true, billing: true })
+
+    // Another CNPJ: the identity takes it, the finance refuses.
+    const second = gateway([[/billing-setup$/, 502, { code: "billing_provider_rejected" }]])
+    const two = releaseAttempt(one.saved)
+    const other = { ...BILLING, cnpj: "11444777000161" }
+    await assert.rejects(configureAndRelease(ctx, MARCA, other, { plan: "", savedCnpj: BILLING.cnpj, onSaved: two.onSaved }, second.impl, wait))
+    assert.deepEqual(two.saved, { cnpj: true, billing: false })
+    assert.match(releasePending(two.saved, "erro."), /falta a cobrança no finance/)
+    assert.deepEqual(one.saved, { cnpj: true, billing: true })
   })
 
   it("knows an unreleased Marca and names its refusals", () => {

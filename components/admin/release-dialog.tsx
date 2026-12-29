@@ -13,12 +13,14 @@ import {
   adminApi,
   billingErrorFields,
   parseBillingForm,
+  releaseAttempt,
   releasePending,
   type AdminBrandRecord,
   type BillingField,
   type BillingSetupInput,
   type ModuleKey,
   type ReleaseOptions,
+  type SavedParts,
 } from "@/lib/api/admin"
 import { meContext, type ApiContext } from "@/lib/api/client"
 import { useAdminRegistry } from "@/lib/stores/admin"
@@ -46,7 +48,7 @@ export function ReleaseDialog<T>({
   const [attempt, setAttempt] = useState(0)
   // null: as the identity holds it.
   const [typedCnpj, setTypedCnpj] = useState<string | null>(null)
-  const [saved, setSaved] = useState({ cnpj: false, billing: false })
+  const [saved, setSaved] = useState<SavedParts>()
   const [failure, setFailure] = useState("")
   const [busy, setBusy] = useState(false)
   const [plan, setPlan] = useState("")
@@ -98,17 +100,13 @@ export function ReleaseDialog<T>({
     if (!parsed.input) return
     setBusy(true)
     setFailure("")
-    const done = { ...saved }
+    const { saved: done, onSaved } = releaseAttempt(saved)
     try {
       const result = await release(await meContext(getToken), parsed.input, {
         plan,
         ...(modules && { modules }),
         savedCnpj: record.cnpj,
-        onSaved: (part) => {
-          done[part] = true
-          if (part === "cnpj") setRecord({ ...record, cnpj: parsed.input!.cnpj })
-          setSaved({ ...done })
-        },
+        onSaved,
       })
       patchBrand(brandId, { leadStatus: "released" })
       toast.add({ type: "success", title: `${name} liberada.` })
@@ -118,6 +116,17 @@ export function ReleaseDialog<T>({
       setFailure(message)
       toast.add({ type: "error", title: message })
       setInvalid(billingErrorFields(err))
+      setSaved(done)
+      // The release may have gone through even so, and the CNPJ may have
+      // changed: read the record again before any retry.
+      try {
+        const next = await adminApi.getBrandRecord(await meContext(getToken), brandId)
+        if (next.status === "released") patchBrand(brandId, { leadStatus: "released" })
+        setRecord(next)
+      } catch {
+        setRecord(null)
+        setRecordFailed(true)
+      }
     } finally {
       setBusy(false)
     }

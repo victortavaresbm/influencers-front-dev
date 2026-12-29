@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "@/components/ui/toast"
 import { Field, LEAD_STATUS_LABELS, Section, useAdminAction } from "@/components/admin/admin-ui"
 import { ReleaseDialog } from "@/components/admin/release-dialog"
-import { adminApi, brandProblems, configureAndRelease, isBrandAddress, isUnreleased, toBrandAddress, type CreateBrandInput } from "@/lib/api/admin"
+import { adminApi, brandProblems, configureAndRelease, isBrandAddress, isUnreleased, knownBrand, toBrandAddress, type CreateBrandInput } from "@/lib/api/admin"
 import { isMarcaId } from "@/lib/api/client"
 import { useAdminRegistry, type RegistryBrand } from "@/lib/stores/admin"
 
@@ -38,8 +38,12 @@ export function BrandsPanel() {
     setAddressTouched(false)
   }
 
-  const addKnown = () => {
-    saveBrand({ id: known.id.trim(), name: known.name.trim() || known.address.trim(), address: known.address.trim(), ownerEmail: "", plan: "", modules: [], suspended: false })
+  const addKnown = async () => {
+    const record = await run("known", (ctx) => adminApi.getBrandRecord(ctx, known.id.trim()))
+    if (!record) return
+    // What the browser already knows about this Marca stays.
+    const previous = brands.find((b) => b.id === record.id.toLowerCase())
+    saveBrand({ ownerEmail: "", plan: "", modules: [], suspended: false, ...previous, ...knownBrand(record, known) })
     setKnown({ id: "", name: "", address: "" })
   }
 
@@ -85,7 +89,7 @@ export function BrandsPanel() {
             <Field label="Nome" value={known.name} onChange={(e) => setKnown({ ...known, name: e.target.value })} />
             <Field label="Endereço" value={known.address} onChange={(e) => setKnown({ ...known, address: e.target.value })} />
           </div>
-          <Button variant="outline" disabled={!isMarcaId(known.id.trim())} onClick={addKnown}>
+          <Button variant="outline" disabled={!isMarcaId(known.id.trim()) || busy !== null} onClick={() => void addKnown()}>
             Adicionar ao registro
           </Button>
         </Section>

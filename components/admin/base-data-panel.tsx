@@ -31,6 +31,8 @@ export function BaseDataPanel() {
   const [running, setRunning] = useState(false)
 
   const brand = seed.brand
+  // A second run skips the release of a Marca that exists.
+  const releaseLeft = steps.some((s) => (s.key === "release" && s.status === "failed") || (s.key === "brand" && s.status === "exists"))
   const problems = [
     ...(seed.terms ? termsProblems(seed.terms).map((p) => `terms.${p}`) : []),
     ...(brand ? brandProblems(brand).map((p) => `brand.${p}`) : []),
@@ -63,7 +65,7 @@ export function BaseDataPanel() {
     <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
       <Section
         title="Dados de base"
-        description="Cria o mínimo para desenvolver num ambiente novo. Rode de novo quando quiser: o que já existe aparece como “Já existia”."
+        description="Cria o mínimo para desenvolver num ambiente novo. Rode de novo quando quiser: o que já existe aparece como “Já existia”. Rodar de novo não libera uma Marca que já existe: faça isso na aba Marcas."
       >
         <fieldset className="space-y-3">
           <ToggleRow
@@ -145,6 +147,11 @@ export function BaseDataPanel() {
       </Section>
 
       <Section title="Resultado" description={steps.length ? undefined : "Cada passo aparece aqui."}>
+        {releaseLeft && (
+          <p className="text-sm text-amber-700">
+            Se a Marca ainda aguarda liberação, libere-a na aba Marcas (se não estiver na lista, adicione pelo id). Rodar de novo não a libera.
+          </p>
+        )}
         <ul className="space-y-2">
           {steps.map((step) => {
             const status = STATUS[step.status]
