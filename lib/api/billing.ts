@@ -171,6 +171,34 @@ export function defaultChargeId(charges: ChargeSummary[]) {
   return (open[open.length - 1] ?? charges[0])?.id ?? null
 }
 
+// List and detail are read apart: one may already know of the payment while the
+// other does not, or could not be read.
+export function mergedChargeState(listed: ChargeState | undefined, detail: ChargeState) {
+  return listed === "paid" ? listed : detail
+}
+
+export function payableUrl(listed: ChargeState | undefined, detail: Pick<ChargeDetail, "state" | "paymentUrl">) {
+  return listed === "open" && detail.state === "open" ? (detail.paymentUrl ?? null) : null
+}
+
+interface ChargeReads {
+  charges: ChargeSummary[]
+  chosen: string | null
+  // The charge whose payment page was opened from here.
+  paying: string | null
+  // The last detail read.
+  detail: { id: string; state: ChargeState } | null
+}
+
+export function chargeNeedsReread({ charges, chosen, paying, detail }: ChargeReads) {
+  const listed = (id: string | null) => charges.find((charge) => charge.id === id)?.state
+  if (listed(paying) === "open") return true
+  const state = listed(chosen)
+  if (!state) return false
+  // A detail that disagrees is stale on one side; one never read may still offer to pay.
+  return detail?.id === chosen ? detail.state !== state : paying === chosen
+}
+
 // Whole days past the due day in Brasília; zero unless the charge is open.
 export function daysOverdue(charge: ChargeSummary, now = new Date()) {
   if (charge.state !== "open") return 0

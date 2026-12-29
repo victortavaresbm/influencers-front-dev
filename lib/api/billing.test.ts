@@ -7,6 +7,9 @@ import {
   adjustmentRefused,
   approveClosing,
   CHARGES_PATH,
+  chargeNeedsReread,
+  mergedChargeState,
+  payableUrl,
   creatorFallback,
   daysOverdue,
   defaultChargeId,
@@ -233,5 +236,50 @@ describe("dados de cobrança", () => {
     assert.equal(formatCnpj("11222333000181"), "11.222.333/0001-81")
     assert.equal(formatCnpj("12ABC34501DE35"), "12.ABC.345/01DE-35")
     assert.equal(formatCnpj("123"), "123")
+  })
+})
+
+describe("lista e detalhe da cobrança, lidos em separado", () => {
+  const list = [charge("a", "open"), charge("b", "paid")]
+  const reread = (chosen: string | null, paying: string | null, detail?: { id: string; state: ChargeSummary["state"] }, charges = list) =>
+    chargeNeedsReread({ charges, chosen, paying, detail: detail ?? null })
+
+  it("offers to pay only when both say open", () => {
+    const detail = { state: "open" as const, paymentUrl: "https://asaas.example/i/1" }
+    assert.equal(payableUrl("open", detail), detail.paymentUrl)
+    assert.equal(payableUrl("paid", detail), null)
+    assert.equal(payableUrl(undefined, detail), null)
+    assert.equal(payableUrl("open", { ...detail, state: "paid" }), null)
+    assert.equal(payableUrl("open", { state: "open" }), null)
+  })
+
+  it("shows paid as soon as either says so", () => {
+    assert.equal(mergedChargeState("paid", "open"), "paid")
+    assert.equal(mergedChargeState("open", "paid"), "paid")
+    assert.equal(mergedChargeState("open", "open"), "open")
+    assert.equal(mergedChargeState(undefined, "open"), "open")
+  })
+
+  it("rereads while the charge being paid is open in the list", () => {
+    assert.equal(reread("a", "a", { id: "a", state: "open" }), true)
+    assert.equal(reread("b", "a", { id: "b", state: "paid" }), true)
+  })
+
+  it("keeps rereading while the detail has not left open, or failed to be read", () => {
+    assert.equal(reread("b", "b", { id: "b", state: "open" }), true)
+    assert.equal(reread("b", "b"), true)
+    assert.equal(reread("b", "b", { id: "a", state: "paid" }), true)
+  })
+
+  it("rereads when list and detail disagree, paying or not", () => {
+    assert.equal(reread("b", null, { id: "b", state: "open" }), true)
+    assert.equal(reread("a", null, { id: "a", state: "paid" }), true)
+  })
+
+  it("stops when both left open, and does not poll a charge nobody is paying", () => {
+    assert.equal(reread("b", "b", { id: "b", state: "paid" }), false)
+    assert.equal(reread("a", null, { id: "a", state: "open" }), false)
+    assert.equal(reread("a", null), false)
+    assert.equal(reread("b", "b", { id: "b", state: "paid" }, []), false)
   })
 })
