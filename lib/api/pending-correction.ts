@@ -28,6 +28,11 @@ export function pendingCorrection(store: PendingStore, closingId: string): Corre
   }
 }
 
+// Asked before sending again the copy on the screen: another tab may have
+// discarded or replaced it, and its key would then record a second difference.
+export const stillPending = (store: PendingStore, closingId: string, idempotencyKey: string) =>
+  pendingCorrection(store, closingId)?.idempotencyKey === idempotencyKey
+
 // Saved before it is sent. Null while another one still waits for an answer.
 // Throws when the browser cannot keep it: then nothing should be sent.
 export function beginCorrection(store: PendingStore, closingId: string, input: CorrectionInput, newKey: () => string = () => crypto.randomUUID()) {
@@ -39,7 +44,7 @@ export function beginCorrection(store: PendingStore, closingId: string, input: C
 
 export function forgetCorrection(store: PendingStore, closingId: string, idempotencyKey: string) {
   try {
-    if (pendingCorrection(store, closingId)?.idempotencyKey === idempotencyKey) store.removeItem(storageKey(closingId))
+    if (stillPending(store, closingId, idempotencyKey)) store.removeItem(storageKey(closingId))
   } catch {
     // It stays: sending it again is safe.
   }

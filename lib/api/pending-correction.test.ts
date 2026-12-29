@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { ApiError } from "./client"
-import { beginCorrection, forgetCorrection, pendingCorrection, refusedForGood, type PendingStore } from "./pending-correction"
+import { beginCorrection, forgetCorrection, pendingCorrection, refusedForGood, stillPending, type PendingStore } from "./pending-correction"
 
 // Survives a "reload": only what was written to it is left.
 function memory(): PendingStore {
@@ -44,6 +44,16 @@ describe("diferença sem resposta", () => {
     beginCorrection(store, "c1", input, () => "k2")
     forgetCorrection(store, "c1", "k1")
     assert.equal(pendingCorrection(store, "c1")?.idempotencyKey, "k2")
+  })
+
+  it("não reenvia a cópia que outra aba descartou ou substituiu", () => {
+    const store = memory()
+    const shown = beginCorrection(store, "c1", input, () => "k1")!
+    assert.equal(stillPending(store, "c1", shown.idempotencyKey), true)
+    forgetCorrection(store, "c1", "k1")
+    assert.equal(stillPending(store, "c1", shown.idempotencyKey), false)
+    beginCorrection(store, "c1", input, () => "k2")
+    assert.equal(stillPending(store, "c1", shown.idempotencyKey), false)
   })
 
   it("ignora o que não for um envio inteiro", () => {

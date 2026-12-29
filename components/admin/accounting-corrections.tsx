@@ -31,7 +31,7 @@ import {
 import { monthLabel } from "@/lib/api/billing"
 import { ApiError, meContext } from "@/lib/api/client"
 import { useApi } from "@/lib/api/use-api"
-import { beginCorrection, browserStore, forgetCorrection, pendingCorrection, refusedForGood } from "@/lib/api/pending-correction"
+import { beginCorrection, browserStore, forgetCorrection, pendingCorrection, refusedForGood, stillPending } from "@/lib/api/pending-correction"
 import { formatDateBR } from "@/lib/dates"
 import { formatCents } from "@/lib/sales/sales"
 
@@ -60,7 +60,7 @@ type Corrections = ReturnType<typeof useCorrections>
 
 // What the API has recorded for a paid Fechamento, and the send still without an answer.
 function useCorrections(props: ClosingActionProps) {
-  const { closing } = props
+  const { closing, busy } = props
   const { getToken } = useApi()
   const errorMessage = useAdminError()
   const { run } = useWrite(props, UNKNOWN.correct)
@@ -71,8 +71,17 @@ function useCorrections(props: ClosingActionProps) {
   const reload = () => setReads((current) => current + 1)
   const forget = (key: string) => {
     forgetCorrection(browserStore, closing.id, key)
-    setPending(null)
+    // Another tab may have left a different one.
+    setPending(pendingCorrection(browserStore, closing.id))
+    reload()
   }
+
+  // Another tab may have written meanwhile. Not during a send of this one.
+  useEffect(() => {
+    if (busy) return
+    window.addEventListener("focus", reload)
+    return () => window.removeEventListener("focus", reload)
+  }, [busy])
 
   // Also read again whenever the Fechamento is.
   useEffect(() => {
@@ -119,8 +128,14 @@ function useCorrections(props: ClosingActionProps) {
       }
     )
 
+  const resend = (request: CorrectionRequest, onFailure: (err: unknown, message: string) => void) => {
+    if (stillPending(browserStore, closing.id, request.idempotencyKey)) return void send(request, onFailure)
+    reload()
+    toast.add({ type: "info", title: "Esse envio mudou em outra aba: nada foi enviado. Confira as diferenças registradas." })
+  }
+
   // Only with the list read is it known what was already recorded.
-  return { list, unlisted, pending, ready: list !== null && !unlisted, reload, send, forget }
+  return { list, unlisted, pending, ready: list !== null && !unlisted, reload, send, resend, forget }
 }
 
 // What the accounting does to correct a Fechamento: only what its situation allows.
@@ -137,6 +152,7 @@ export function ClosingCorrections(props: ClosingActionProps & { name: (creatorI
 
   const open = (next: Kind) => {
     setFailure("")
+    if (next === "correct") corrections.reload()
     setShown(next)
     setKind(next)
   }
@@ -186,8 +202,9 @@ export function ClosingCorrections(props: ClosingActionProps & { name: (creatorI
                 Um envio ficou sem resposta: {formatCents(pending.amountCents)} ({targetOf(pending, name)}), motivo: {pending.reason}. Reenviar não registra duas vezes.
                 Para registrar outra diferença, reenvie ou descarte esta antes.
               </p>
+              <p>Antes de descartar, confira as diferenças registradas: o primeiro envio ainda pode ser registrado, e um novo duplicaria.</p>
               <div className="flex gap-2">
-                <Button size="sm" disabled={off || !ready} onClick={() => void corrections.send(pending, (_, message) => setFailure(message))}>
+                <Button size="sm" disabled={off || !ready} onClick={() => corrections.resend(pending, (_, message) => setFailure(message))}>
                   Reenviar
                 </Button>
                 <Button variant="outline" size="sm" disabled={off || !ready} onClick={() => corrections.forget(pending.idempotencyKey)}>
