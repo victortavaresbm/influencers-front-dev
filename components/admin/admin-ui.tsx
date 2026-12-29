@@ -164,6 +164,11 @@ export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   not_released: "Não liberada",
 }
 
+// "11222333000181" → "11.222.333/0001-81"
+export function formatCnpj(cnpj: string) {
+  return cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5")
+}
+
 export function formatDate(iso: string) {
   return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })
 }

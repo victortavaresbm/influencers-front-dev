@@ -1,7 +1,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError, type ApiContext } from "./client"
-import { ADMIN_PROBE_BRAND, MEMBER_INVITATIONS, REFUSAL_REASON_MAX, adminApi, brandProblems, decideBrandLead, isRefusalReason, joinFreeQuotas, leadSeals, probeAdmin, reaisToCents, toBrandAddress, type BrandLead } from "./admin"
+import { ADMIN_PROBE_BRAND, MEMBER_INVITATIONS, REFUSAL_REASON_MAX, RELEASE_RETRY_DELAYS_MS, adminApi, billingErrorFields, billingForm, brandProblems, parseBillingForm, percentToRate, decideBrandLead, isRefusalReason, joinFreeQuotas, leadSeals, probeAdmin, reaisToCents, toBrandAddress, type BrandLead, type BillingSetupInput } from "./admin"
 import { defaultSeed, runSeed } from "../admin/seed"
 import { ADMIN_ERRORS, adminErrorMessage } from "../admin/errors"
 
@@ -22,6 +22,15 @@ function gateway(routes: [RegExp, number, unknown][] = []) {
     return new Response(JSON.stringify(body), { status })
   }) as unknown as typeof fetch
   return { calls, impl }
+}
+
+const BILLING: BillingSetupInput = {
+  amountCents: 123456,
+  platformFeeRate: 0.105,
+  billingStartsOn: "2027-01-16",
+  cnpj: "11222333000181",
+  legalName: "Marca Exemplo Ltda",
+  billingEmail: "financeiro@marca.example",
 }
 
 describe("admin access", () => {
@@ -299,8 +308,140 @@ describe("lead decisions", () => {
 
   it("uma ação recusada não recarrega o detalhe", async () => {
     const { calls, impl } = gateway([[/./, 409, { code: "brand_already_released" }]])
-    await assert.rejects(decideBrandLead(ctx, LEAD, { action: "released", plan: "pro" }, impl))
+    await assert.rejects(decideBrandLead(ctx, LEAD, { action: "released", plan: "pro", billing: BILLING }, impl))
     assert.equal(calls.length, 1)
+  })
+})
+
+describe("billing setup on release", () => {
+  const LEAD = "01930000-0000-7000-8000-00000000000c"
+  const SETUP = `/v1/finance/admin/brands/${LEAD}/billing-setup`
+  const release = { action: "released" as const, plan: "pro", billing: BILLING }
+  const form = { amount: "1.234,56", feePercent: "10,5", billingStartsOn: "2027-01-16", legalName: " Marca Exemplo Ltda ", billingEmail: " financeiro@marca.example " }
+
+  const run = (calls: { method: string; path: string }[]) => calls.map((c) => `${c.method} ${c.path}`)
+
+  // Fails the first `times` releases as the identity does before the finance event lands.
+  function pending(times: number) {
+    const { calls, impl } = gateway([[/./, 200, {}]])
+    let left = times
+    const f = (async (url: string, init: RequestInit) => {
+      const res = await impl(url, init)
+      if (!url.endsWith("/release") || left-- <= 0) return res
+      return new Response(JSON.stringify({ code: "billing_setup_required" }), { status: 409 })
+    }) as unknown as typeof fetch
+    const waits: number[] = []
+    const wait = async (ms: number) => void waits.push(ms)
+    return { calls, f, waits, wait }
+  }
+
+  it("abrir lê a configuração salva em GET billing-setup, sem X-Marca-Id", async () => {
+    const saved = { configured: true, missingFields: [], ...BILLING, amountCents: 50000, platformFeeRate: 0.07 }
+    const { calls, impl } = gateway([[/./, 200, saved]])
+    const setup = await adminApi.getBillingSetup(ctx, LEAD, impl)
+    assert.deepEqual(run(calls), [`GET ${SETUP}`])
+    assert.equal(calls[0].headers["X-Marca-Id"], undefined)
+    assert.deepEqual(billingForm(setup), { amount: "500,00", feePercent: "7", billingStartsOn: "2027-01-16", legalName: "Marca Exemplo Ltda", billingEmail: "financeiro@marca.example" })
+  })
+
+  it("sem configuração o formulário abre vazio; assinatura zero continua visível", () => {
+    const empty = { amount: "", feePercent: "", billingStartsOn: "", legalName: "", billingEmail: "" }
+    const nulls = { configured: false, missingFields: [], amountCents: null, platformFeeRate: null, billingStartsOn: null, cnpj: null, legalName: null, billingEmail: null }
+    assert.deepEqual(billingForm(), empty)
+    assert.deepEqual(billingForm(nulls), empty)
+    assert.equal(billingForm({ ...nulls, amountCents: 0 }).amount, "0,00")
+    assert.equal(billingForm({ ...nulls, amountCents: 123456789 }).amount, "1.234.567,89")
+    assert.equal(billingForm({ ...nulls, platformFeeRate: 0 }).feePercent, "0")
+    assert.equal(billingForm({ ...nulls, platformFeeRate: 1 }).feePercent, "100")
+    assert.equal(billingForm({ ...nulls, platformFeeRate: 0.000001 }).feePercent, "0,0001")
+  })
+
+  it('"1.234,56" vira 123456 centavos e "10,5" vira 0.105', () => {
+    assert.deepEqual(parseBillingForm(form, BILLING.cnpj), { input: BILLING, invalid: [] })
+  })
+
+  it("valor com ponto de milhar não vira centavos; formato ambíguo é recusado", () => {
+    const cents = (amount: string) => parseBillingForm({ ...form, amount }, BILLING.cnpj).input?.amountCents
+    assert.equal(cents("1.000"), 100000)
+    assert.equal(cents("1234,5"), 123450)
+    assert.equal(cents("0"), 0)
+    for (const amount of ["99.90", "1.23,45", "-1", "1e3", "10,555", "abc"]) assert.equal(cents(amount), undefined, amount)
+  })
+
+  it("percentual vai de 0 a 100 com até 4 casas", () => {
+    assert.equal(percentToRate("10.5"), 0.105)
+    assert.equal(percentToRate("0"), 0)
+    assert.equal(percentToRate("100"), 1)
+    assert.equal(percentToRate("0,0001"), 0.000001)
+    assert.equal(percentToRate("33,3333"), 0.333333)
+    for (const text of ["", "100,0001", "-1", "10,55555", "dez"]) assert.ok(Number.isNaN(percentToRate(text)), text)
+  })
+
+  it("faltando campos, nada é montado e cada um é marcado", () => {
+    assert.deepEqual(parseBillingForm(billingForm(), ""), { invalid: ["amountCents", "platformFeeRate", "billingStartsOn", "cnpj", "legalName", "billingEmail"] })
+    const bad = { ...form, billingStartsOn: "1999-12-31", legalName: "a".repeat(201), billingEmail: "financeiro" }
+    assert.deepEqual(parseBillingForm(bad, BILLING.cnpj), { invalid: ["billingStartsOn", "legalName", "billingEmail"] })
+  })
+
+  it("missingFields e field da API marcam os mesmos campos", async () => {
+    const cases: [unknown, string[]][] = [
+      [{ code: "billing_setup_incomplete", missingFields: ["amountCents", "legalName", "unknown"] }, ["amountCents", "legalName"]],
+      [{ code: "invalid_billing_setup", field: "platformFeeRate" }, ["platformFeeRate"]],
+      [{ code: "invalid_cnpj" }, ["cnpj"]],
+      [{ code: "billing_provider_rejected" }, []],
+    ]
+    for (const [body, expected] of cases) {
+      const { impl } = gateway([[/./, 400, body]])
+      const err = await adminApi.saveBillingSetup(ctx, LEAD, BILLING, impl).catch((e: unknown) => e)
+      assert.deepEqual(billingErrorFields(err), expected)
+    }
+  })
+
+  it("as recusas da cobrança têm mensagem", () => {
+    for (const code of ["billing_setup_required", "billing_setup_incomplete", "invalid_billing_setup", "invalid_billing_profile", "billing_provider_rejected"]) {
+      assert.ok(ADMIN_ERRORS[code], code)
+    }
+  })
+
+  it("completo: PUT billing-setup, depois POST release, depois recarrega", async () => {
+    const { calls, impl } = gateway([[/./, 200, {}]])
+    await decideBrandLead(ctx, LEAD, release, impl)
+    assert.deepEqual(run(calls), [`PUT ${SETUP}`, `POST /v1/identity/admin/brands/${LEAD}/release`, `GET /v1/identity/admin/brand-leads/${LEAD}`])
+    assert.deepEqual(calls[0].body, BILLING)
+    assert.deepEqual(calls[1].body, { plan: "pro" })
+  })
+
+  it("a configuração falhou: a liberação não é chamada", async () => {
+    const { calls, impl } = gateway([[/./, 502, { code: "billing_provider_rejected" }]])
+    await assert.rejects(decideBrandLead(ctx, LEAD, release, impl))
+    assert.deepEqual(run(calls), [`PUT ${SETUP}`])
+  })
+
+  it("billing_setup_required logo após salvar: tenta de novo até o aviso chegar", async () => {
+    const { calls, f, waits, wait } = pending(2)
+    await decideBrandLead(ctx, LEAD, release, f, wait)
+    assert.deepEqual(waits, RELEASE_RETRY_DELAYS_MS.slice(0, 2))
+    assert.equal(calls.filter((c) => c.path.endsWith("/release")).length, 3)
+    assert.equal(calls.filter((c) => c.method === "PUT").length, 1)
+  })
+
+  it("persistindo, desiste depois de alguns segundos e pede para repetir", async () => {
+    const { calls, f, waits, wait } = pending(100)
+    const err = await decideBrandLead(ctx, LEAD, release, f, wait).catch((e: unknown) => e)
+    assert.deepEqual(waits, RELEASE_RETRY_DELAYS_MS)
+    assert.equal(calls.filter((c) => c.path.endsWith("/release")).length, RELEASE_RETRY_DELAYS_MS.length + 1)
+    assert.match(adminErrorMessage(err) ?? "", /de novo/)
+    const total = RELEASE_RETRY_DELAYS_MS.reduce((a, b) => a + b, 0)
+    assert.ok(total >= 3000 && total <= 15000, String(total))
+  })
+
+  it("outra recusa na liberação não repete", async () => {
+    const { calls, impl } = gateway([
+      [/^PUT /, 200, {}],
+      [/^POST /, 409, { code: "brand_already_released" }],
+    ])
+    await assert.rejects(decideBrandLead(ctx, LEAD, release, impl, async () => assert.fail("não espera")))
+    assert.equal(calls.length, 2)
   })
 })
 
