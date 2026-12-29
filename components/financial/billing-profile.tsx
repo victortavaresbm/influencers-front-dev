@@ -19,7 +19,9 @@ export function BillingProfileCard() {
   // undefined while loading; null when the Platform has not configured it.
   const [profile, setProfile] = useState<BillingProfile | null | undefined>(undefined)
   const [form, setForm] = useState({ legalName: "", billingEmail: "" })
-  const [error, setError] = useState<string | null>(null)
+  // The error itself, translated on render: the read must not depend on the
+  // language, or changing it would read again over what was typed.
+  const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -30,13 +32,13 @@ export function BillingProfileCard() {
         setProfile(stored)
         if (stored) setForm({ legalName: stored.legalName, billingEmail: stored.billingEmail })
       })
-      .catch((err: unknown) => current && setError(errorMessage(err)))
+      .catch((err: unknown) => current && setError(err))
     return () => {
       current = false
     }
-  }, [request, errorMessage])
+  }, [request])
 
-  const alert = error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+  const alert = error !== null && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{errorMessage(error)}</p>
   if (profile === undefined) return alert || <p className="text-sm text-zinc-500">{t("billing.loading")}</p>
   if (profile === null) return <p className="text-sm text-zinc-500">{t("api.error.billingProfileRequired")}</p>
 
@@ -54,7 +56,7 @@ export function BillingProfileCard() {
       // Unconfirmed, the notice below asks to save again instead.
       if (stored.state === "synced") toast.add({ type: "success", title: t("billing.profile.saved") })
     } catch (err) {
-      setError(errorMessage(err))
+      setError(err)
     } finally {
       setBusy(false)
     }
@@ -73,11 +75,11 @@ export function BillingProfileCard() {
         </div>
         <div className="space-y-1">
           <Label htmlFor="billing-legal-name">{t("billing.profile.legalName")}</Label>
-          <Input id="billing-legal-name" required maxLength={LEGAL_NAME_MAX} value={form.legalName} onChange={(e) => change({ legalName: e.target.value })} />
+          <Input id="billing-legal-name" required readOnly={busy} maxLength={LEGAL_NAME_MAX} value={form.legalName} onChange={(e) => change({ legalName: e.target.value })} />
         </div>
         <div className="space-y-1">
           <Label htmlFor="billing-email">{t("billing.profile.email")}</Label>
-          <Input id="billing-email" type="email" required value={form.billingEmail} onChange={(e) => change({ billingEmail: e.target.value })} />
+          <Input id="billing-email" type="email" required readOnly={busy} value={form.billingEmail} onChange={(e) => change({ billingEmail: e.target.value })} />
         </div>
         {alert}
         <Button type="submit" size="sm" disabled={busy}>{t("billing.profile.save")}</Button>
