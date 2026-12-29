@@ -35,6 +35,7 @@ export const ADMIN_ERRORS: Record<string, string> = {
   billing_provider_rejected: "O Asaas recusou os dados de cobrança. Nada foi salvo: confira e tente de novo.",
   invalid_cursor: "A lista de leads mudou de página. Recarregue a lista.",
   invalid_query: "Filtro inválido na lista de leads.",
+  invalid_closing_page: "A lista de Fechamentos não foi aceita. Recarregue a lista.",
   closing_not_found: "Fechamento não encontrado.",
   closing_not_approved: "O Fechamento não está mais aprovado.",
   invoice_invalid_type: "Arquivo inválido: envie a nota em PDF ou XML.",

@@ -190,6 +190,10 @@ describe("launchCharge", () => {
     assert.match(chargeErrorMessage(new ApiError(502, "billing_provider_rejected")) ?? "", /segue aprovado/)
   })
 
+  it("traduz a página de Fechamentos recusada", () => {
+    assert.ok(chargeErrorMessage(new ApiError(400, "invalid_closing_page")))
+  })
+
   it("diz que a cobrança segue aguardando quando a repetição é recusada", () => {
     assert.match(chargeErrorMessage(new ApiError(502, "billing_provider_rejected"), true) ?? "", /segue aguardando confirmação/)
   })

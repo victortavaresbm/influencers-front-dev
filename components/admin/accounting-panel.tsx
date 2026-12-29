@@ -29,6 +29,8 @@ export function AccountingPanel() {
   const [rows, setRows] = useState<AdminClosing[]>([])
   const [nextCursor, setNextCursor] = useState<string>()
   const [loading, setLoading] = useState(true)
+  // The last page asked for did not come: an empty table says nothing.
+  const [failed, setFailed] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
   // A call of the open Fechamento is running: closing it would allow a second one.
   const [busy, setBusy] = useState(false)
@@ -53,6 +55,7 @@ export function AccountingPanel() {
   const land = useCallback((request: number, append: boolean, page: Awaited<ReturnType<typeof fetchPage>>) => {
     if (request !== latest.current) return
     setLoading(false)
+    setFailed(!page)
     if (!page) return
     if (!append) setUnread([])
     setRows((current) => (append ? mergePage(current, page.closings) : page.closings))
@@ -127,6 +130,13 @@ export function AccountingPanel() {
 
       {loading && rows.length === 0 ? (
         <p className="text-sm text-zinc-500">Carregando…</p>
+      ) : rows.length === 0 && failed ? (
+        <div role="alert" className="space-y-2">
+          <p className="text-sm text-destructive">Não foi possível carregar os Fechamentos.</p>
+          <Button variant="outline" size="sm" onClick={() => load(state)}>
+            Tentar de novo
+          </Button>
+        </div>
       ) : rows.length === 0 ? (
         <p className="text-sm text-zinc-500">Nenhum Fechamento nesta situação.</p>
       ) : (
