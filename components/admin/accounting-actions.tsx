@@ -12,6 +12,7 @@ import {
   chargeDueOn,
   chargeErrorMessage,
   chargeStep,
+  fileRefused,
   launchCharge,
   mayHaveWritten,
   singleFlight,
@@ -27,28 +28,30 @@ import { formatCents } from "@/lib/sales/sales"
 export interface ClosingActionProps {
   closing: AdminClosing
   busy: boolean
+  // The last read of this Fechamento failed: what was written may be missing.
+  unread: boolean
   onBusy: (busy: boolean) => void
   onChange: (update: (closing: AdminClosing) => AdminClosing) => void
   onStale: () => Promise<void>
 }
 
 // Runs one call that writes: once at a time, holding the sheet open, and
-// reading the Fechamento again when it fails.
+// reading the Fechamento again when it fails, unless the file was refused.
 function useWrite({ onBusy, onStale }: ClosingActionProps, unknownOutcome: string) {
   const errorMessage = useAdminError()
   const [failure, setFailure] = useState("")
   const [once] = useState(() => singleFlight(async (write: () => Promise<void>) => write()))
 
-  const run = (write: () => Promise<void>) =>
+  const run = (write: () => Promise<void>, repeating = false) =>
     once(async () => {
       onBusy(true)
       setFailure("")
       try {
         await write()
       } catch (err) {
-        const message = chargeErrorMessage(err) ?? errorMessage(err)
+        const message = chargeErrorMessage(err, repeating) ?? errorMessage(err)
         setFailure(mayHaveWritten(err) ? `${message} ${unknownOutcome}` : message)
-        await onStale()
+        if (!fileRefused(err)) await onStale()
       } finally {
         onBusy(false)
       }
@@ -64,8 +67,29 @@ const Failure = ({ message }: { message: string }) =>
     </p>
   ) : null
 
+// Also for a write that lands after the screen gave up on it.
+export function RereadList({ busy, unread, onBusy, onStale }: ClosingActionProps) {
+  const reread = async () => {
+    onBusy(true)
+    try {
+      await onStale()
+    } finally {
+      onBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <Failure message={unread ? "A lista NÃO foi atualizada. Atualize antes de enviar outra nota." : ""} />
+      <Button variant="outline" size="sm" disabled={busy} onClick={() => void reread()}>
+        Atualizar lista
+      </Button>
+    </div>
+  )
+}
+
 export function AttachInvoice(props: ClosingActionProps) {
-  const { closing, busy, onChange } = props
+  const { closing, busy, unread, onChange } = props
   const { getToken } = useApi()
   const { run, failure } = useWrite(props, "Confira a lista antes de enviar de novo.")
 
@@ -85,7 +109,7 @@ export function AttachInvoice(props: ClosingActionProps) {
         id="closing-invoice"
         type="file"
         accept=".pdf,.xml,application/pdf,application/xml,text/xml"
-        disabled={busy}
+        disabled={busy || unread}
         onChange={(e) => {
           const file = e.target.files?.[0]
           // Cleared so choosing the same file again sends it again.
@@ -106,6 +130,7 @@ export function ChargeAction(props: ClosingActionProps) {
   // Set on opening and kept while the dialog animates out.
   const [dueOn, setDueOn] = useState("")
   const step = chargeStep(closing)
+  const repeating = step?.action === "repeat"
 
   const launch = () =>
     run(async () => {
@@ -120,7 +145,7 @@ export function ChargeAction(props: ClosingActionProps) {
       } finally {
         setConfirming(false)
       }
-    })
+    }, repeating)
 
   return (
     <div className="space-y-1.5">

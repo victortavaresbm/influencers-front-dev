@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "@/components/ui/toast"
 import { ClosingSheet } from "@/components/admin/accounting-detail"
 import { Section, useAdminAction, useAdminError } from "@/components/admin/admin-ui"
-import { CLOSING_STATES, closingStateParam, findAdminClosing, listAdminClosings, mergePage, type AdminClosing } from "@/lib/api/admin-billing"
+import { CLOSING_STATES, closingStateParam, listAdminClosings, mergePage, rereadClosing, type AdminClosing } from "@/lib/api/admin-billing"
 import { formatCnpj, monthLabel, type ClosingState } from "@/lib/api/billing"
 import { meContext } from "@/lib/api/client"
 import { formatCents } from "@/lib/sales/sales"
@@ -32,6 +32,8 @@ export function AccountingPanel() {
   const [openId, setOpenId] = useState<string | null>(null)
   // A call of the open Fechamento is running: closing it would allow a second one.
   const [busy, setBusy] = useState(false)
+  // Fechamentos whose read after a write failed.
+  const [unread, setUnread] = useState<string[]>([])
   // Only the latest request lands: a slow page never overwrites a newer filter.
   const latest = useRef(0)
 
@@ -52,6 +54,7 @@ export function AccountingPanel() {
     if (request !== latest.current) return
     setLoading(false)
     if (!page) return
+    if (!append) setUnread([])
     setRows((current) => (append ? mergePage(current, page.closings) : page.closings))
     setNextCursor(page.nextCursor)
   }, [])
@@ -79,17 +82,27 @@ export function AccountingPanel() {
   const change = (closingId: string, update: (closing: AdminClosing) => AdminClosing) =>
     setRows((current) => current.map((row) => (row.id === closingId ? update(row) : row)))
 
+  // A page asked for before a write would put the old Fechamento back: drop it.
+  const hold = (writing: boolean) => {
+    if (writing) {
+      latest.current++
+      setLoading(false)
+    }
+    setBusy(writing)
+  }
+
   // Reads the Fechamento again after a call whose effect the screen does not know.
   const reread = async (closingId: string) => {
-    try {
-      const found = await findAdminClosing(await meContext(getToken), state, closingId)
-      if (found) return change(closingId, () => found)
-      toast.add({ type: "info", title: "O Fechamento mudou de situação: troque o filtro para vê-lo." })
-      setRows((current) => current.filter((row) => row.id !== closingId))
-      setOpenId(null)
-    } catch (err) {
-      toast.add({ type: "error", title: errorMessage(err) })
+    const result = await rereadClosing(() => meContext(getToken), state, closingId)
+    setUnread((current) => [...current.filter((id) => id !== closingId), ...(result.status === "failed" ? [closingId] : [])])
+    if (result.status === "found") return change(closingId, () => result.closing)
+    if (result.status === "failed") {
+      toast.add({ type: "error", title: errorMessage(result.error) })
+      return
     }
+    toast.add({ type: "info", title: "O Fechamento mudou de situação: troque o filtro para vê-lo." })
+    setRows((current) => current.filter((row) => row.id !== closingId))
+    setOpenId(null)
   }
 
   return (
@@ -163,7 +176,8 @@ export function AccountingPanel() {
               key={opened.id}
               closing={opened}
               busy={busy}
-              onBusy={setBusy}
+              unread={unread.includes(opened.id)}
+              onBusy={hold}
               onChange={(update) => change(opened.id, update)}
               onStale={() => reread(opened.id)}
             />

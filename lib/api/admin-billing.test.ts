@@ -8,6 +8,8 @@ import {
   chargeStep,
   closingStateParam,
   downloadInvoice,
+  fileRefused,
+  rereadClosing,
   findAdminClosing,
   launchCharge,
   listAdminClosings,
@@ -143,6 +145,36 @@ describe("attachInvoice", () => {
   })
 })
 
+describe("rereadClosing", () => {
+  const connect = async () => ctx
+  const page = (row: AdminClosing) => gateway(200, { closings: [row] }).impl
+
+  it("avisa que a leitura falhou em vez de engolir o erro", async () => {
+    const result = await rereadClosing(connect, "approved", "c1", gateway(503, {}).impl)
+    assert.equal(result.status, "failed")
+    const offline = await rereadClosing(async () => Promise.reject(new Error("sem sessão")), "approved", "c1")
+    assert.equal(offline.status, "failed")
+  })
+
+  it("acha só na leitura seguinte a nota que gravou depois", async () => {
+    const early = await rereadClosing(connect, "approved", "c1", page(closing("c1")))
+    assert.deepEqual(early.status === "found" && early.closing.invoices, [])
+    const later = await rereadClosing(connect, "approved", "c1", page(invoiced()))
+    assert.deepEqual(later.status === "found" && later.closing.invoices, [invoice])
+  })
+
+  it("diz quando o Fechamento saiu do filtro", async () => {
+    assert.equal((await rereadClosing(connect, "approved", "c2", page(closing("c1")))).status, "gone")
+  })
+
+  it("não relê depois de um arquivo recusado", () => {
+    assert.equal(fileRefused(new ApiError(400, "invoice_invalid_type")), true)
+    assert.equal(fileRefused(new ApiError(413, "body_too_large")), true)
+    assert.equal(fileRefused(new ApiError(409, "closing_not_approved")), false)
+    assert.equal(fileRefused(new ApiError(0, "network_error")), false)
+  })
+})
+
 describe("launchCharge", () => {
   it("lança a cobrança do Fechamento sem corpo", async () => {
     const { calls, impl } = gateway(200, { ...charge("open"), closingId: "c1", revision: 1 })
@@ -156,6 +188,10 @@ describe("launchCharge", () => {
 
   it("diz que o Fechamento segue aprovado quando o Asaas recusa a cobrança", () => {
     assert.match(chargeErrorMessage(new ApiError(502, "billing_provider_rejected")) ?? "", /segue aprovado/)
+  })
+
+  it("diz que a cobrança segue aguardando quando a repetição é recusada", () => {
+    assert.match(chargeErrorMessage(new ApiError(502, "billing_provider_rejected"), true) ?? "", /segue aguardando confirmação/)
   })
 
   it("traduz as demais recusas do lançamento", () => {

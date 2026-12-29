@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button"
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
-import { AttachInvoice, ChargeAction, type ClosingActionProps } from "@/components/admin/accounting-actions"
+import { AttachInvoice, ChargeAction, RereadList, type ClosingActionProps } from "@/components/admin/accounting-actions"
 import { formatDate, useAdminError } from "@/components/admin/admin-ui"
 import { LineDescription, lineSections, useCreatorNames } from "@/components/financial/closing-detail"
 import { downloadInvoice, type AdminChargeState, type AdminInvoice } from "@/lib/api/admin-billing"
@@ -119,6 +119,7 @@ export function ClosingSheet(props: ClosingActionProps) {
               </li>
             ))}
           </ul>
+          <RereadList {...props} />
           <AttachInvoice {...props} />
         </section>
 

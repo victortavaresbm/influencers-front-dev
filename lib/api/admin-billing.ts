@@ -91,6 +91,24 @@ export async function findAdminClosing(ctx: ApiContext, state: ClosingState, clo
   } while (cursor)
 }
 
+export type Reread = { status: "found"; closing: AdminClosing } | { status: "gone" } | { status: "failed"; error: unknown }
+
+// Reads one Fechamento again after a write. "gone" left the filter; "failed"
+// means what is on the screen may miss the write.
+export async function rereadClosing(
+  connect: () => Promise<ApiContext>,
+  state: ClosingState,
+  closingId: string,
+  f: Fetch = fetch
+): Promise<Reread> {
+  try {
+    const closing = await findAdminClosing(await connect(), state, closingId, f)
+    return closing ? { status: "found", closing } : { status: "gone" }
+  } catch (error) {
+    return { status: "failed", error }
+  }
+}
+
 // The body is the file itself. Not idempotent: sending twice attaches twice.
 export function attachInvoice(ctx: ApiContext, closingId: string, file: Blob, f: Fetch = fetch) {
   return apiFetch<AdminInvoice>(ctx, "POST", invoicesPath(closingId), file, f)
@@ -108,9 +126,17 @@ export function mayHaveWritten(err: unknown) {
   return !(err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408)
 }
 
-export function chargeErrorMessage(err: unknown) {
+// The file itself was refused: nothing changed, so there is nothing to read again.
+export function fileRefused(err: unknown) {
+  return err instanceof ApiError && (err.status === 400 || err.status === 413)
+}
+
+// A refused repeat leaves the charge as it was, pending_confirmation.
+export function chargeErrorMessage(err: unknown, repeating = false) {
   if (err instanceof ApiError && err.code === "billing_provider_rejected") {
-    return "O Asaas recusou a cobrança. O Fechamento segue aprovado."
+    return repeating
+      ? "O Asaas recusou a nova tentativa. A cobrança segue aguardando confirmação."
+      : "O Asaas recusou a cobrança. O Fechamento segue aprovado."
   }
   return adminErrorMessage(err)
 }
