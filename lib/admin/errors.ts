@@ -31,7 +31,7 @@ export const ADMIN_ERRORS: Record<string, string> = {
   billing_setup_incomplete: "Faltam dados da cobrança. Preencha os campos marcados.",
   invalid_billing_setup: "Valor, percentual ou início da cobrança fora do permitido.",
   invalid_billing_profile: "Razão social longa demais ou e-mail de cobrança inválido.",
-  billing_provider_rejected: "O Asaas recusou os dados de cobrança. Nada foi salvo: confira e tente de novo.",
+  billing_provider_rejected: "O Asaas recusou os dados de cobrança, e a cobrança não foi salva: confira e tente de novo.",
   invalid_cursor: "A lista de leads mudou de página. Recarregue a lista.",
   invalid_query: "Filtro inválido na lista de leads.",
   route_not_found: "O gateway não conhece essa rota neste ambiente.",

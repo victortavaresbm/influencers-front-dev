@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { toast } from "@/components/ui/toast"
 import { adminErrorMessage } from "@/lib/admin/errors"
-import { ADMIN_BRAND_SEARCH_MAX, adminApi, type AdminBrandItem, type AdminBrandPage, type LeadStatus } from "@/lib/api/admin"
+import { ADMIN_BRAND_SEARCH_MAX, adminApi, type AdminBrandItem, type AdminBrandPage, type BrandStatus } from "@/lib/api/admin"
 import { meContext, type ApiContext } from "@/lib/api/client"
 import { apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
@@ -119,8 +119,8 @@ export function BrandSelect({ value, onChange }: { value: string; onChange: (id:
   const pick = (id: string) => {
     const brand = page.brands.find((b) => b.id === id)
     if (brand) {
-      const { name, address, plan, modules, suspended } = brand
-      saveBrand({ id, name, address, plan, modules, suspended, ownerEmail: registry.find((b) => b.id === id)?.ownerEmail ?? "" })
+      const { name, address, plan, modules, suspended, leadStatus } = brand
+      saveBrand({ id, name, address, plan, modules, suspended, leadStatus, ownerEmail: registry.find((b) => b.id === id)?.ownerEmail ?? "" })
     }
     onChange(id)
   }
@@ -157,11 +157,12 @@ export function BrandSelect({ value, onChange }: { value: string; onChange: (id:
   )
 }
 
-export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
+export const LEAD_STATUS_LABELS: Record<BrandStatus, string> = {
   lead: "Lead",
   demo_requested: "Demo pedida",
   released: "Liberada",
   not_released: "Não liberada",
+  awaiting_release: "Aguardando liberação",
 }
 
 // "11222333000181" → "11.222.333/0001-81"

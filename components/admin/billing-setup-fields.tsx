@@ -52,10 +52,12 @@ export function BillingSetupFields({
   cnpj,
   invalid,
   onChange,
+  onCnpjChange,
 }: {
   billing: ReturnType<typeof useBillingSetup>
   cnpj: string
   invalid: BillingField[]
+  onCnpjChange: (value: string) => void
   // `marked` is the request field this input answers for.
   onChange: (field: keyof BillingForm, value: string, marked: BillingField) => void
 }) {
@@ -83,7 +85,15 @@ export function BillingSetupFields({
       <Field id="billing-amount" label="Assinatura mensal (R$)" inputMode="decimal" placeholder="1.234,56" {...bind("amount", "amountCents")} />
       <Field id="billing-fee" label="Taxa da Plataforma (%)" inputMode="decimal" placeholder="10,5" {...bind("feePercent", "platformFeeRate")} />
       <Field id="billing-start" label="Início da cobrança" type="date" min="2000-01-01" max="2100-12-31" {...bind("billingStartsOn", "billingStartsOn")} />
-      <Field id="billing-cnpj" label="CNPJ" hint="Vem do cadastro." readOnly invalid={invalid.includes("cnpj")} value={formatCnpj(cnpj)} />
+      <Field
+        id="billing-cnpj"
+        label="CNPJ"
+        hint="Vem do cadastro. Mudar aqui corrige o cadastro e a cobrança."
+        maxLength={18}
+        invalid={invalid.includes("cnpj")}
+        value={formatCnpj(cnpj)}
+        onChange={(e) => onCnpjChange(e.target.value)}
+      />
       <Field id="billing-legal-name" label="Razão social" maxLength={LEGAL_NAME_MAX} {...bind("legalName", "legalName")} />
       <Field id="billing-email" label="E-mail de cobrança" type="email" {...bind("billingEmail", "billingEmail")} />
       {invalid.length > 0 && <p className="text-xs text-destructive">Preencha ou corrija os campos marcados.</p>}
