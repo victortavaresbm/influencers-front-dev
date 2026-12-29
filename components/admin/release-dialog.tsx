@@ -100,7 +100,7 @@ export function ReleaseDialog<T>({
     if (!parsed.input) return
     setBusy(true)
     setFailure("")
-    const { saved: done, onSaved } = releaseAttempt(saved)
+    const { saved: done, onSaved } = releaseAttempt(saved, parsed.input.cnpj, record.cnpj)
     try {
       const result = await release(await meContext(getToken), parsed.input, {
         plan,
@@ -116,7 +116,8 @@ export function ReleaseDialog<T>({
       setFailure(message)
       toast.add({ type: "error", title: message })
       setInvalid(billingErrorFields(err))
-      setSaved(done)
+      // Remembered even when this attempt sent another CNPJ.
+      setSaved({ ...done, cnpj: done.cnpj || Boolean(saved?.cnpj) })
       // The release may have gone through even so, and the CNPJ may have
       // changed: read the record again before any retry.
       try {

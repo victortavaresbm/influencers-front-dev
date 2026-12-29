@@ -122,12 +122,25 @@ describe("release of an unreleased Marca", () => {
 
     // Another CNPJ: the identity takes it, the finance refuses.
     const second = gateway([[/billing-setup$/, 502, { code: "billing_provider_rejected" }]])
-    const two = releaseAttempt(one.saved)
     const other = { ...BILLING, cnpj: "11444777000161" }
+    const two = releaseAttempt(one.saved, other.cnpj, BILLING.cnpj)
     await assert.rejects(configureAndRelease(ctx, MARCA, other, { plan: "", savedCnpj: BILLING.cnpj, onSaved: two.onSaved }, second.impl, wait))
     assert.deepEqual(two.saved, { cnpj: true, billing: false })
     assert.match(releasePending(two.saved, "erro."), /falta a cobrança no finance/)
     assert.deepEqual(one.saved, { cnpj: true, billing: true })
+  })
+
+  it("does not claim a CNPJ the identity refused as saved", async () => {
+    const other = { ...BILLING, cnpj: "11444777000161" }
+    const { impl } = gateway([[/cnpj$/, 409, { code: "cnpj_taken" }]])
+    const attempt = releaseAttempt({ cnpj: true, billing: false }, other.cnpj, BILLING.cnpj)
+    await assert.rejects(configureAndRelease(ctx, MARCA, other, { plan: "", savedCnpj: BILLING.cnpj, onSaved: attempt.onSaved }, impl, wait))
+    assert.deepEqual(attempt.saved, { cnpj: false, billing: false })
+    assert.equal(releasePending(attempt.saved, "erro."), "erro.")
+  })
+
+  it("still counts a CNPJ saved before when the same one is sent again", () => {
+    assert.deepEqual(releaseAttempt({ cnpj: true, billing: true }, BILLING.cnpj, BILLING.cnpj).saved, { cnpj: true, billing: false })
   })
 
   it("knows an unreleased Marca and names its refusals", () => {
