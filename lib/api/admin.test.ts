@@ -1,7 +1,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { ApiError, type ApiContext } from "./client"
-import { ADMIN_PROBE_BRAND, MEMBER_INVITATIONS, REFUSAL_REASON_MAX, RELEASE_RETRY_DELAYS_MS, adminApi, billingErrorFields, billingForm, brandProblems, parseBillingForm, percentToRate, decideBrandLead, isRefusalReason, joinFreeQuotas, leadSeals, probeAdmin, reaisToCents, toBrandAddress, type BrandLead, type BillingSetupInput } from "./admin"
+import { ADMIN_PROBE_BRAND, MEMBER_INVITATIONS, REFUSAL_REASON_MAX, RELEASE_RETRY_DELAYS_MS, adminApi, billingErrorFields, billingForm, brandProblems, parseBillingForm, percentToRate, decideBrandLead, isRefusalReason, joinFreeQuotas, leadSeals, probeAdmin, reaisToCents, toBrandAddress, parseSubscriptionForm, subscriptionFromSetup, type BillingSetup, type BrandLead, type BillingSetupInput } from "./admin"
 import { defaultSeed, runSeed } from "../admin/seed"
 import { ADMIN_ERRORS, adminErrorMessage } from "../admin/errors"
 
@@ -507,5 +507,56 @@ describe("base data", () => {
     assert.equal(steps[0].status, "exists")
     assert.ok(steps.slice(1).every((s) => s.status === "skipped"))
     assert.equal(calls.length, 1)
+  })
+})
+
+describe("Assinatura", () => {
+  const setup: BillingSetup = { ...BILLING, amountCents: 50000, configured: true, missingFields: [] }
+
+  it("reads value, fee and start from the billing setup, with no state it was not told", () => {
+    assert.deepEqual(subscriptionFromSetup(setup), { amountCents: 50000, platformFeeRate: 0.105, billingStartsOn: "2027-01-16" })
+  })
+
+  it("reads whether it is active or ended, and the last day billed", () => {
+    const ended = subscriptionFromSetup({ ...setup, state: "ended", endedOn: "2027-03-20" })
+    assert.deepEqual([ended?.state, ended?.endedOn], ["ended", "2027-03-20"])
+    const active = subscriptionFromSetup({ ...setup, state: "active", endedOn: null })
+    assert.deepEqual([active?.state, active?.endedOn], ["active", null])
+  })
+
+  it("keeps a free Assinatura", () => {
+    assert.equal(subscriptionFromSetup({ ...setup, amountCents: 0 })?.amountCents, 0)
+  })
+
+  it("is absent on a Marca that never had one", () => {
+    const empty: BillingSetup = { configured: false, missingFields: ["amountCents"], amountCents: null, platformFeeRate: null, billingStartsOn: null, cnpj: null, legalName: null, billingEmail: null }
+    assert.equal(subscriptionFromSetup(empty), null)
+  })
+
+  it("changes only value and fee, without X-Marca-Id", async () => {
+    const { calls, impl } = gateway([[/./, 200, { state: "active", amountCents: 70000 }]])
+    const changed = await adminApi.changeSubscription(ctx, MARCA, { amountCents: 70000, platformFeeRate: 0.105 }, impl)
+    assert.equal(changed.amountCents, 70000)
+    assert.deepEqual([calls[0].method, calls[0].path], ["PUT", `/v1/finance/admin/brands/${MARCA}/subscription`])
+    assert.deepEqual(calls[0].body, { amountCents: 70000, platformFeeRate: 0.105 })
+    assert.equal(calls[0].headers["X-Marca-Id"], undefined)
+  })
+
+  it("ends on the last billed day", async () => {
+    const { calls, impl } = gateway([[/./, 200, { state: "ended", endedOn: "2027-03-20" }]])
+    assert.equal((await adminApi.endSubscription(ctx, MARCA, "2027-03-20", impl)).endedOn, "2027-03-20")
+    assert.deepEqual([calls[0].method, calls[0].path], ["POST", `/v1/finance/admin/brands/${MARCA}/subscription/end`])
+    assert.deepEqual(calls[0].body, { endedOn: "2027-03-20" })
+  })
+
+  it("parses the new values, or marks what is wrong", () => {
+    assert.deepEqual(parseSubscriptionForm({ amount: "700", feePercent: "10,5" }), { input: { amountCents: 70000, platformFeeRate: 0.105 }, invalid: [] })
+    assert.deepEqual(parseSubscriptionForm({ amount: "99.90", feePercent: "101" }), { invalid: ["amountCents", "platformFeeRate"] })
+  })
+
+  it("has a message for every refusal", () => {
+    for (const code of ["subscription_not_found", "subscription_not_active", "invalid_end_date"]) {
+      assert.ok(adminErrorMessage(new ApiError(400, code)), code)
+    }
   })
 })

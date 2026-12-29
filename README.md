@@ -41,7 +41,7 @@ Uma conta Admin da plataforma entra direto em `/admin` (e acha o atalho no menu 
 
 - **Dados de base**: num clique, publica os termos, define preço de ação, cria planos e pacotes de moedas e uma Marca de desenvolvimento com todos os Módulos e moedas de cortesia. Rodar de novo não quebra: o que já existe aparece como "Já existia".
 - **Contas**: cria usuários no Clerk (e-mail verificado, com senha) por `POST /api/admin/accounts`. Exige `CLERK_SECRET_KEY`.
-- **Marcas**, **Permissões** (Plano, Módulos, convite de Dono/Gestor, suspensão, teto de descoberta), **Termos**, **Planos e moedas**, **Assessorias e Creators** (correção de CPF).
+- **Marcas**, **Permissões** (Plano, Módulos, convite de Dono/Gestor, suspensão, teto de descoberta, alteração e encerramento da Assinatura), **Termos**, **Planos e moedas**, **Assessorias e Creators** (correção de CPF).
 
 Como o app sabe quem é Admin: não existe rota "sou Admin?". Após o login, o app pede a prévia de Plano de uma Marca inexistente (`GET /v1/identity/admin/brands/0000…/plan/preview`). O gateway só deixa um Admin chegar ao identity, que responde `404 brand_not_found`; os demais recebem `403 admin_required`. Rotas `admin` exigem segundo fator: sem autenticador, o painel avisa.
 

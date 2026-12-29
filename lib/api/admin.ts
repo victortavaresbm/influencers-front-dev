@@ -284,6 +284,10 @@ export interface BillingSetupInput {
 export type BillingSetup = { [K in keyof BillingSetupInput]: BillingSetupInput[K] | null } & {
   configured: boolean
   missingFields: BillingField[]
+  // Where the Assinatura is, null without one; absent on an older finance.
+  state?: Subscription["state"] | null
+  // The last day billed, set only while ended.
+  endedOn?: string | null
 }
 
 // What the Admin types about the billing. The CNPJ is apart: the release window
@@ -297,6 +301,24 @@ export interface BillingForm {
 }
 
 export const LEGAL_NAME_MAX = 200
+
+// The Assinatura as the finance answers a change or an end. It is "configured"
+// until the release starts it.
+export interface Subscription {
+  subscriptionId: string
+  state: "configured" | "active" | "ended"
+  amountCents: number
+  platformFeeRate: number
+  billingStartsOn: string
+  // The last day billed; null while it goes on.
+  endedOn: string | null
+}
+
+export type SubscriptionValues = Pick<Subscription, "amountCents" | "platformFeeRate">
+
+// What the screen shows of an Assinatura, from the billing setup or from the
+// answer of a change or an end.
+export type SubscriptionSnapshot = SubscriptionValues & Pick<Subscription, "billingStartsOn"> & Partial<Pick<Subscription, "state" | "endedOn">>
 
 // The finance's event reaches the identity a moment after the save.
 export const RELEASE_RETRY_DELAYS_MS = [500, 1000, 2000, 3000]
@@ -344,6 +366,8 @@ export const adminPaths = {
   freeQuotas: (marcaIds: string[]) => `/v1/social-listening/admin/free-quotas?marcaIds=${marcaIds.map(enc).join(",")}`,
   discoveryLimit: (brandId: string) => `/v1/social-listening/admin/marcas/${enc(brandId)}/discovery-limit`,
   billingSetup: (brandId: string) => `${FINANCE}/brands/${enc(brandId)}/billing-setup`,
+  subscription: (brandId: string) => `${FINANCE}/brands/${enc(brandId)}/subscription`,
+  subscriptionEnd: (brandId: string) => `${FINANCE}/brands/${enc(brandId)}/subscription/end`,
   coinPrice: (action: string) => `${FINANCE}/coin-prices/${enc(action)}`,
   coinOffers: (kind: CoinOfferKind) => `${FINANCE}/coin-${kind}s`,
   coinOffer: (kind: CoinOfferKind, offerId: string) => `${FINANCE}/coin-${kind}s/${enc(offerId)}`,
@@ -416,6 +440,10 @@ export const adminApi = {
     apiFetch<BillingSetup>(global(ctx), "GET", adminPaths.billingSetup(brandId), undefined, f),
   saveBillingSetup: (ctx: ApiContext, brandId: string, input: BillingSetupInput, f: Fetch = fetch) =>
     apiFetch<BillingSetup>(global(ctx), "PUT", adminPaths.billingSetup(brandId), input, f),
+  changeSubscription: (ctx: ApiContext, brandId: string, values: SubscriptionValues, f: Fetch = fetch) =>
+    apiFetch<Subscription>(global(ctx), "PUT", adminPaths.subscription(brandId), values, f),
+  endSubscription: (ctx: ApiContext, brandId: string, endedOn: string, f: Fetch = fetch) =>
+    apiFetch<Subscription>(global(ctx), "POST", adminPaths.subscriptionEnd(brandId), { endedOn }, f),
   refuseBrand: (ctx: ApiContext, brandId: string, reason: string, f: Fetch = fetch) =>
     apiFetch<BrandRefusal>(global(ctx), "POST", adminPaths.refuse(brandId), { reason: reason.trim() }, f),
   listFreeQuotas: async (ctx: ApiContext, marcaIds: string[], f: Fetch = fetch) => {
@@ -613,7 +641,7 @@ function subscriptionCents(value: string) {
   return /^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(text) ? reaisToCents(text.replace(/\./g, "")) : NaN
 }
 
-function centsToReais(cents: number) {
+export function centsToReais(cents: number) {
   const digits = String(cents).padStart(3, "0")
   return `${digits.slice(0, -2).replace(/\B(?=(\d{3})+$)/g, ".")},${digits.slice(-2)}`
 }
@@ -628,7 +656,7 @@ export function percentToRate(value: string) {
 }
 
 // 0.105 → "10,5"
-function rateToPercent(rate: number) {
+export function rateToPercent(rate: number) {
   const digits = rate.toFixed(6).replace(".", "")
   const decimals = digits.slice(3).replace(/0+$/, "")
   return `${Number(digits.slice(0, 3))}${decimals && `,${decimals}`}`
@@ -642,6 +670,21 @@ export function billingForm(setup?: BillingSetup): BillingForm {
     legalName: setup?.legalName ?? "",
     billingEmail: setup?.billingEmail ?? "",
   }
+}
+
+// null when the Marca has no Assinatura: the finance holds no price for it.
+export function subscriptionFromSetup({ amountCents, platformFeeRate, billingStartsOn, state, endedOn }: BillingSetup): SubscriptionSnapshot | null {
+  if (amountCents == null || platformFeeRate == null || billingStartsOn == null) return null
+  return { amountCents, platformFeeRate, billingStartsOn, ...(state && { state, endedOn }) }
+}
+
+// The new price and Taxa of an Assinatura, typed as in the billing setup.
+export function parseSubscriptionForm(form: Pick<BillingForm, "amount" | "feePercent">): { input?: SubscriptionValues; invalid: BillingField[] } {
+  const input: SubscriptionValues = { amountCents: subscriptionCents(form.amount), platformFeeRate: percentToRate(form.feePercent) }
+  const invalid: BillingField[] = []
+  if (!Number.isSafeInteger(input.amountCents)) invalid.push("amountCents")
+  if (Number.isNaN(input.platformFeeRate)) invalid.push("platformFeeRate")
+  return invalid.length ? { invalid } : { input, invalid }
 }
 
 // The request body, or the fields to mark when something is missing or invalid.
