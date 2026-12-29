@@ -147,6 +147,12 @@ export interface ChargeDetail extends ChargeSummary {
   referenceMonth: string
   // The Asaas page; only while the charge is open.
   paymentUrl?: string
+  // Days as YYYY-MM-DD. Null once it does not apply; absent from an older finance.
+  paidOn?: string | null
+  // dueOn + 15 while the charge can suspend the Marca: a forecast.
+  suspensionDueOn?: string | null
+  // Of the Marca, so it may come from another charge.
+  suspendedOn?: string | null
   lines: ClosingLine[]
   invoices: ChargeInvoice[]
 }
@@ -199,11 +205,29 @@ export function chargeNeedsReread({ charges, chosen, paying, detail }: ChargeRea
   return detail?.id === chosen ? detail.state !== state : paying === chosen
 }
 
+function brasiliaDay(instant: Date) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(instant)
+}
+
 // Whole days past the due day in Brasília; zero unless the charge is open.
-export function daysOverdue(charge: ChargeSummary, now = new Date()) {
+export function daysOverdue(charge: Pick<ChargeSummary, "state" | "dueOn">, now = new Date()) {
   if (charge.state !== "open") return 0
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(now)
+  const today = brasiliaDay(now)
   return Math.max(0, Math.round((Date.parse(today) - Date.parse(charge.dueOn)) / 86_400_000))
+}
+
+type ChargeDates = Pick<ChargeDetail, "state" | "dueOn" | "paidOn" | "suspensionDueOn" | "suspendedOn">
+
+// The one date to tell besides the due day: when it was paid or, once overdue,
+// what the delay leads to. A forecast already gone is not promised as future.
+export function chargeDateNote(charge: ChargeDates, now = new Date()) {
+  const note = (kind: "paidOn" | "suspendedOn" | "suspensionForecast" | "suspensionPast", date?: string | null) =>
+    date ? { kind, date } : null
+  if (charge.state === "paid") return note("paidOn", charge.paidOn)
+  if (daysOverdue(charge, now) === 0) return null
+  if (charge.suspendedOn) return note("suspendedOn", charge.suspendedOn)
+  const gone = (charge.suspensionDueOn ?? "") < brasiliaDay(now)
+  return note(gone ? "suspensionPast" : "suspensionForecast", charge.suspensionDueOn)
 }
 
 export function invoicePath(chargeId: string, invoiceId: string) {
