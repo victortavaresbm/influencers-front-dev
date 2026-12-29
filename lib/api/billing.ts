@@ -2,7 +2,7 @@
 // /v1/finance/marca/billing/closings). Values are in cents and every total and
 // Taxa comes from the server: the screen never adds them up. Pure, so it runs
 // under `node --test` without Next.
-import type { HttpMethod } from "./client"
+import { ApiError, type HttpMethod } from "./client"
 
 type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
 
@@ -79,4 +79,47 @@ export function monthLabel(month: string, locale: string) {
 // The end of the id: the start of a time-ordered id repeats among neighbors.
 export function creatorFallback(creatorId: string) {
   return `Creator ${creatorId.slice(-6)}`
+}
+
+export interface AdjustmentInput {
+  creatorId: string
+  // Signed, never zero; negative abates.
+  amountCents: number
+  reason: string
+}
+
+export interface AdjustmentForm {
+  direction: "add" | "abate"
+  // Reais, as typed.
+  amount: string
+  reason: string
+}
+
+// Not idempotent: sending twice adjusts twice.
+export function adjustClosing(request: Request, closingId: string, input: AdjustmentInput) {
+  return request<ClosingDetail>("POST", `${CLOSINGS_PATH}/${encodeURIComponent(closingId)}/adjustments`, input)
+}
+
+export function approveClosing(request: Request, closingId: string) {
+  return request("POST", `${CLOSINGS_PATH}/${encodeURIComponent(closingId)}/approval`)
+}
+
+// "1.234,56", "1234,56" or "10.5"; NaN for anything that could be read two ways.
+function amountCents(value: string) {
+  const text = value.trim()
+  if (!/^((\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?|\d+\.\d{1,2})$/.test(text)) return NaN
+  return Math.round(Number(text.includes(",") || /\.\d{3}$/.test(text) ? text.replace(/\./g, "").replace(",", ".") : text) * 100)
+}
+
+export function adjustmentInput(creatorId: string, form: AdjustmentForm): { input?: AdjustmentInput; invalid?: "amount" | "reason" } {
+  const cents = amountCents(form.amount)
+  if (!(cents > 0) || !Number.isSafeInteger(cents)) return { invalid: "amount" }
+  const reason = form.reason.trim()
+  if (!reason) return { invalid: "reason" }
+  return { input: { creatorId, amountCents: form.direction === "abate" ? -cents : cents, reason } }
+}
+
+// A 4xx wrote nothing. Without an answer, or on a 5xx, the line may be there.
+export function adjustmentRefused(err: unknown) {
+  return err instanceof ApiError && err.status >= 400 && err.status < 500
 }
