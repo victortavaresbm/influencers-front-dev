@@ -6,6 +6,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { BrandSelect, Field, Section, useAdminAction } from "@/components/admin/admin-ui"
+import { SubscriptionSection } from "@/components/admin/subscription-section"
 import {
   MODULE_KEYS,
   SUSPENSION_REASONS,
@@ -35,7 +36,7 @@ function enabledModules(result: BrandModules) {
 }
 
 // What a Marca may do: its Plan and Modules, who acts in it and in which
-// role, whether it is suspended, and its discovery ceiling.
+// role, whether it is suspended, its discovery ceiling and its Assinatura.
 export function PermissionsPanel() {
   const brands = useAdminRegistry((s) => s.brands)
   const [brandId, setBrandId] = useState(brands[0]?.id ?? "")
@@ -54,6 +55,7 @@ export function PermissionsPanel() {
           <MembersSection brandId={brand.id} />
           <SuspensionSection brandId={brand.id} suspended={brand.suspended} />
           <DiscoverySection brandId={brand.id} />
+          <SubscriptionSection brandId={brand.id} />
         </div>
       ) : (
         <p className="text-sm text-zinc-500">Busque e escolha uma Marca.</p>
