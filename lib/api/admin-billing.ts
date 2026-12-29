@@ -3,7 +3,7 @@
 // server. The rows hold CNPJ and billing e-mail: keep them in the screen's
 // state only. Pure, so it runs under `node --test` without Next.
 import { adminErrorMessage } from "../admin/errors"
-import type { ClosingLine, ClosingState } from "./billing"
+import { adjustmentInput, type AdjustmentForm, type ClosingLine, type ClosingState } from "./billing"
 import { ApiError, apiDownload, apiFetch, type ApiContext } from "./client"
 
 type Fetch = typeof fetch
@@ -153,17 +153,39 @@ export interface ChargeStep {
 export function chargeStep(closing: AdminClosing): ChargeStep | null {
   // Also on a paid Fechamento: the finance then only looks the charge up.
   if (has(closing, "pending_confirmation")) return { action: "repeat" }
-  if (closing.state !== "approved" || has(closing, "open", "paid")) return null
+  if (closing.state !== "approved" || takesTheClosing(closing, "open", "paid")) return null
   if (has(closing, "cancelling")) return { action: "launch", blocked: "Há um cancelamento em curso: espere o Asaas confirmar." }
+  if (needsNewInvoice(closing)) {
+    return { action: "launch", blocked: "A cobrança anterior foi cancelada: anexe uma nota nova para lançar." }
+  }
   if (!closing.invoices.some((invoice) => invoice.revision === closing.revision)) {
     return { action: "launch", blocked: "Anexe a nota fiscal desta revisão para lançar." }
   }
   return { action: "launch" }
 }
 
+// Money that entered a charge of an earlier revision stays under attention and
+// no longer holds the returned Fechamento.
+const takesTheClosing = (closing: AdminClosing, ...states: AdminChargeState[]) =>
+  closing.charges.some(
+    (charge) => states.includes(charge.state) && !(charge.state === "paid" && charge.needsAttention && closing.revision > 1)
+  )
+
+// A charge id is a UUIDv7: its first 48 bits are when it was launched. 0 when it is not one.
+function launchedAt(chargeId: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-7/i.test(chargeId) ? parseInt(chargeId.replace(/-/g, "").slice(0, 12), 16) : 0
+}
+
+// A cancelled charge keeps the invoices attached before it was launched. The
+// read does not say which, so their time is compared; the API has the last word.
+export function needsNewInvoice(closing: AdminClosing) {
+  const used = Math.max(0, ...closing.charges.filter((charge) => charge.state === "cancelled").map((charge) => launchedAt(charge.id)))
+  return used > 0 && !closing.invoices.some((invoice) => invoice.revision === closing.revision && Date.parse(invoice.attachedAt) > used)
+}
+
 // A charge takes the invoices attached before it, so a later one would be left out.
 export function canAttachInvoice(closing: AdminClosing) {
-  return closing.state === "approved" && !has(closing, "pending_confirmation", "open", "paid")
+  return closing.state === "approved" && !takesTheClosing(closing, "pending_confirmation", "open", "paid")
 }
 
 const DAYS_TO_PAY = 5
@@ -199,4 +221,78 @@ export function withCharge(closing: AdminClosing, { id, amountCents, dueOn, stat
     ...closing,
     charges: known ? closing.charges.map((item) => (item.id === id ? charge : item)) : [...closing.charges, charge],
   }
+}
+
+// The one charge the accounting can cancel. A cancelling one is still payable
+// until Asaas confirms, and asking again is safe.
+export function cancellableCharge(closing: AdminClosing) {
+  return closing.charges.find((charge) => charge.state === "open" || charge.state === "cancelling")
+}
+
+// Before payment, and with nothing left to pay.
+export function canReturn(closing: AdminClosing) {
+  return closing.state === "approved" && closing.charges.every((charge) => charge.state === "cancelled" || (charge.state === "paid" && charge.needsAttention))
+}
+
+export const canCorrect = (closing: AdminClosing) => closing.state === "paid"
+
+const MAX_REASON_CHARS = 500
+
+// The finance counts code points.
+const tooLong = (reason: string) => [...reason].length > MAX_REASON_CHARS
+
+export function reasonInput(typed: string): { reason?: string; invalid?: string } {
+  const reason = typed.trim()
+  if (!reason) return { invalid: "Informe o motivo." }
+  if (tooLong(reason)) return { invalid: "O motivo passa de 500 caracteres." }
+  return { reason }
+}
+
+export function cancelCharge(ctx: ApiContext, chargeId: string, reason: string, f: Fetch = fetch) {
+  const path = `/v1/finance/admin/charges/${encodeURIComponent(chargeId)}/cancellation`
+  return apiFetch<LaunchedCharge>(ctx, "POST", path, { reason }, f)
+}
+
+export function cancelErrorMessage(err: unknown) {
+  if (err instanceof ApiError && err.code === "billing_provider_rejected") {
+    return "O Asaas não removeu a cobrança. Ela segue em cancelamento e ainda pode ser paga: repita o cancelamento depois."
+  }
+  return adminErrorMessage(err)
+}
+
+export function returnClosing(ctx: ApiContext, closingId: string, reason: string, f: Fetch = fetch) {
+  return apiFetch<AdminClosing>(ctx, "POST", `${ADMIN_CLOSINGS_PATH}/${encodeURIComponent(closingId)}/return`, { reason }, f)
+}
+
+export type CorrectionInput = ({ creatorId: string } | { subscription: true }) & { amountCents: number; reason: string }
+
+export interface Correction {
+  id: string
+  closingId: string
+  originMonth: string
+  // Absent on the Assinatura.
+  creatorId?: string
+  amountCents: number
+  reason: string
+}
+
+export const SUBSCRIPTION_TARGET = "subscription"
+
+export interface CorrectionForm extends AdjustmentForm {
+  // A Creator id, SUBSCRIPTION_TARGET, or nothing chosen yet.
+  target: string
+}
+
+export function correctionForm({ target, ...form }: CorrectionForm): { input?: CorrectionInput; invalid?: "target" | "amount" | "reason" } {
+  if (!target) return { invalid: "target" }
+  const { input, invalid } = adjustmentInput(target, form)
+  if (!input) return { invalid }
+  if (tooLong(input.reason)) return { invalid: "reason" }
+  const { amountCents, reason } = input
+  return { input: target === SUBSCRIPTION_TARGET ? { subscription: true, amountCents, reason } : { creatorId: target, amountCents, reason } }
+}
+
+// Not idempotent: sending twice records twice.
+export function recordCorrection(ctx: ApiContext, closingId: string, input: CorrectionInput, f: Fetch = fetch) {
+  return apiFetch<Correction>(ctx, "POST", `${ADMIN_CLOSINGS_PATH}/${encodeURIComponent(closingId)}/corrections`, input, f)
 }
