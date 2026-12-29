@@ -59,7 +59,9 @@ export function ClosingDetailCard({ closingId, onChanged }: { closingId: string;
     let current = true
     getClosing(request, closingId)
       .then((answer) => {
-        if (!current || !isClosingDetail(answer)) return
+        if (!current) return
+        // The summary means finance does not take this Usuário for the Dono.
+        if (!isClosingDetail(answer)) return setError(t("billing.forbidden"))
         setClosing(answer)
         setError(null)
         const ids = answer.lines.flatMap((line) => line.creatorId ?? [])
@@ -72,7 +74,7 @@ export function ClosingDetailCard({ closingId, onChanged }: { closingId: string;
     return () => {
       current = false
     }
-  }, [request, closingId, errorMessage, version])
+  }, [request, closingId, errorMessage, t, version])
 
   if (error) return <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
   if (!closing) return <p className="text-sm text-zinc-500">{t("billing.loading")}</p>
