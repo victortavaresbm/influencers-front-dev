@@ -1167,6 +1167,7 @@ const pt = {
   "payables.failed": "Não foi possível carregar os valores.",
   "payables.signIn": "Entre com conta real para ver os seus valores.",
   "payables.seeAll": "Ver detalhes",
+  "payables.payoutMissing": "Cadastre o PIX em Dados de recebimento.",
 
   "wizard.type": "Tipo",
   "wizard.typeHint": "O que você quer medir",
@@ -3455,6 +3456,7 @@ const en: Record<MessageKey, string> = {
   "payables.failed": "Could not load your amounts.",
   "payables.signIn": "Sign in with a real account to see your amounts.",
   "payables.seeAll": "See details",
+  "payables.payoutMissing": "Add your PIX key in payout details.",
 
   "wizard.type": "Type",
   "wizard.typeHint": "What you want to measure",
@@ -5741,6 +5743,7 @@ const es: Record<MessageKey, string> = {
   "payables.failed": "No fue posible cargar tus importes.",
   "payables.signIn": "Inicia sesión con una cuenta real para ver tus importes.",
   "payables.seeAll": "Ver detalles",
+  "payables.payoutMissing": "Registra tu clave PIX en los datos de cobro.",
 
   "wizard.type": "Tipo",
   "wizard.typeHint": "Qué quieres medir",

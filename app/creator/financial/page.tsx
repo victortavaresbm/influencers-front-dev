@@ -1,38 +1,27 @@
 "use client"
 
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
+import { PayablesList, PayablesOverview, useCreatorPayables } from "@/components/creator/payables"
 import { TopBar } from "@/components/layout/top-bar"
 import { useAuthStore } from "@/lib/stores/auth"
 import { creatorFor } from "@/lib/mock-data/creators"
 import { MEMBERSHIP_ROLE_HELP } from "@/lib/membership"
 import { membershipRoleOf, useMembershipStore } from "@/lib/stores/membership"
 import { CAMPAIGNS } from "@/lib/mock-data/campaigns"
-import { PAYMENT_ORDERS, type PaymentStatus } from "@/lib/mock-data/financial"
 import { useCreatorPayoutStore, type PixType, type PayoutAccount } from "@/lib/stores/creator-payout"
 import { useCreatorSalesStore } from "@/lib/stores/creator-sales"
-import { formatDateBR } from "@/lib/dates"
-import { ALL_PERIOD, anyDateInPeriod, dateInPeriod, type PeriodValue } from "@/lib/period"
+import { ALL_PERIOD, type PeriodValue } from "@/lib/period"
 import { useI18n } from "@/lib/i18n"
 import { toast } from "@/components/ui/toast"
 import { Card } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { PeriodFilter } from "@/components/ui/period-filter"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { AreaChart, BarChart, DonutChart, type CustomTooltipProps } from "@tremor/react"
-import { Paperclip, Wallet } from "lucide-react"
+import { AreaChart, BarChart, type CustomTooltipProps } from "@tremor/react"
 
 type Section = "overview" | "sales" | "payments" | "payout"
 
@@ -52,27 +41,6 @@ const PIX_TYPES: { value: PixType; label: string }[] = [
 ]
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
-
-const PAYMENT_STATUS: Record<PaymentStatus, { label: string; className: string }> = {
-  pendente: { label: "A receber", className: "bg-amber-100 text-amber-800" },
-  aprovado: { label: "Aprovado", className: "bg-sky-50 text-sky-800" },
-  pago: { label: "Recebido", className: "bg-emerald-50 text-emerald-700" },
-  cancelado: { label: "Cancelado", className: "bg-red-50 text-red-700" },
-}
-
-const PROCESSING_STATUS = { label: "Em processamento", className: "bg-violet-100 text-violet-700" }
-
-const SLICE_COLOR: Record<string, string> = {
-  Recebido: "emerald",
-  "A receber": "amber",
-  "Em processamento": "violet",
-}
-
-const SLICE_DOT: Record<string, string> = {
-  Recebido: "bg-emerald-500",
-  "A receber": "bg-amber-500",
-  "Em processamento": "bg-violet-500",
-}
 
 const chartClass =
   "h-56 text-xs [&_.recharts-cartesian-axis-tick_text]:fill-zinc-700 dark:[&_.recharts-cartesian-axis-tick_text]:fill-zinc-100 [&_.recharts-tooltip-cursor]:!fill-transparent"
@@ -140,17 +108,13 @@ export default function CreatorFinancialPage() {
   const roles = useMembershipStore((state) => state.roles)
   const affiliate = membershipRoleOf(creator.id, roles) === "affiliate"
   const account = useCreatorPayoutStore((state) => state.accounts[creator.id])
-  const withdrawals = useCreatorPayoutStore((state) => state.withdrawals)
   const saveAccount = useCreatorPayoutStore((state) => state.saveAccount)
-  const requestWithdrawal = useCreatorPayoutStore((state) => state.requestWithdrawal)
 
   const [period, setPeriod] = useState<PeriodValue>(ALL_PERIOD)
   const [section, setSection] = useState<Section>("overview")
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<PayoutAccount>(() => emptyDraft(creator.name))
-  const [withdrawOpen, setWithdrawOpen] = useState(false)
-  const [invoiceName, setInvoiceName] = useState<string | null>(null)
-  const fileRef = useRef<HTMLInputElement>(null)
+  const payables = useCreatorPayables()
 
   const commissionRate = creator.totalSales ? (creator.totalCommission ?? 0) / creator.totalSales : 0
   const sales = CAMPAIGNS.flatMap((campaign) => {
@@ -181,25 +145,8 @@ export default function CreatorFinancialPage() {
     }
   })
 
-  const requests = withdrawals.filter((item) => item.creatorId === creator.id)
-  const visibleRequests = requests.filter((item) => dateInPeriod(item.requestedAt, period))
-  const processingIds = new Set(requests.flatMap((item) => item.paymentIds))
-  const payments = PAYMENT_ORDERS
-    .filter((order) => order.creatorId === creator.id)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-  const visiblePayments = payments.filter((order) => anyDateInPeriod([order.dueDate, order.paidAt], period))
-  const available = payments.filter(
-    (order) => (order.status === "pendente" || order.status === "aprovado") && !processingIds.has(order.id)
-  )
-
   const salesTotal = salesWithLive.reduce((sum, item) => sum + item.revenue, 0)
   const commissionTotal = salesWithLive.reduce((sum, item) => sum + item.commission, 0)
-  const received = payments.filter((order) => order.status === "pago").reduce((sum, order) => sum + order.amount, 0)
-  const incoming = available.reduce((sum, order) => sum + order.amount, 0)
-  const processing = payments
-    .filter((order) => processingIds.has(order.id))
-    .reduce((sum, order) => sum + order.amount, 0)
-
   const monthly = [...sales.reduce((map, item) => {
     const bucket = monthBucket(item.date)
     if (!bucket) return map
@@ -230,24 +177,8 @@ export default function CreatorFinancialPage() {
     return map
   }, new Map<string, { Marca: string; Vendas: number; Comissão: number }>()).values()]
 
-  const slices = [
-    { name: "Recebido", value: received },
-    { name: "A receber", value: incoming },
-    { name: "Em processamento", value: processing },
-  ].filter((item) => item.value > 0)
-
   const payoutReady = Boolean(draft.pixKey.trim() && draft.holder.trim() && draft.document.trim())
   const showPayoutForm = !account || editing
-
-  useEffect(() => {
-    if (withdrawOpen) setInvoiceName(null)
-  }, [withdrawOpen])
-
-  const openWithdraw = () => {
-    if (!account || available.length === 0) return
-    setSection("payments")
-    setWithdrawOpen(true)
-  }
 
   const savePayout = (event: FormEvent) => {
     event.preventDefault()
@@ -266,37 +197,13 @@ export default function CreatorFinancialPage() {
     })
   }
 
-  const submitWithdraw = (event: FormEvent) => {
-    event.preventDefault()
-    if (!account || !invoiceName || available.length === 0) return
-    requestWithdrawal({
-      id: `wd-${Date.now()}`,
-      creatorId: creator.id,
-      paymentIds: available.map((order) => order.id),
-      amount: incoming,
-      invoiceName,
-      requestedAt: new Date().toISOString().slice(0, 10),
-    })
-    toast.add({
-      type: "success",
-      title: "Saque solicitado",
-      description: "A nota fiscal entrou em processamento e o valor segue para o PIX cadastrado.",
-    })
-    setWithdrawOpen(false)
-  }
-
   return (
     <div className="flex flex-1 flex-col">
       <TopBar
         title={t("pages.financial")}
         subtitle={affiliate ? MEMBERSHIP_ROLE_HELP.affiliate : "Vendas, comissão e o PIX para receber"}
         actions={
-          account ? (
-            <Button type="button" size="sm" disabled={available.length === 0} onClick={openWithdraw}>
-              <Wallet data-icon="inline-start" />
-              Solicitar saque
-            </Button>
-          ) : (
+          account ? undefined : (
             <Button type="button" size="sm" onClick={() => setSection("payout")}>
               Informar PIX
             </Button>
@@ -325,12 +232,10 @@ export default function CreatorFinancialPage() {
           </div>
 
           <TabsContent value="overview" className="mt-4 space-y-4">
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3">
                 {[
                   { label: "Vendas rastreadas", value: money(salesTotal) },
                   { label: "Comissão", value: money(commissionTotal) },
-                  { label: "Recebido", value: money(received) },
-                  { label: "A receber", value: money(incoming) },
                 ].map((item) => (
                   <Card key={item.label} className="p-4">
                     <p className="text-xl font-semibold text-zinc-900">{item.value}</p>
@@ -364,66 +269,33 @@ export default function CreatorFinancialPage() {
                 <p className="mt-1 text-sm text-zinc-600">
                   {account
                     ? `Repasse no PIX ${PIX_TYPES.find((item) => item.value === account.pixType)?.label ?? "PIX"} ${maskKey(account.pixKey)}, titular ${account.holder}.`
-                    : "Cadastre o PIX em Dados de recebimento. Sem a chave, o saque não é liberado."}
-                  {processing > 0 ? ` ${money(processing)} está em processamento com nota fiscal.` : ""}
+                    : t("payables.payoutMissing")}
                 </p>
               </Card>
 
-              <div className="grid gap-4 lg:grid-cols-5">
-                <Card className="p-4 lg:col-span-3">
-                  <h2 className="text-sm font-semibold text-zinc-900">Vendas e comissão</h2>
-                  <p className="mt-1 text-xs text-zinc-600">Por mês, com a taxa desta conta{commissionRate > 0 ? ` (${Math.round(commissionRate * 100)}%)` : ""}.</p>
-                  <span className="hidden fill-emerald-500 fill-sky-500 stroke-emerald-500 stroke-sky-500 text-emerald-500 text-sky-500 fill-amber-500 fill-violet-500 text-amber-500 text-violet-500" />
-                  {monthly.length === 0 ? (
-                    <p className="py-16 text-center text-sm text-zinc-600">Nenhuma venda rastreada ainda.</p>
-                  ) : (
-                    <AreaChart
-                      className={`mt-4 ${chartClass}`}
-                      data={monthly}
-                      index="Mês"
-                      categories={["Vendas", "Comissão"]}
-                      colors={["emerald", "sky"]}
-                      valueFormatter={(value) => money(value)}
-                      showLegend
-                      showGridLines={false}
-                      yAxisWidth={72}
-                      customTooltip={MoneyTooltip}
-                    />
-                  )}
-                </Card>
+              <Card className="p-4">
+                <h2 className="text-sm font-semibold text-zinc-900">Vendas e comissão</h2>
+                <p className="mt-1 text-xs text-zinc-600">Por mês, com a taxa desta conta{commissionRate > 0 ? ` (${Math.round(commissionRate * 100)}%)` : ""}.</p>
+                <span className="hidden fill-emerald-500 fill-sky-500 stroke-emerald-500 stroke-sky-500 text-emerald-500 text-sky-500" />
+                {monthly.length === 0 ? (
+                  <p className="py-16 text-center text-sm text-zinc-600">Nenhuma venda rastreada ainda.</p>
+                ) : (
+                  <AreaChart
+                    className={`mt-4 ${chartClass}`}
+                    data={monthly}
+                    index="Mês"
+                    categories={["Vendas", "Comissão"]}
+                    colors={["emerald", "sky"]}
+                    valueFormatter={(value) => money(value)}
+                    showLegend
+                    showGridLines={false}
+                    yAxisWidth={72}
+                    customTooltip={MoneyTooltip}
+                  />
+                )}
+              </Card>
 
-                <Card className="p-4 lg:col-span-2">
-                  <h2 className="text-sm font-semibold text-zinc-900">Recebimentos</h2>
-                  <p className="mt-1 text-xs text-zinc-600">O que já entrou, o que dá para sacar e o que está na nota.</p>
-                  {slices.length === 0 ? (
-                    <p className="py-16 text-center text-sm text-zinc-600">Nenhum valor para receber.</p>
-                  ) : (
-                    <>
-                      <DonutChart
-                        className="mt-4 h-44"
-                        data={slices}
-                        category="value"
-                        index="name"
-                        colors={slices.map((item) => SLICE_COLOR[item.name] ?? "zinc")}
-                        valueFormatter={(value) => money(value)}
-                        showLabel={false}
-                        customTooltip={MoneyTooltip}
-                      />
-                      <ul className="mt-4 space-y-2">
-                        {slices.map((item) => (
-                          <li key={item.name} className="flex items-center justify-between gap-3 text-xs">
-                            <span className="flex items-center gap-2 text-zinc-700">
-                              <span className={`h-2 w-2 rounded-full ${SLICE_DOT[item.name] ?? "bg-zinc-400"}`} />
-                              {item.name}
-                            </span>
-                            <span className="font-medium tabular-nums text-zinc-900">{money(item.value)}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </>
-                  )}
-                </Card>
-              </div>
+              <PayablesOverview payables={payables} onSeeAll={() => setSection("payments")} />
 
               <Card className="p-4">
                 <h2 className="text-sm font-semibold text-zinc-900">Por marca</h2>
@@ -489,93 +361,8 @@ export default function CreatorFinancialPage() {
             </Card>
           </TabsContent>
 
-          <TabsContent value="payments" className="mt-4 space-y-4">
-              {requests.length > 0 && (
-                <Card className="gap-0 p-0">
-                  <div className="px-4 py-4">
-                    <h2 className="text-sm font-semibold text-zinc-900">Saques solicitados</h2>
-                    <p className="mt-1 text-xs text-zinc-600">Cada pedido leva a nota fiscal anexada e espera o processamento.</p>
-                  </div>
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Data</TableHead>
-                        <TableHead>Valor</TableHead>
-                        <TableHead>Nota fiscal</TableHead>
-                        <TableHead>Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {visibleRequests.length === 0 ? (
-                        <TableRow>
-                          <TableCell colSpan={4} className="py-8 text-center text-sm text-zinc-500">
-                            Nenhum saque neste período.
-                          </TableCell>
-                        </TableRow>
-                      ) : visibleRequests.map((item) => (
-                        <TableRow key={item.id}>
-                          <TableCell>{formatDateBR(item.requestedAt)}</TableCell>
-                          <TableCell className="font-medium text-zinc-900">{money(item.amount)}</TableCell>
-                          <TableCell>{item.invoiceName}</TableCell>
-                          <TableCell>
-                            <Badge variant="outline" className={PROCESSING_STATUS.className}>{PROCESSING_STATUS.label}</Badge>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </Card>
-              )}
-
-              <Card className="gap-0 p-0">
-                <div className="px-4 py-4">
-                  <h2 className="text-sm font-semibold text-zinc-900">Pagamentos e recebimentos</h2>
-                  <p className="mt-1 text-xs text-zinc-600">
-                    {account
-                      ? `${money(incoming)} disponível para saque. O pedido exige a nota fiscal.`
-                      : "Informe o PIX antes de solicitar o saque dos valores a receber."}
-                  </p>
-                </div>
-                {payments.length === 0 ? (
-                  <p className="border-t border-zinc-200 px-4 py-8 text-center text-sm text-zinc-600">
-                    Nenhum pagamento registrado.
-                  </p>
-                ) : visiblePayments.length === 0 ? (
-                  <p className="border-t border-zinc-200 px-4 py-8 text-center text-sm text-zinc-600">
-                    Nenhum pagamento neste período.
-                  </p>
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Descrição</TableHead>
-                        <TableHead>Campanha</TableHead>
-                        <TableHead>Valor</TableHead>
-                        <TableHead>Vencimento</TableHead>
-                        <TableHead>Recebido em</TableHead>
-                        <TableHead>Status</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {visiblePayments.map((order) => {
-                        const status = processingIds.has(order.id) ? PROCESSING_STATUS : PAYMENT_STATUS[order.status]
-                        return (
-                          <TableRow key={order.id}>
-                            <TableCell className="font-medium text-zinc-900">{order.description}</TableCell>
-                            <TableCell>{order.campaignName}</TableCell>
-                            <TableCell>{money(order.amount)}</TableCell>
-                            <TableCell>{formatDateBR(order.dueDate)}</TableCell>
-                            <TableCell>{order.paidAt ? formatDateBR(order.paidAt) : "—"}</TableCell>
-                            <TableCell>
-                              <Badge variant="outline" className={status.className}>{status.label}</Badge>
-                            </TableCell>
-                          </TableRow>
-                        )
-                      })}
-                    </TableBody>
-                  </Table>
-                )}
-              </Card>
+          <TabsContent value="payments" className="mt-4">
+            <PayablesList payables={payables} period={period} />
           </TabsContent>
 
           <TabsContent value="payout" className="mt-4">
@@ -700,69 +487,6 @@ export default function CreatorFinancialPage() {
           </TabsContent>
         </Tabs>
       </div>
-
-      <Sheet open={withdrawOpen} onOpenChange={setWithdrawOpen}>
-        <SheetContent className="gap-0 p-0">
-          <form className="flex h-full flex-col" onSubmit={submitWithdraw}>
-            <SheetHeader className="border-b pr-14">
-              <SheetTitle className="text-xl">Solicitar saque</SheetTitle>
-              <SheetDescription>
-                Anexe a nota fiscal para o pagamento de {money(incoming)} ser processado no PIX cadastrado.
-              </SheetDescription>
-            </SheetHeader>
-            <div className="flex-1 space-y-4 overflow-y-auto p-4">
-              <div className="rounded-xl border border-zinc-200 p-4">
-                <p className="text-xs text-zinc-600">Valor do saque</p>
-                <p className="mt-1 text-2xl font-semibold text-zinc-900">{money(incoming)}</p>
-                {account && (
-                  <p className="mt-2 text-sm text-zinc-600">
-                    Destino: PIX {PIX_TYPES.find((item) => item.value === account.pixType)?.label} {maskKey(account.pixKey)} · {account.holder}
-                  </p>
-                )}
-              </div>
-              <div className="space-y-2">
-                <p className="text-sm font-medium text-zinc-900">Parcelas incluídas</p>
-                <ul className="space-y-2">
-                  {available.map((order) => (
-                    <li key={order.id} className="flex items-start justify-between gap-3 text-sm">
-                      <span className="text-zinc-700">{order.description}</span>
-                      <span className="shrink-0 font-medium tabular-nums text-zinc-900">{money(order.amount)}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="gap-1">
-                  Nota fiscal
-                  <RequiredMark />
-                </Label>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".pdf,.xml,image/png,image/jpeg"
-                  className="sr-only"
-                  onChange={(event) => setInvoiceName(event.target.files?.[0]?.name ?? null)}
-                />
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" variant="outline" onClick={() => fileRef.current?.click()}>
-                    <Paperclip data-icon="inline-start" />
-                    {invoiceName ? "Trocar arquivo" : "Anexar nota fiscal"}
-                  </Button>
-                  <span className="text-sm text-zinc-600">{invoiceName ?? "PDF, XML ou imagem"}</span>
-                </div>
-              </div>
-            </div>
-            <SheetFooter className="flex-row justify-end border-t">
-              <Button type="button" variant="outline" onClick={() => setWithdrawOpen(false)}>
-                Cancelar
-              </Button>
-              <Button type="submit" disabled={!invoiceName}>
-                Solicitar saque
-              </Button>
-            </SheetFooter>
-          </form>
-        </SheetContent>
-      </Sheet>
     </div>
   )
 }
