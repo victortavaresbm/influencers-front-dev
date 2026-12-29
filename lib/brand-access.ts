@@ -13,6 +13,9 @@ export const DEMO_REQUEST_HREF = "/demo-request"
 // demo request.
 const LEAD_OPEN = [LEAD_HOME_HREF, "/settings", "/profile", DEMO_REQUEST_HREF]
 
+// Open to a Marca awaiting the release: the notice on its home, and settings.
+const AWAITING_OPEN = [LEAD_HOME_HREF, "/settings", "/profile"]
+
 // The Módulo behind each brand route that calls a service. Any other route is
 // core panel: open to a released Marca, closed to a lead.
 const ROUTE_MODULES: [string, string][] = [
@@ -28,6 +31,8 @@ export interface BrandAccess {
   // The Marca is not released yet: lead, demo_requested or not_released.
   lead: boolean
   modules: readonly string[]
+  // Created by the Admin and waiting for the release.
+  awaiting?: boolean
 }
 
 export function isLeadStatus(status: LeadStatus | null | undefined) {
@@ -37,7 +42,7 @@ export function isLeadStatus(status: LeadStatus | null | undefined) {
 // What the active Marca may open, from its lead status and Módulos. A status
 // not loaded yet locks nothing: the gateway still refuses.
 export function brandAccess(status: LeadStatus | null | undefined, modules: readonly string[]): BrandAccess {
-  return { lead: isLeadStatus(status), modules }
+  return { lead: isLeadStatus(status), modules, ...(status === "awaiting_release" && { awaiting: true }) }
 }
 
 function under(pathname: string, href: string) {
@@ -47,6 +52,7 @@ function under(pathname: string, href: string) {
 // routeLocked tells whether the path shows the lock instead of the screen.
 // A released Marca never sees a lock.
 export function routeLocked(pathname: string, access: BrandAccess) {
+  if (access.awaiting) return !AWAITING_OPEN.some((href) => under(pathname, href))
   if (!access.lead) return false
   if (LEAD_OPEN.some((href) => under(pathname, href))) return false
   const route = ROUTE_MODULES.find(([href]) => under(pathname, href))
@@ -66,11 +72,11 @@ export function demoCall(lead: BrandLeadStatus | null): "request" | "sent" | nul
 export const SEEN_LEAD_STATUS_KEY = "wesell-lead-status"
 
 // releaseNoticeDue records the status seen and tells whether the Marca was
-// just released: released now, lead before. A Marca seen released first (one
-// the Admin created) gets no notice, and a notice shows once.
+// just released: released now, lead or awaiting before. A Marca seen released
+// first gets no notice, and a notice shows once.
 export function releaseNoticeDue(storage: Pick<Storage, "getItem" | "setItem">, marcaId: string, status: LeadStatus) {
   const key = `${SEEN_LEAD_STATUS_KEY}:${marcaId}`
   const seen = storage.getItem(key) as LeadStatus | null
   if (seen !== status) storage.setItem(key, status)
-  return status === "released" && isLeadStatus(seen)
+  return status === "released" && (isLeadStatus(seen) || seen === "awaiting_release")
 }

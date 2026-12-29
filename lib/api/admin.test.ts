@@ -475,14 +475,13 @@ describe("admin forms", () => {
 
 describe("base data", () => {
   const brand = { id: MARCA, name: "Marca Demo", address: "marca-demo", branding: {}, plan: "", modules: ["sales"], ownerInvitationId: "inv" }
-  const modules = { plan: "", modules: [{ key: "sales", enabled: true, source: "manual" }] }
 
   it("creates everything in order and keeps going past what exists", async () => {
     const { calls, impl } = gateway([
       [/^POST \/v1\/identity\/admin\/terms-versions/, 409, { code: "terms_version_exists" }],
       [/^POST \/v1\/finance\/admin\/coin-packs/, 404, { code: "http_404" }],
       [/^POST \/v2\/identity\/admin\/brands$/, 201, brand],
-      [/^PUT .*\/modules\//, 200, modules],
+      [/release$/, 200, { id: MARCA, status: "released", plan: "", modules: [] }],
     ])
     const input = { ...defaultSeed("dono@example.com", new Date("2026-12-08T00:00:00Z")), members: [{ email: "g@example.com", role: "manager" as const }] }
     const { steps, created } = await runSeed(ctx, input, undefined, impl, new Date("2026-12-08T00:00:00Z"))
@@ -492,8 +491,7 @@ describe("base data", () => {
     assert.equal(status["pack:Pacote 100"], "failed")
     assert.equal(status["plan:Plano Pro"], "done")
     assert.equal(status.brand, "done")
-    assert.equal(status["module:sales"], "exists")
-    assert.equal(status["module:finance"], "done")
+    assert.equal(status.release, "done")
     assert.equal(status.coins, "done")
     assert.equal(status["member:g@example.com"], "done")
     assert.equal(created.brand?.id, MARCA)

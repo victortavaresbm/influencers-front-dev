@@ -15,7 +15,7 @@ export interface RegistryBrand {
   plan: string
   modules: ModuleKey[]
   suspended: boolean
-  // Absent on a released Marca (or one added by id).
+  // Absent on a released Marca the Admin created and then picked from the list.
   leadStatus?: BrandStatus
   createdAt: string
 }

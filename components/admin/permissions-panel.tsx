@@ -11,6 +11,7 @@ import {
   SUSPENSION_REASONS,
   adminApi,
   isEmail,
+  isUnreleased,
   type BrandModules,
   type MemberRole,
   type ModuleKey,
@@ -49,8 +50,8 @@ export function PermissionsPanel() {
       {brand ? (
         // Remount per Marca so no form carries over.
         <div key={brand.id} className="grid gap-4 lg:grid-cols-2">
-          <ModulesSection brandId={brand.id} modules={brand.modules} plan={brand.plan} />
-          <PlanSection brandId={brand.id} />
+          <ModulesSection brandId={brand.id} modules={brand.modules} plan={brand.plan} locked={isUnreleased(brand.leadStatus)} />
+          <PlanSection brandId={brand.id} locked={isUnreleased(brand.leadStatus)} />
           <MembersSection brandId={brand.id} />
           <SuspensionSection brandId={brand.id} suspended={brand.suspended} />
           <DiscoverySection brandId={brand.id} />
@@ -62,7 +63,10 @@ export function PermissionsPanel() {
   )
 }
 
-function ModulesSection({ brandId, modules, plan }: { brandId: string; modules: ModuleKey[]; plan: string }) {
+// The gateway refuses Plan and Modules until the release.
+const LOCKED_HINT = "Aguardando liberação: Plano e Módulos entram quando a Marca for liberada, na aba Marcas."
+
+function ModulesSection({ brandId, modules, plan, locked }: { brandId: string; modules: ModuleKey[]; plan: string; locked: boolean }) {
   const { run, busy } = useAdminAction()
   const patchBrand = useAdminRegistry((s) => s.patchBrand)
   const [sources, setSources] = useState<Partial<Record<ModuleKey, "plan" | "manual">>>({})
@@ -75,12 +79,12 @@ function ModulesSection({ brandId, modules, plan }: { brandId: string; modules: 
   }
 
   return (
-    <Section title="Módulos" description={`Plano atual: ${plan || "nenhum"}. Ligar ou desligar à mão vira ajuste manual, que a troca de Plano descarta.`}>
+    <Section title="Módulos" description={locked ? LOCKED_HINT : `Plano atual: ${plan || "nenhum"}. Ligar ou desligar à mão vira ajuste manual, que a troca de Plano descarta.`}>
       <ul className="space-y-2">
         {MODULE_KEYS.map((module) => (
           <li key={module} className="flex items-center gap-2">
             <Label className="flex flex-1 items-center gap-2">
-              <Checkbox checked={modules.includes(module)} disabled={busy !== null} onCheckedChange={(value) => void toggle(module, value === true)} />
+              <Checkbox checked={modules.includes(module)} disabled={locked || busy !== null} onCheckedChange={(value) => void toggle(module, value === true)} />
               {MODULE_LABEL[module]}
               <code className="text-xs text-zinc-400">{module}</code>
             </Label>
@@ -93,7 +97,7 @@ function ModulesSection({ brandId, modules, plan }: { brandId: string; modules: 
   )
 }
 
-function PlanSection({ brandId }: { brandId: string }) {
+function PlanSection({ brandId, locked }: { brandId: string; locked: boolean }) {
   const { run, busy } = useAdminAction()
   const patchBrand = useAdminRegistry((s) => s.patchBrand)
   const [plan, setPlan] = useState("")
@@ -112,9 +116,10 @@ function PlanSection({ brandId }: { brandId: string }) {
   }
 
   return (
-    <Section title="Plano" description="Os Planos vivem no identity (migração). Informe a chave e veja o efeito antes de trocar.">
+    <Section title="Plano" description={locked ? LOCKED_HINT : "Os Planos vivem no identity (migração). Informe a chave e veja o efeito antes de trocar."}>
       <Field
         label="Chave do Plano"
+        disabled={locked}
         value={plan}
         onChange={(e) => {
           setPlan(e.target.value)
@@ -139,10 +144,10 @@ function PlanSection({ brandId }: { brandId: string }) {
         </Label>
       )}
       <div className="flex gap-2">
-        <Button variant="outline" disabled={!key || busy !== null} onClick={() => void run("preview", (ctx) => adminApi.previewPlan(ctx, brandId, key)).then((p) => p && setPreview(p))}>
+        <Button variant="outline" disabled={locked || !key || busy !== null} onClick={() => void run("preview", (ctx) => adminApi.previewPlan(ctx, brandId, key)).then((p) => p && setPreview(p))}>
           Prever
         </Button>
-        <Button disabled={!preview || (needsConfirm && !confirm) || busy !== null} onClick={() => void change()}>
+        <Button disabled={locked || !preview || (needsConfirm && !confirm) || busy !== null} onClick={() => void change()}>
           Trocar Plano
         </Button>
       </div>

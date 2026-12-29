@@ -13,7 +13,8 @@ export const ADMIN_ERRORS: Record<string, string> = {
   // Never names the other Marca nor its Owner.
   cnpj_taken: "Já existe uma Marca com esse CNPJ.",
   brand_not_found: "Marca não encontrada.",
-  brand_not_released: "A Marca ainda é lead: só o Dono acessa até a liberação. Convide Membros depois de liberá-la.",
+  brand_not_released: "A Marca ainda não foi liberada. Libere-a antes de convidar Membros ou mudar Plano e Módulos.",
+  brand_awaiting_release: "A Marca foi criada pelo Admin e só aguarda a liberação: não há o que recusar.",
   unknown_plan: "Esse Plano não existe no identity.",
   unknown_module: "Módulo fora do catálogo.",
   plan_change_requires_confirmation: "A troca de Plano apaga ajustes manuais. Confirme para seguir.",

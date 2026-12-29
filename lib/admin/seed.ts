@@ -1,12 +1,15 @@
 // Base data for a fresh environment: terms in force, coin prices and offers,
-// and one Marca with every Module on and coins to spend. Each step runs on its
+// and one Marca released with every Module and coins to spend. Each step runs on its
 // own: one that fails, or finds the data already there, never stops the rest.
 // Pure, so it runs under `node --test` without Next.
 import { ApiError, type ApiContext } from "../api/client"
+import { cnpjCharacters } from "../validation/cnpj"
 import {
   MODULE_KEYS,
   adminApi,
+  configureAndRelease,
   type AdminBrand,
+  type BillingSetupInput,
   type CoinOffer,
   type CoinOfferInput,
   type CoinPrice,
@@ -23,7 +26,9 @@ export interface SeedInput {
   plans: CoinOfferInput[]
   packs: CoinOfferInput[]
   brand: CreateBrandInput | null
-  // Turned on by hand, on top of the Plan's Modules.
+  // Saved before the release, with the Marca's CNPJ.
+  billing: Omit<BillingSetupInput, "cnpj">
+  // Released with every Module; off, with the Plan's Modules.
   enableAllModules: boolean
   // Credited to the new Marca, expiring in a year. 0 skips it.
   brandCoins: number
@@ -45,6 +50,7 @@ export interface SeedCreated {
   coinPrices: CoinPrice[]
   offers: (CoinOffer & { kind: "plan" | "pack" })[]
   brand?: AdminBrand
+  released: boolean
   invitations: MemberInvitation[]
 }
 
@@ -66,6 +72,8 @@ export function defaultSeed(ownerEmail: string, today = new Date()): SeedInput {
     ],
     // Synthetic CNPJ with valid check digits.
     brand: { name: "Marca Demo", address: "marca-demo", primaryColor: "#111111", ownerEmail, cnpj: "11.222.333/0001-81" },
+    // Synthetic billing; it only starts in a year.
+    billing: { amountCents: 9900, platformFeeRate: 0.1, billingStartsOn: inOneYear(today).slice(0, 10), legalName: "Marca Demo Ltda", billingEmail: "financeiro@example.com" },
     enableAllModules: true,
     brandCoins: 1000,
     members: [],
@@ -83,10 +91,11 @@ export async function runSeed(
   input: SeedInput,
   onStep: (step: SeedStep) => void = () => {},
   fetchImpl: typeof fetch = fetch,
-  now = new Date()
+  now = new Date(),
+  wait?: (ms: number) => Promise<void>
 ): Promise<{ steps: SeedStep[]; created: SeedCreated }> {
   const steps: SeedStep[] = []
-  const created: SeedCreated = { coinPrices: [], offers: [], invitations: [] }
+  const created: SeedCreated = { coinPrices: [], offers: [], released: false, invitations: [] }
 
   const report = (step: SeedStep) => {
     steps.push(step)
@@ -128,24 +137,28 @@ export async function runSeed(
   created.brand = brand
 
   // The rest acts on the new Marca: without its id there is nothing to do.
-  const brandSteps: [string, string][] = []
-  if (input.enableAllModules) brandSteps.push(...MODULE_KEYS.map((m) => [`module:${m}`, `Módulo ${m}`] as [string, string]))
-  if (input.brandCoins > 0) brandSteps.push(["coins", `${input.brandCoins} moedas`])
-  brandSteps.push(...input.members.map((m) => [`member:${m.email}`, `Convite ${m.email}`] as [string, string]))
+  const releaseLabel = input.enableAllModules ? "Cobrança e liberação com todos os Módulos" : "Cobrança e liberação"
   if (!brand) {
-    for (const [key, label] of brandSteps) skip(key, label)
+    skip("release", releaseLabel)
+    if (input.brandCoins > 0) skip("coins", `${input.brandCoins} moedas`)
+    for (const member of input.members) skip(`member:${member.email}`, `Convite ${member.email}`)
     return { steps, created }
   }
 
-  if (input.enableAllModules) {
-    for (const key of MODULE_KEYS) {
-      if (brand.modules.includes(key)) {
-        report({ key: `module:${key}`, label: `Módulo ${key}`, status: "exists" })
-        continue
-      }
-      const after = await run(`module:${key}`, `Módulo ${key}`, () => adminApi.setModule(ctx, brand.id, key, true, fetchImpl))
-      if (after) brand.modules = after.modules.filter((m) => m.enabled).map((m) => m.key)
-    }
+  const release = await run("release", releaseLabel, () =>
+    configureAndRelease(
+      ctx,
+      brand.id,
+      { ...input.billing, cnpj: cnpjCharacters(brandInput.cnpj) },
+      { plan: brandInput.plan ?? "", ...(input.enableAllModules && { modules: [...MODULE_KEYS] }) },
+      fetchImpl,
+      wait
+    )
+  )
+  if (release) {
+    created.released = true
+    brand.plan = release.plan
+    brand.modules = release.modules
   }
 
   if (input.brandCoins > 0) {
@@ -155,6 +168,11 @@ export async function runSeed(
   }
 
   for (const member of input.members) {
+    // The gateway refuses members until the release.
+    if (!created.released) {
+      skip(`member:${member.email}`, `Convite ${member.email}`)
+      continue
+    }
     const invitation = await run(`member:${member.email}`, `Convite ${member.email}`, () => adminApi.inviteMember(ctx, brand.id, member, fetchImpl))
     if (invitation) created.invitations.push(invitation)
   }
