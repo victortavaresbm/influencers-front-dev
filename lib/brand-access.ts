@@ -1,12 +1,16 @@
-// What a Marca lead may open in the brand panel. The gateway is the real
-// barrier (module_disabled, brand_not_released); these rules only keep the
-// lead off screens that would fail or show mock data. Pure, so it runs under
+// What a Marca lead, or a suspended Marca, may open in the brand panel. The
+// gateway is the real barrier (module_disabled, brand_not_released,
+// brand_suspended); these rules only keep the Members off screens that would
+// fail or show mock data. Pure, so it runs under
 // `node --test` without Next.
+import { daysOverdue, type ChargeSummary } from "./api/billing"
 import type { BrandLeadStatus, LeadStatus } from "./api/lead-status"
 
 export const LEAD_HOME_HREF = "/dashboard"
 // The demo request form (card #80).
 export const DEMO_REQUEST_HREF = "/demo-request"
+// The billing area, the only one a suspended Marca reaches.
+export const BILLING_HREF = "/financial"
 
 // Open to a lead whatever its Módulos: its home, Branding and account
 // settings (Instagram included, which the Creators Search needs), and the
@@ -33,16 +37,23 @@ export interface BrandAccess {
   modules: readonly string[]
   // Created by the Admin and waiting for the release.
   awaiting?: boolean
+  // Any active suspension lock, by late payment or by hand.
+  suspended?: boolean
 }
 
 export function isLeadStatus(status: LeadStatus | null | undefined) {
   return status === "lead" || status === "demo_requested" || status === "not_released"
 }
 
-// What the active Marca may open, from its lead status and Módulos. A status
+// What the active Marca may open, from its lead status, Módulos and suspension. A status
 // not loaded yet locks nothing: the gateway still refuses.
-export function brandAccess(status: LeadStatus | null | undefined, modules: readonly string[]): BrandAccess {
-  return { lead: isLeadStatus(status), modules, ...(status === "awaiting_release" && { awaiting: true }) }
+export function brandAccess(status: LeadStatus | null | undefined, modules: readonly string[], suspended = false): BrandAccess {
+  return {
+    lead: isLeadStatus(status),
+    modules,
+    ...(status === "awaiting_release" && { awaiting: true }),
+    ...(suspended && { suspended: true }),
+  }
 }
 
 function under(pathname: string, href: string) {
@@ -50,13 +61,27 @@ function under(pathname: string, href: string) {
 }
 
 // routeLocked tells whether the path shows the lock instead of the screen.
-// A released Marca never sees a lock.
+// A released Marca that is not suspended never sees a lock.
 export function routeLocked(pathname: string, access: BrandAccess) {
+  if (access.suspended) return !under(pathname, BILLING_HREF)
   if (access.awaiting) return !AWAITING_OPEN.some((href) => under(pathname, href))
   if (!access.lead) return false
   if (LEAD_OPEN.some((href) => under(pathname, href))) return false
   const route = ROUTE_MODULES.find(([href]) => under(pathname, href))
   return !route || !access.modules.includes(route[1])
+}
+
+// A suspended Marca entering on the home goes to the billing area; any other
+// address shows the lock there, with the link.
+export function suspendedRedirect(pathname: string, access: BrandAccess) {
+  return access.suspended && under(pathname, LEAD_HOME_HREF) ? BILLING_HREF : null
+}
+
+// What the suspension notice may ask for. The charges do not say why the Marca
+// is suspended: only an overdue one is something to pay. null: not read.
+export function suspensionReason(charges: readonly Pick<ChargeSummary, "state" | "dueOn">[] | null, now = new Date()) {
+  if (!charges) return "unknown"
+  return charges.some((charge) => daysOverdue(charge, now) > 0) ? "overdue" : "noOverdue"
 }
 
 // What the lead's home and lock screen offer about the demo: the request

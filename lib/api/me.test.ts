@@ -1,7 +1,7 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { buildRequest, type ApiContext } from "./client"
-import { ME_BRANDS, ME_INVITATIONS, acceptInvitation, acceptInvitationPath, loadMemberships, pickMarca } from "./me"
+import { ME_BRANDS, ME_INVITATIONS, acceptInvitation, acceptInvitationPath, loadMemberships, markSuspended, pickMarca } from "./me"
 
 const A = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 const B = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c"
@@ -67,5 +67,19 @@ describe("cliente", () => {
     for (const call of calls) {
       assert.equal((call.init.headers as Record<string, string>)["X-Marca-Id"], undefined, call.url)
     }
+  })
+})
+
+describe("markSuspended", () => {
+  const brands = [{ id: A.toUpperCase(), suspended: false }, { id: B, suspended: false }]
+
+  it("marca só a Marca recusada", () => {
+    assert.deepEqual(markSuspended(brands, A).map((brand) => brand.suspended), [true, false])
+  })
+
+  it("mantém a mesma lista quando nada muda", () => {
+    const suspended = markSuspended(brands, A)
+    assert.equal(markSuspended(suspended, A), suspended)
+    assert.equal(markSuspended(brands, "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5d"), brands)
   })
 })

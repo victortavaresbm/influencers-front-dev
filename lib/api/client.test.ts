@@ -1,6 +1,6 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
-import { ApiError, apiFetch, buildRequest, isMarcaId, parseError, apiDownload, type ApiContext } from "./client"
+import { ApiError, apiFetch, buildRequest, isMarcaId, parseError, apiDownload, setSuspensionListener, type ApiContext } from "./client"
 
 const MARCA = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 const ctx: ApiContext = { baseUrl: "https://api.example.com/", token: "tok", marcaId: MARCA }
@@ -133,5 +133,28 @@ describe("apiDownload", () => {
       throw new TypeError("offline")
     }) as typeof fetch
     await assert.rejects(apiDownload(ctx, path, failing), (err) => err instanceof ApiError && err.code === "network_error")
+  })
+})
+
+describe("brand_suspended", () => {
+  const refused = (status: number, code: string) =>
+    (async () => new Response(JSON.stringify({ code }), { status })) as unknown as typeof fetch
+
+  it("avisa de qual Marca, em chamada e em download", async (t) => {
+    const seen: string[] = []
+    t.after(setSuspensionListener((marcaId) => seen.push(marcaId)))
+    const other = { ...ctx, marcaId: MARCA.toUpperCase() }
+    await assert.rejects(apiFetch(other, "GET", "/v1/gamification/marca/campaigns", undefined, refused(403, "brand_suspended")))
+    await assert.rejects(apiDownload(ctx, "/v1/finance/marca/export", refused(403, "brand_suspended")))
+    assert.deepEqual(seen, [MARCA, MARCA])
+  })
+
+  it("outra recusa não suspende: código diferente, 409 ou rota sem Marca", async (t) => {
+    const seen: string[] = []
+    t.after(setSuspensionListener((marcaId) => seen.push(marcaId)))
+    await assert.rejects(apiFetch(ctx, "GET", "/v1/sales/marca/x", undefined, refused(403, "module_disabled")))
+    await assert.rejects(apiFetch(ctx, "POST", "/v1/identity/marca/x", undefined, refused(409, "brand_suspended")))
+    await assert.rejects(apiFetch(ctx, "GET", "/v1/identity/me/brands", undefined, refused(403, "brand_suspended")))
+    assert.deepEqual(seen, [])
   })
 })

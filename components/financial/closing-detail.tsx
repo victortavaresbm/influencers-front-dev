@@ -18,6 +18,7 @@ import {
 } from "@/lib/api/billing"
 import { brandCreatorsByIds, creatorHandle, type BrandCreator } from "@/lib/api/brand-creators"
 import { apiErrorCode, apiErrorMessage } from "@/lib/api/errors"
+import { useActiveBrand } from "@/lib/api/marca"
 import { useApi } from "@/lib/api/use-api"
 import { formatDateBR } from "@/lib/dates"
 import { useI18n, type MessageKey } from "@/lib/i18n"
@@ -42,10 +43,12 @@ export function useBillingError() {
 export function useCreatorNames(lines: ClosingLine[] | undefined, inMarca?: string) {
   const { request, requestIn } = useApi()
   const [creators, setCreators] = useState<BrandCreator[]>([])
+  // A suspended Marca is refused its Creators: the lines keep the id ending.
+  const suspended = useActiveBrand()?.suspended && !inMarca
   // Keyed by the ids, so reading the same lines again asks nothing.
   const ids = lines?.flatMap((line) => line.creatorId ?? []).join() ?? ""
   useEffect(() => {
-    if (!ids) return
+    if (!ids || suspended) return
     let current = true
     // Names are a courtesy: without them the lines still show.
     brandCreatorsByIds(inMarca ? requestIn(inMarca) : request, ids.split(","))
@@ -54,7 +57,7 @@ export function useCreatorNames(lines: ClosingLine[] | undefined, inMarca?: stri
     return () => {
       current = false
     }
-  }, [request, requestIn, inMarca, ids])
+  }, [request, requestIn, inMarca, ids, suspended])
   return useCallback(
     (creatorId: string) => {
       const creator = creators.find((item) => item.id === creatorId)

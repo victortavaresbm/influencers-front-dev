@@ -3,6 +3,7 @@ import { startTransition, useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { CalendarCheck, CheckCircle2, Lock, Search, Sparkles } from "lucide-react"
+import { SuspendedGate } from "@/components/brand/suspended-access"
 import { TopBar } from "@/components/layout/top-bar"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -55,10 +56,13 @@ export function ModuleLock() {
   )
 }
 
-// The screen, or the lock when the route is outside the lead's Módulos.
+// The screen, or the lock when the route is outside the lead's Módulos or the
+// Marca is suspended.
 export function LeadRouteGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
-  return routeLocked(pathname, useBrandAccess()) ? <ModuleLock /> : children
+  const access = useBrandAccess()
+  if (access.suspended) return <SuspendedGate access={access}>{children}</SuspendedGate>
+  return routeLocked(pathname, access) ? <ModuleLock /> : children
 }
 
 // The lead's home: the Creators Search, the free quota left and the demo.

@@ -6,11 +6,14 @@ import {
   DEMO_REQUEST_HREF,
   LEAD_HOME_HREF,
   SEEN_LEAD_STATUS_KEY,
+  BILLING_HREF,
   brandAccess,
   demoCall,
   isLeadStatus,
   releaseNoticeDue,
   routeLocked,
+  suspendedRedirect,
+  suspensionReason,
   type BrandAccess,
 } from "./brand-access"
 import { DISCOVERY_HREF } from "./discovery/routes"
@@ -171,5 +174,55 @@ describe("Marca created by the Admin, awaiting the release", () => {
     assert.equal(releaseNoticeDue(storage, MARCA, "awaiting_release"), false)
     assert.equal(releaseNoticeDue(storage, MARCA, "released"), true)
     assert.equal(releaseNoticeDue(storage, MARCA, "released"), false)
+  })
+})
+
+describe("Marca suspensa", () => {
+  const access = brandAccess("released", ["gamification", "finance"], true)
+  const now = new Date("2027-07-20T12:00:00Z")
+
+  it("Dono entra → vai da home para a cobrança", () => {
+    assert.equal(suspendedRedirect(LEAD_HOME_HREF, access), BILLING_HREF)
+    assert.equal(suspendedRedirect(BILLING_HREF, access), null)
+    // Any other address shows the lock, with the link to the billing area.
+    assert.equal(suspendedRedirect("/campaigns", access), null)
+  })
+
+  it("só a área de cobrança abre, seja qual for o Módulo", () => {
+    assert.equal(routeLocked(BILLING_HREF, access), false)
+    for (const path of [LEAD_HOME_HREF, "/campaigns", "/campaigns/1", "/crm", "/settings", "/profile", DEMO_REQUEST_HREF, "/financialx"]) {
+      assert.equal(routeLocked(path, access), true, path)
+    }
+    assert.equal(routeLocked(BILLING_HREF, brandAccess("lead", [], true)), false)
+    assert.equal(routeLocked(BILLING_HREF, brandAccess("awaiting_release", [], true)), false)
+  })
+
+  it("Marca não suspensa volta ao normal", () => {
+    const back = brandAccess("released", ["gamification"], false)
+    assert.deepEqual(back, { lead: false, modules: ["gamification"] })
+    assert.equal(routeLocked("/campaigns", back), false)
+    assert.equal(suspendedRedirect(LEAD_HOME_HREF, back), null)
+  })
+
+  it("com cobrança vencida o aviso pede o pagamento", () => {
+    const charges = [
+      { state: "paid" as const, dueOn: "2027-06-10" },
+      { state: "open" as const, dueOn: "2027-07-01" },
+    ]
+    assert.equal(suspensionReason(charges, now), "overdue")
+  })
+
+  it("suspensa à mão, sem cobrança vencida → não pede pagamento", () => {
+    assert.equal(suspensionReason([], now), "noOverdue")
+    const charges = [
+      { state: "open" as const, dueOn: "2027-07-20" },
+      { state: "paid" as const, dueOn: "2027-06-10" },
+      { state: "pending_confirmation" as const, dueOn: "2027-07-01" },
+    ]
+    assert.equal(suspensionReason(charges, now), "noOverdue")
+  })
+
+  it("cobranças não lidas → não afirma o motivo", () => {
+    assert.equal(suspensionReason(null, now), "unknown")
   })
 })

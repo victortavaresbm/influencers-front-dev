@@ -34,15 +34,17 @@ export default function BrandLayout({ children }: { children: React.ReactNode })
     else if (user.role !== "brand") router.replace("/creator/dashboard")
   }, [user, router])
 
-  // A Marca lead sees only its Módulos: load where the active Marca stands.
+  // A Marca lead sees only its Módulos: load where the active Marca stands. A
+  // suspended Marca is refused that read, and nothing on screen depends on it.
+  const leadLoading = leadPending && !access.suspended
   useEffect(() => {
-    if (marcaId && leadPending) void refreshLeadStatus(getToken, marcaId)
-  }, [marcaId, leadPending, getToken])
+    if (marcaId && leadLoading) void refreshLeadStatus(getToken, marcaId)
+  }, [marcaId, leadLoading, getToken])
 
   if (!user || user.role !== "brand") return null
   // A real account acts only inside one of its Marcas; demo logins skip this.
   if (isRealUser(user) && !marcaId) return <MarcaGate />
-  if (isRealUser(user) && leadPending) return null
+  if (isRealUser(user) && leadLoading) return null
 
   return (
     <div className="flex min-h-screen bg-zinc-50">
@@ -51,7 +53,7 @@ export default function BrandLayout({ children }: { children: React.ReactNode })
         <LeadRouteGate>{children}</LeadRouteGate>
       </main>
       {routeLocked("/crm", access) ? null : <BrandAlerts />}
-      <ReleaseNotice />
+      {access.suspended ? null : <ReleaseNotice />}
     </div>
   )
 }
