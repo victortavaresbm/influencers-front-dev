@@ -239,7 +239,6 @@ export interface BrandRefusal {
   status: "not_released"
 }
 
-// A release saves how the Marca pays before releasing it.
 // What the release window knows beyond the release itself.
 export type ReleaseOptions = ReleaseBrandInput & {
   // The CNPJ the identity holds: a different one in the billing is saved
@@ -249,6 +248,7 @@ export type ReleaseOptions = ReleaseBrandInput & {
   onSaved?: (part: "cnpj" | "billing") => void
 }
 
+// A release saves how the Marca pays before releasing it.
 export type LeadDecisionInput =
   | ({ action: "released"; billing: BillingSetupInput } & ReleaseOptions)
   | { action: "not_released"; reason: string }
@@ -276,7 +276,8 @@ export type BillingSetup = { [K in keyof BillingSetupInput]: BillingSetupInput[K
   missingFields: BillingField[]
 }
 
-// What the Admin types. The CNPJ is not here: it comes from the sign-up.
+// What the Admin types about the billing. The CNPJ is apart: the release window
+// reads it from the Brand record and lets the Admin fix it.
 export interface BillingForm {
   amount: string
   feePercent: string
@@ -455,8 +456,17 @@ export async function decideBrandLead(ctx: ApiContext, brandId: string, decision
   return adminApi.getBrandLead(ctx, brandId, f)
 }
 
+export type SavedParts = { cnpj: boolean; billing: boolean }
+
+// What one release attempt saved. The identity keeps a CNPJ saved before; the
+// billing counts only when this attempt saved it.
+export function releaseAttempt(previous?: SavedParts) {
+  const saved: SavedParts = { cnpj: previous?.cnpj ?? false, billing: false }
+  return { saved, onSaved: (part: keyof SavedParts) => void (saved[part] = true) }
+}
+
 // The error of a release that stopped halfway, naming what is still missing.
-export function releasePending(saved: { cnpj: boolean; billing: boolean }, message: string) {
+export function releasePending(saved: SavedParts, message: string) {
   if (saved.billing) return `Cobrança salva no finance, mas a liberação não foi confirmada. ${message}`
   if (saved.cnpj) return `CNPJ salvo no cadastro (identity); falta a cobrança no finance. ${message}`
   return message

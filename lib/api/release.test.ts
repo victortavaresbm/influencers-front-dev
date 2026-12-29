@@ -6,6 +6,7 @@ import {
   billingForm,
   configureAndRelease,
   parseBillingForm,
+  releaseAttempt,
   releasePending,
   type BillingSetupInput,
 } from "./admin"
@@ -97,5 +98,21 @@ describe("release with the billing setup and the CNPJ", () => {
     assert.match(releasePending({ cnpj: true, billing: false }, "erro."), /identity.*finance.*erro\./)
     assert.match(releasePending({ cnpj: true, billing: true }, "erro."), /liberação não foi confirmada.*erro\./)
     assert.equal(releasePending({ cnpj: false, billing: false }, "erro."), "erro.")
+  })
+
+  it("counts what each attempt saved: a saved billing does not carry over", async () => {
+    const first = gateway([[/release$/, 502, { code: "unavailable" }]])
+    const one = releaseAttempt()
+    await assert.rejects(configureAndRelease(ctx, MARCA, BILLING, { plan: "", savedCnpj: "", onSaved: one.onSaved }, first.impl, wait))
+    assert.deepEqual(one.saved, { cnpj: true, billing: true })
+
+    // Another CNPJ: the identity takes it, the finance refuses.
+    const second = gateway([[/billing-setup$/, 502, { code: "billing_provider_rejected" }]])
+    const two = releaseAttempt(one.saved)
+    const other = { ...BILLING, cnpj: "11444777000161" }
+    await assert.rejects(configureAndRelease(ctx, MARCA, other, { plan: "", savedCnpj: BILLING.cnpj, onSaved: two.onSaved }, second.impl, wait))
+    assert.deepEqual(two.saved, { cnpj: true, billing: false })
+    assert.match(releasePending(two.saved, "erro."), /falta a cobrança no finance/)
+    assert.deepEqual(one.saved, { cnpj: true, billing: true })
   })
 })
