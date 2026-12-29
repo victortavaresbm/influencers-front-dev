@@ -5,6 +5,7 @@
 // it runs under `node --test` without Next.
 import type { MessageKey } from "../i18n"
 import { rangeOverlapsPeriod, type PeriodValue } from "../period"
+import { listMyEntries } from "./brand-entry"
 import type { HttpMethod } from "./client"
 
 type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
@@ -86,4 +87,76 @@ export function payableInPeriod(payable: Pick<CreatorPayable, "referenceMonth">,
   const [year, month] = payable.referenceMonth.split("-").map(Number)
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
   return rangeOverlapsPeriod(`${payable.referenceMonth}-01`, `${payable.referenceMonth}-${lastDay}`, period, today)
+}
+
+export interface PayablesState {
+  page: PayablePage | null
+  names: ReadonlyMap<string, string>
+  error: unknown
+  // A next page is on its way.
+  busy: boolean
+}
+
+export const NO_PAYABLES: PayablesState = { page: null, names: new Map(), error: null, busy: false }
+
+// The reads behind the screen. onChange gets every new state.
+export function createPayablesReader(request: Request, onChange: (state: PayablesState) => void) {
+  let state = NO_PAYABLES
+  // A late answer of an earlier read is dropped.
+  let generation = 0
+  const set = (change: Partial<PayablesState>) => {
+    state = { ...state, ...change }
+    onChange(state)
+  }
+
+  const read = () => {
+    const current = ++generation
+    set({ page: null, error: null, busy: false })
+    listCreatorPayables(request).then(
+      (page) => current === generation && set({ page }),
+      (error: unknown) => current === generation && set({ error }),
+    )
+    // Names are a courtesy: without them the amounts still show.
+    listMyEntries(request).then(
+      (entries) => current === generation && set({ names: brandNames(entries) }),
+      () => {},
+    )
+  }
+
+  const loadMore = () => {
+    const { page, busy } = state
+    if (!page?.nextCursor || busy) return
+    const current = generation
+    set({ busy: true, error: null })
+    listCreatorPayables(request, page.nextCursor).then(
+      (next) =>
+        current === generation &&
+        set({ page: { payables: appendPage(page.payables, next.payables), nextCursor: next.nextCursor }, busy: false }),
+      (error: unknown) => current === generation && set({ error, busy: false }),
+    )
+  }
+
+  // Retries what failed: with a page on screen, only a next page can have.
+  const retry = () => (state.page ? loadMore() : read())
+
+  const stop = () => {
+    generation++
+  }
+
+  return { read, loadMore, retry, stop }
+}
+
+// What takes the place of the list; null when there is one to show.
+export function payablesNotice(signedIn: boolean, { page, error }: PayablesState) {
+  if (!signedIn) return "sign_in"
+  if (!page) return error ? "failed" : "loading"
+  return page.payables.length === 0 && !page.nextCursor ? "empty" : null
+}
+
+// The period filters only the loaded pages: with more to load, no match does
+// not mean there is nothing in the period.
+export function periodView(page: PayablePage, period: PeriodValue, today?: Date) {
+  const visible = page.payables.filter((payable) => payableInPeriod(payable, period, today))
+  const empty = visible.length > 0 ? null : page.nextCursor ? ("not_loaded" as const) : ("none" as const)
+  return { visible, empty }
 }
