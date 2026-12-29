@@ -6,6 +6,7 @@ import { cn } from "cn"
 
 import { Button } from "@/components/ui/button"
 import { XIcon, CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { useI18n } from "@/lib/i18n"
 
 const toast = ToastPrimitive.createToastManager()
 
@@ -193,6 +194,7 @@ function money(value: number) {
 }
 
 function ToastList() {
+  const { t } = useI18n()
   const { toasts } = ToastPrimitive.useToastManager()
 
   return toasts.map((toastItem) => {
@@ -204,14 +206,14 @@ function ToastList() {
           {sale ? (
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
               <ToastTitle className="sr-only" />
-              <p className="text-sm font-medium text-zinc-900">Venda realizada</p>
+              <p className="text-sm font-medium text-zinc-900">{t("creatorFinancial.saleDone")}</p>
               <p className="truncate text-sm text-zinc-600">{sale.product}</p>
               <p className="text-xs text-zinc-600">
-                Cupom <span className="font-mono font-medium text-zinc-900">{sale.coupon}</span>
+                {t("creatorFinancial.coupon")} <span className="font-mono font-medium text-zinc-900">{sale.coupon}</span>
                 <span> · {sale.brand}</span>
               </p>
               <p className="mt-1 text-lg font-semibold tabular-nums text-emerald-700">{money(sale.commission)}</p>
-              <p className="text-[11px] text-zinc-600">comissão desta venda</p>
+              <p className="text-[11px] text-zinc-600">{t("creatorFinancial.saleCommission")}</p>
             </div>
           ) : (
             <div className="flex min-w-0 flex-1 flex-col gap-1">
