@@ -3,6 +3,7 @@ import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { TopBar } from "@/components/layout/top-bar"
+import { AccountingPanel } from "@/components/admin/accounting-panel"
 import { AccountsPanel } from "@/components/admin/accounts-panel"
 import { AgenciesPanel } from "@/components/admin/agencies-panel"
 import { BaseDataPanel } from "@/components/admin/base-data-panel"
@@ -19,6 +20,7 @@ const TABS = [
   { value: "accounts", label: "Contas", panel: AccountsPanel },
   { value: "brands", label: "Marcas", panel: BrandsPanel },
   { value: "leads", label: "Leads", panel: LeadsPanel },
+  { value: "accounting", label: "Contabilidade", panel: AccountingPanel },
   { value: "permissions", label: "Permissões", panel: PermissionsPanel },
   { value: "terms", label: "Termos", panel: TermsPanel },
   { value: "coins", label: "Planos e moedas", panel: CoinsPanel },
