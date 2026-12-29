@@ -7,7 +7,7 @@ import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
 import { AttachInvoice, ChargeAction, RereadList, type ClosingActionProps } from "@/components/admin/accounting-actions"
-import { ClosingCorrections, type CorrectionProps } from "@/components/admin/accounting-corrections"
+import { ClosingCorrections } from "@/components/admin/accounting-corrections"
 import { formatDate, useAdminError } from "@/components/admin/admin-ui"
 import { LineDescription, lineSections, useCreatorNames } from "@/components/financial/closing-detail"
 import { DISPUTE_STAGE_LABELS, downloadInvoice, type AdminChargeDispute, type AdminChargeState, type AdminInvoice } from "@/lib/api/admin-billing"
@@ -44,7 +44,7 @@ export function DisputeSeal({ dispute }: { dispute: AdminChargeDispute }) {
 }
 
 // One Fechamento with the fiscal data, lines, invoices and charges.
-export function ClosingSheet(props: ClosingActionProps & CorrectionProps & { onDossier: () => void }) {
+export function ClosingSheet(props: ClosingActionProps & { onDossier: () => void }) {
   const { closing, busy, onDossier } = props
   const { t } = useI18n()
   const { getToken } = useApi()

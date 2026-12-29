@@ -287,6 +287,10 @@ export function returnClosing(ctx: ApiContext, closingId: string, reason: string
 
 export type CorrectionInput = ({ creatorId: string } | { subscription: true }) & { amountCents: number; reason: string }
 
+// One key per difference the person means to record: sending it again with the
+// same key answers the recorded one, a new key records a second difference.
+export type CorrectionRequest = CorrectionInput & { idempotencyKey: string }
+
 export interface Correction {
   id: string
   closingId: string
@@ -295,6 +299,10 @@ export interface Correction {
   creatorId?: string
   amountCents: number
   reason: string
+  authorUserId?: string
+  createdAt?: string
+  // Absent on a difference sent without a key.
+  idempotencyKey?: string
 }
 
 export const SUBSCRIPTION_TARGET = "subscription"
@@ -313,9 +321,16 @@ export function correctionForm({ target, ...form }: CorrectionForm): { input?: C
   return { input: target === SUBSCRIPTION_TARGET ? { subscription: true, amountCents, reason } : { creatorId: target, amountCents, reason } }
 }
 
-// Not idempotent: sending twice records twice.
-export function recordCorrection(ctx: ApiContext, closingId: string, input: CorrectionInput, f: Fetch = fetch) {
-  return apiFetch<Correction>(ctx, "POST", `${ADMIN_CLOSINGS_PATH}/${encodeURIComponent(closingId)}/corrections`, input, f)
+const correctionsPath = (closingId: string) => `${ADMIN_CLOSINGS_PATH}/${encodeURIComponent(closingId)}/corrections`
+
+export function recordCorrection(ctx: ApiContext, closingId: string, request: CorrectionRequest, f: Fetch = fetch) {
+  return apiFetch<Correction>(ctx, "POST", correctionsPath(closingId), request, f)
+}
+
+// The differences already recorded for a Fechamento, oldest first.
+export async function listCorrections(ctx: ApiContext, closingId: string, f: Fetch = fetch) {
+  const uncached: Fetch = (url, init) => f(url, { ...init, cache: "no-store" })
+  return (await apiFetch<{ corrections: Correction[] }>(ctx, "GET", correctionsPath(closingId), undefined, uncached)).corrections
 }
 
 // The dossier of a Fechamento (/closings/{id}/dossier): what is kept for good to
@@ -385,6 +400,8 @@ export interface DossierCharge {
 }
 
 export interface Dossier {
+  // Absent from a finance that does not list them yet.
+  corrections?: Correction[]
   marcaId: string
   closingId: string
   referenceMonth: string

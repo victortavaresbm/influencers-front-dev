@@ -9,7 +9,7 @@ import { toast } from "@/components/ui/toast"
 import { ClosingSheet, DisputeSeal } from "@/components/admin/accounting-detail"
 import { AccountingDossier } from "@/components/admin/accounting-dossier"
 import { Section, useAdminAction, useAdminError } from "@/components/admin/admin-ui"
-import { CLOSING_FILTERS, closingStateParam, listAdminClosings, mergePage, rereadClosing, type AdminClosing, type ClosingFilter, type Correction } from "@/lib/api/admin-billing"
+import { CLOSING_FILTERS, closingStateParam, listAdminClosings, mergePage, rereadClosing, type AdminClosing, type ClosingFilter } from "@/lib/api/admin-billing"
 import { formatCnpj, monthLabel } from "@/lib/api/billing"
 import { meContext } from "@/lib/api/client"
 import { formatCents } from "@/lib/sales/sales"
@@ -41,10 +41,6 @@ export function AccountingPanel() {
   const [busy, setBusy] = useState(false)
   // Fechamentos whose read after a write failed.
   const [unread, setUnread] = useState<string[]>([])
-  // Differences sent from here, and the Fechamentos where one got no answer.
-  // Neither is read back from the API, so a new page does not clear them.
-  const [recorded, setRecorded] = useState<Correction[]>([])
-  const [doubted, setDoubted] = useState<string[]>([])
   // Only the latest request lands: a slow page never overwrites a newer filter.
   const latest = useRef(0)
 
@@ -210,10 +206,6 @@ export function AccountingPanel() {
               onChange={(update) => change(opened.id, update)}
               onStale={() => reread(opened.id)}
               onDossier={() => setDossier(true)}
-              recorded={recorded.filter((correction) => correction.closingId === opened.id)}
-              doubted={doubted.includes(opened.id)}
-              onRecorded={(correction) => setRecorded((current) => [...current, correction])}
-              onDoubt={(doubt) => setDoubted((current) => [...current.filter((id) => id !== opened.id), ...(doubt ? [opened.id] : [])])}
             />
           )}
         </SheetContent>

@@ -59,6 +59,7 @@ export const ADMIN_ERRORS: Record<string, string> = {
   charge_active: "Há uma cobrança que ainda pode ser paga: cancele antes de devolver.",
   return_reason_required: "Informe o motivo da devolução.",
   return_reason_invalid: "Motivo da devolução inválido: até 500 caracteres.",
+  correction_key_reused: "Esse envio já foi registrado com outros dados. Confira as diferenças registradas.",
   closing_not_paid: "O Fechamento não está pago: devolva ao Dono em vez de registrar a diferença.",
   correction_target_required: "Escolha um Creator ou a Assinatura, um dos dois.",
   adjustment_reason_required: "Informe o motivo.",
