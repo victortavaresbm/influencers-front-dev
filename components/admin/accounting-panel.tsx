@@ -6,18 +6,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
-import { ClosingSheet } from "@/components/admin/accounting-detail"
+import { ClosingSheet, DisputeSeal } from "@/components/admin/accounting-detail"
 import { Section, useAdminAction, useAdminError } from "@/components/admin/admin-ui"
-import { CLOSING_STATES, closingStateParam, listAdminClosings, mergePage, rereadClosing, type AdminClosing, type Correction } from "@/lib/api/admin-billing"
-import { formatCnpj, monthLabel, type ClosingState } from "@/lib/api/billing"
+import { CLOSING_FILTERS, closingStateParam, listAdminClosings, mergePage, rereadClosing, type AdminClosing, type ClosingFilter, type Correction } from "@/lib/api/admin-billing"
+import { formatCnpj, monthLabel } from "@/lib/api/billing"
 import { meContext } from "@/lib/api/client"
 import { formatCents } from "@/lib/sales/sales"
 
-export const CLOSING_STATE_LABELS: Record<ClosingState, string> = {
+const FILTER_LABELS: Record<ClosingFilter, string> = {
   approved: "Aprovados",
   open: "Aguardando o Dono",
   settled_empty: "Sem valor a cobrar",
   paid: "Pagos",
+  disputed: "Contestadas",
 }
 
 // The accounting's Fechamentos of every Marca. The rows hold CNPJ and billing
@@ -25,7 +26,7 @@ export const CLOSING_STATE_LABELS: Record<ClosingState, string> = {
 export function AccountingPanel() {
   const { getToken } = useAdminAction()
   const errorMessage = useAdminError()
-  const [state, setState] = useState<ClosingState>("approved")
+  const [state, setState] = useState<ClosingFilter>("approved")
   const [rows, setRows] = useState<AdminClosing[]>([])
   const [nextCursor, setNextCursor] = useState<string>()
   const [loading, setLoading] = useState(true)
@@ -45,7 +46,7 @@ export function AccountingPanel() {
 
   // null when the page failed (toasted).
   const fetchPage = useCallback(
-    async (wanted: ClosingState, cursor?: string) => {
+    async (wanted: ClosingFilter, cursor?: string) => {
       try {
         return await listAdminClosings(await meContext(getToken), { state: wanted, cursor })
       } catch (err) {
@@ -71,13 +72,13 @@ export function AccountingPanel() {
     void fetchPage("approved").then((page) => land(request, false, page))
   }, [fetchPage, land])
 
-  const load = (wanted: ClosingState, cursor?: string) => {
+  const load = (wanted: ClosingFilter, cursor?: string) => {
     const request = ++latest.current
     setLoading(true)
     void fetchPage(wanted, cursor).then((page) => land(request, cursor !== undefined, page))
   }
 
-  const changeState = (wanted: ClosingState) => {
+  const changeState = (wanted: ClosingFilter) => {
     setState(wanted)
     setRows([])
     setNextCursor(undefined)
@@ -117,12 +118,12 @@ export function AccountingPanel() {
       <div className="flex flex-wrap items-center gap-2">
         <Select value={state} onValueChange={(next) => changeState(closingStateParam(next))}>
           <SelectTrigger className="w-52">
-            <SelectValue>{(value: ClosingState) => CLOSING_STATE_LABELS[value]}</SelectValue>
+            <SelectValue>{(value: ClosingFilter) => FILTER_LABELS[value]}</SelectValue>
           </SelectTrigger>
           <SelectContent>
-            {CLOSING_STATES.map((item) => (
+            {CLOSING_FILTERS.map((item) => (
               <SelectItem key={item} value={item}>
-                {CLOSING_STATE_LABELS[item]}
+                {FILTER_LABELS[item]}
               </SelectItem>
             ))}
           </SelectContent>
@@ -164,7 +165,10 @@ export function AccountingPanel() {
                 <TableCell>{monthLabel(row.referenceMonth, "pt-BR")}</TableCell>
                 <TableCell className="text-right tabular-nums">{formatCents(row.totalCents)}</TableCell>
                 <TableCell>
-                  {row.charges.some((charge) => charge.needsAttention) && <Badge variant="destructive">Precisa de atenção</Badge>}
+                  <div className="flex flex-col items-start gap-1">
+                    {row.charges.some((charge) => charge.needsAttention) && <Badge variant="destructive">Precisa de atenção</Badge>}
+                    {row.charges.map((charge) => charge.dispute && <DisputeSeal key={charge.id} dispute={charge.dispute} />)}
+                  </div>
                 </TableCell>
                 <TableCell className="text-right">
                   <Button variant="outline" size="sm" onClick={() => setOpenId(row.id)}>

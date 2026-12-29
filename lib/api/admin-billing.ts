@@ -22,6 +22,20 @@ export interface AdminInvoice {
 
 export type AdminChargeState = "pending_confirmation" | "open" | "rejected" | "paid" | "cancelling" | "cancelled"
 
+export interface AdminChargeDispute {
+  state: "requested" | "in_dispute" | "awaiting_reversal"
+  // As Asaas names it; null when it told none.
+  reason: string | null
+  // Last day to send the defence documents; null when Asaas told none.
+  deadline: string | null
+}
+
+export const DISPUTE_STAGE_LABELS: Record<AdminChargeDispute["state"], string> = {
+  requested: "Contestação recebida",
+  in_dispute: "Defesa em análise",
+  awaiting_reversal: "Disputa ganha, aguardando o repasse",
+}
+
 export interface AdminCharge {
   id: string
   amountCents: number
@@ -29,6 +43,8 @@ export interface AdminCharge {
   state: AdminChargeState
   // Money entered besides what was expected, or removed outside the Platform.
   needsAttention: boolean
+  // Card chargeback; absent when the payment was never contested.
+  dispute?: AdminChargeDispute
 }
 
 export interface AdminClosing {
@@ -53,16 +69,21 @@ export interface AdminClosingPage {
   nextCursor?: string
 }
 
-export function closingStateParam(value: unknown): ClosingState {
-  return CLOSING_STATES.find((state) => state === value) ?? "approved"
+// "disputed" is not a state: it asks for the contested ones in every state.
+export type ClosingFilter = ClosingState | "disputed"
+
+export const CLOSING_FILTERS: ClosingFilter[] = [...CLOSING_STATES, "disputed"]
+
+export function closingStateParam(value: unknown): ClosingFilter {
+  return CLOSING_FILTERS.find((filter) => filter === value) ?? "approved"
 }
 
 export async function listAdminClosings(
   ctx: ApiContext,
-  { state, cursor, limit }: { state: ClosingState; cursor?: string; limit?: number },
+  { state, cursor, limit }: { state: ClosingFilter; cursor?: string; limit?: number },
   f: Fetch = fetch
 ): Promise<AdminClosingPage> {
-  const query = new URLSearchParams({ state, ...(cursor && { cursor }), ...(limit && { limit: String(limit) }) })
+  const query = new URLSearchParams({ ...(state === "disputed" ? { disputed: "true" } : { state }), ...(cursor && { cursor }), ...(limit && { limit: String(limit) }) })
   const page = await apiFetch<{ closings: AdminClosing[]; nextCursor?: string | null }>(
     ctx, "GET", `${ADMIN_CLOSINGS_PATH}?${query}`, undefined, f
   )
@@ -81,7 +102,7 @@ export function downloadInvoice(ctx: ApiContext, closingId: string, invoiceId: s
 }
 
 // The finance has no read of one Fechamento for the Admin: walk the pages.
-export async function findAdminClosing(ctx: ApiContext, state: ClosingState, closingId: string, f: Fetch = fetch) {
+export async function findAdminClosing(ctx: ApiContext, state: ClosingFilter, closingId: string, f: Fetch = fetch) {
   let cursor: string | undefined
   do {
     const page = await listAdminClosings(ctx, { state, cursor, limit: 100 }, f)
@@ -97,7 +118,7 @@ export type Reread = { status: "found"; closing: AdminClosing } | { status: "gon
 // means what is on the screen may miss the write.
 export async function rereadClosing(
   connect: () => Promise<ApiContext>,
-  state: ClosingState,
+  state: ClosingFilter,
   closingId: string,
   f: Fetch = fetch
 ): Promise<Reread> {
@@ -216,7 +237,7 @@ export function withInvoice(closing: AdminClosing, invoice: AdminInvoice): Admin
 
 export function withCharge(closing: AdminClosing, { id, amountCents, dueOn, state }: LaunchedCharge): AdminClosing {
   const known = closing.charges.find((charge) => charge.id === id)
-  const charge = { id, amountCents, dueOn, state, needsAttention: known?.needsAttention ?? false }
+  const charge = { ...known, id, amountCents, dueOn, state, needsAttention: known?.needsAttention ?? false }
   return {
     ...closing,
     charges: known ? closing.charges.map((item) => (item.id === id ? charge : item)) : [...closing.charges, charge],

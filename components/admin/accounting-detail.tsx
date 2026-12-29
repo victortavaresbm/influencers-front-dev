@@ -10,7 +10,7 @@ import { AttachInvoice, ChargeAction, RereadList, type ClosingActionProps } from
 import { ClosingCorrections, type CorrectionProps } from "@/components/admin/accounting-corrections"
 import { formatDate, useAdminError } from "@/components/admin/admin-ui"
 import { LineDescription, lineSections, useCreatorNames } from "@/components/financial/closing-detail"
-import { downloadInvoice, type AdminChargeState, type AdminInvoice } from "@/lib/api/admin-billing"
+import { DISPUTE_STAGE_LABELS, downloadInvoice, type AdminChargeDispute, type AdminChargeState, type AdminInvoice } from "@/lib/api/admin-billing"
 import { formatCnpj, invoiceFileName, monthLabel } from "@/lib/api/billing"
 import { meContext } from "@/lib/api/client"
 import { useApi } from "@/lib/api/use-api"
@@ -30,6 +30,18 @@ const CHARGE_STATE_LABELS: Record<AdminChargeState, string> = {
 }
 
 const invoiceType = (invoice: AdminInvoice) => (invoice.contentType === "application/xml" ? "XML" : "PDF")
+
+// The seal of a contested charge, with its stage and the deadline of the defence.
+export function DisputeSeal({ dispute }: { dispute: AdminChargeDispute }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <Badge variant="destructive">Contestada</Badge>
+      <span className="text-xs text-zinc-600">
+        {DISPUTE_STAGE_LABELS[dispute.state]} · {dispute.deadline ? `defesa até ${formatDateBR(dispute.deadline)}` : "prazo da defesa não informado"}
+      </span>
+    </span>
+  )
+}
 
 // One Fechamento with the fiscal data, lines, invoices and charges.
 export function ClosingSheet(props: ClosingActionProps & CorrectionProps) {
@@ -134,6 +146,7 @@ export function ClosingSheet(props: ClosingActionProps & CorrectionProps) {
                 <span className="text-zinc-500">vence em {formatDateBR(charge.dueOn)}</span>
                 <Badge variant="outline">{CHARGE_STATE_LABELS[charge.state]}</Badge>
                 {charge.needsAttention && <Badge variant="destructive">Precisa de atenção</Badge>}
+                {charge.dispute && <DisputeSeal dispute={charge.dispute} />}
               </li>
             ))}
           </ul>

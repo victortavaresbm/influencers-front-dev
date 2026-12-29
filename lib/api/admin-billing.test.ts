@@ -469,3 +469,19 @@ describe("códigos de erro das correções", () => {
     assert.deepEqual(codes.filter((code) => !ADMIN_ERRORS[code]), [])
   })
 })
+
+describe("filtro contestadas", () => {
+  it("pede só as contestadas, em qualquer situação, e segue o cursor", async () => {
+    const { calls, impl } = gateway(200, { closings: [] })
+    await listAdminClosings(ctx, { state: "disputed", cursor: "abc" }, impl)
+    assert.equal(calls[0].call, "GET /v1/finance/admin/closings?disputed=true&cursor=abc")
+    assert.equal(closingStateParam("disputed"), "disputed")
+  })
+
+  it("mantém a contestação quando a cobrança é respondida de novo", () => {
+    const dispute = { state: "requested" as const, reason: null, deadline: "2027-07-20" }
+    const charge: AdminCharge = { id: "ch1", amountCents: 1, dueOn: "2027-07-07", state: "paid", needsAttention: false, dispute }
+    const next = withCharge({ ...closing("c1"), charges: [charge] }, { id: "ch1", amountCents: 1, dueOn: "2027-07-07", state: "paid" })
+    assert.deepEqual(next.charges[0].dispute, dispute)
+  })
+})
