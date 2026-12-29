@@ -1,24 +1,29 @@
 "use client"
 import { Fragment, useEffect, useState } from "react"
-import { ExternalLink } from "lucide-react"
+import { Download, ExternalLink } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { toast } from "@/components/ui/toast"
 import { LineDescription, lineSections, useBillingError, useCreatorNames } from "@/components/financial/closing-detail"
 import {
   daysOverdue,
   getCharge,
+  invoiceFileName,
+  invoicePath,
   isChargeDetail,
   mergedChargeState,
   payableUrl,
   monthLabel,
   type ChargeDetail,
+  type ChargeInvoice,
   type ChargeState,
   type ChargeSummary,
 } from "@/lib/api/billing"
 import { useApi } from "@/lib/api/use-api"
 import { formatDateBR } from "@/lib/dates"
+import { fileSize } from "@/lib/file-size"
 import { useI18n } from "@/lib/i18n"
 import { formatCents } from "@/lib/sales/sales"
 
@@ -42,13 +47,14 @@ interface Props {
   onRead: (id: string, state: ChargeState) => void
 }
 
-// One charge with its composition, for the Dono.
+// One charge with its composition and invoices, for the Dono.
 export function ChargeDetailCard({ chargeId, listedState, version, awaiting, onPay, onRefresh, onRead }: Props) {
   const { t, locale } = useI18n()
-  const { request } = useApi()
+  const { request, download } = useApi()
   const errorMessage = useBillingError()
   const [charge, setCharge] = useState<ChargeDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [downloading, setDownloading] = useState<string | null>(null)
   const name = useCreatorNames(charge?.lines)
 
   useEffect(() => {
@@ -74,6 +80,23 @@ export function ChargeDetailCard({ chargeId, listedState, version, awaiting, onP
   const shown = { ...charge, state: mergedChargeState(listedState, charge.state) }
   const paymentUrl = payableUrl(listedState, charge)
   const late = daysOverdue(shown)
+  const save = async (invoice: ChargeInvoice) => {
+    setDownloading(invoice.id)
+    try {
+      const file = await download(invoicePath(charge.id, invoice.id))
+      const url = URL.createObjectURL(file.blob)
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = invoiceFileName(invoice, file.fileName)
+      anchor.click()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      toast.add({ type: "error", title: errorMessage(err) })
+    } finally {
+      setDownloading(null)
+    }
+  }
+
   return (
     <Card className="p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -134,6 +157,21 @@ export function ChargeDetailCard({ chargeId, listedState, version, awaiting, onP
         </TableBody>
       </Table>
 
+      <div className="space-y-2">
+        <h3 className="text-xs font-medium text-zinc-500">{t("billing.charge.invoices")}</h3>
+        {charge.invoices.length === 0 && <p className="text-sm text-zinc-500">{t("billing.charge.noInvoices")}</p>}
+        <div className="flex flex-wrap gap-2">
+          {charge.invoices.map((invoice) => (
+            <Button key={invoice.id} size="sm" variant="outline" disabled={downloading === invoice.id} onClick={() => void save(invoice)}>
+              <Download />
+              {t("billing.charge.download", { type: invoice.contentType === "application/xml" ? "XML" : "PDF" })}
+              <span className="text-xs text-zinc-500">
+                {t("billing.charge.revision", { revision: invoice.revision })} · {fileSize(invoice.sizeBytes)}
+              </span>
+            </Button>
+          ))}
+        </div>
+      </div>
     </Card>
   )
 }

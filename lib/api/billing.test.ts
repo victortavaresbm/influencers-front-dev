@@ -13,7 +13,10 @@ import {
   creatorFallback,
   daysOverdue,
   defaultChargeId,
+  getBillingProfile,
   getCharge,
+  invoiceFileName,
+  invoicePath,
   isChargeDetail,
   listCharges,
   defaultClosingId,
@@ -23,6 +26,9 @@ import {
   isLateLine,
   listClosings,
   monthLabel,
+  formatCnpj,
+  saveBillingProfile,
+  BILLING_PROFILE_PATH,
   type ChargeSummary,
   type ClosingDetail,
   type ClosingLine,
@@ -170,7 +176,7 @@ describe("Cobranças", () => {
     const answer = await getCharge(request, "a/b")
     assert.equal(calls[0].path, `${CHARGES_PATH}/a%2Fb`)
     assert.equal(isChargeDetail(answer), false)
-    assert.equal(isChargeDetail({ ...charge("a", "open"), referenceMonth: "2027-06", lines: [] }), true)
+    assert.equal(isChargeDetail({ ...charge("a", "open"), referenceMonth: "2027-06", lines: [], invoices: [] }), true)
   })
 
   it("opens the oldest open charge, or the newest one", () => {
@@ -187,6 +193,49 @@ describe("Cobranças", () => {
     assert.equal(daysOverdue(charge("a", "open"), new Date("2027-07-01T12:00:00Z")), 0)
     assert.equal(daysOverdue(charge("a", "paid"), new Date("2027-08-01T12:00:00Z")), 0)
     assert.equal(daysOverdue(charge("a", "pending_confirmation"), new Date("2027-08-01T12:00:00Z")), 0)
+  })
+
+  it("addresses an invoice of a charge, and names it as finance does when the header is hidden", () => {
+    assert.equal(invoicePath("a", "i"), `${CHARGES_PATH}/a/invoices/i`)
+    assert.equal(invoiceFileName({ id: "i", contentType: "application/pdf" }, null), "invoice-i.pdf")
+    assert.equal(invoiceFileName({ id: "i", contentType: "application/xml" }, null), "invoice-i.xml")
+    assert.equal(invoiceFileName({ id: "i", contentType: "application/pdf" }, "nota-7.pdf"), "nota-7.pdf")
+  })
+})
+
+describe("dados de cobrança", () => {
+  const profile = { cnpj: "11222333000181", legalName: "Marca Exemplo Ltda", billingEmail: "financeiro@marca.example", state: "synced" }
+
+  it("reads the stored profile", async () => {
+    const { calls, request } = recorder(profile)
+    assert.deepEqual(await getBillingProfile(request), profile)
+    assert.deepEqual(calls, [{ method: "GET", path: BILLING_PROFILE_PATH, body: undefined }])
+  })
+
+  it("answers null when the Platform has not configured it", async () => {
+    const request = async <T>(): Promise<T> => {
+      throw new ApiError(404, "billing_profile_not_found")
+    }
+    assert.equal(await getBillingProfile(request), null)
+    await assert.rejects(
+      getBillingProfile(async () => {
+        throw new ApiError(403, "forbidden")
+      }),
+    )
+  })
+
+  it("saves legal name and e-mail, trimmed, never the CNPJ", async () => {
+    const { calls, request } = recorder(profile)
+    await saveBillingProfile(request, { legalName: " Marca Exemplo Ltda ", billingEmail: " financeiro@marca.example " })
+    assert.deepEqual(calls, [
+      { method: "PUT", path: BILLING_PROFILE_PATH, body: { legalName: "Marca Exemplo Ltda", billingEmail: "financeiro@marca.example" } },
+    ])
+  })
+
+  it("punctuates a numeric or alphanumeric CNPJ", () => {
+    assert.equal(formatCnpj("11222333000181"), "11.222.333/0001-81")
+    assert.equal(formatCnpj("12ABC34501DE35"), "12.ABC.345/01DE-35")
+    assert.equal(formatCnpj("123"), "123")
   })
 })
 
