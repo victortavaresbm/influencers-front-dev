@@ -49,6 +49,9 @@ const KNOWN: Record<string, MessageKey> = {
   prize_not_found: "api.error.prizeNotFound",
   prize_cash_not_deliverable: "api.error.prizeCashNotDeliverable",
   closing_not_found: "api.error.closingNotFound",
+  closing_not_open: "api.error.closingNotOpen",
+  closing_balance_carried: "api.error.closingBalanceCarried",
+  adjustment_below_zero: "api.error.adjustmentBelowZero",
 }
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string

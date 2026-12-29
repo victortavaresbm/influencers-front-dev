@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
-import type { HttpMethod } from "./client"
+import { ApiError, type HttpMethod } from "./client"
 import {
+  adjustClosing,
+  adjustmentInput,
+  adjustmentRefused,
+  approveClosing,
   creatorFallback,
   defaultClosingId,
   getClosing,
@@ -95,5 +99,42 @@ describe("Fechamentos", () => {
 
   it("Nome indisponível vira Creator e o fim do id", () => {
     assert.equal(creatorFallback("0193a1b2-c3d4-7e5f-8a9b-00000000f001"), "Creator 00f001")
+  })
+})
+
+describe("Ajuste e aprovação", () => {
+  const form = { direction: "add" as const, amount: "1.234,56", reason: " bônus " }
+
+  it("Ajustar sem motivo não envia", () => {
+    assert.deepEqual(adjustmentInput("a", { ...form, reason: "   " }), { invalid: "reason" })
+  })
+
+  it("monta o valor em centavos, com sinal", () => {
+    assert.deepEqual(adjustmentInput("a", form), { input: { creatorId: "a", amountCents: 123456, reason: "bônus" } })
+    assert.equal(adjustmentInput("a", { ...form, direction: "abate", amount: "10.5" }).input?.amountCents, -1050)
+    assert.equal(adjustmentInput("a", { ...form, amount: "7" }).input?.amountCents, 700)
+  })
+
+  it("recusa valor zero, negativo ou ambíguo", () => {
+    for (const amount of ["", "0", "-5", "1.234.5", "1,234.56", "abc"]) {
+      assert.deepEqual(adjustmentInput("a", { ...form, amount }), { invalid: "amount" }, amount)
+    }
+  })
+
+  it("Aprovar e ajustar usam as rotas do Fechamento", async () => {
+    const { calls, request } = recorder(detail)
+    await adjustClosing(request, "c1", { creatorId: "a", amountCents: -100, reason: "x" })
+    await approveClosing(request, "c1")
+    assert.deepEqual(calls, [
+      { method: "POST", path: `${BASE}/c1/adjustments`, body: { creatorId: "a", amountCents: -100, reason: "x" } },
+      { method: "POST", path: `${BASE}/c1/approval`, body: undefined },
+    ])
+  })
+
+  it("só a resposta de validação garante que nada foi gravado", () => {
+    assert.equal(adjustmentRefused(new ApiError(400, "adjustment_below_zero")), true)
+    assert.equal(adjustmentRefused(new ApiError(409, "closing_not_open")), true)
+    assert.equal(adjustmentRefused(new ApiError(0, "network_error")), false)
+    assert.equal(adjustmentRefused(new ApiError(502, "http_502")), false)
   })
 })

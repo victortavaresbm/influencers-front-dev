@@ -1,8 +1,10 @@
 "use client"
 import { Fragment, useCallback, useEffect, useState } from "react"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { AdjustDialog, ApproveDialog } from "@/components/financial/closing-dialogs"
 import {
   creatorFallback,
   getClosing,
@@ -42,13 +44,16 @@ export function StateBadge({ state }: { state: ClosingState }) {
 }
 
 // One Fechamento with its lines, for the Dono.
-export function ClosingDetailCard({ closingId }: { closingId: string }) {
+export function ClosingDetailCard({ closingId, onChanged }: { closingId: string; onChanged: () => void }) {
   const { t, locale } = useI18n()
   const { request } = useApi()
   const errorMessage = useBillingError()
   const [closing, setClosing] = useState<ClosingDetail | null>(null)
   const [creators, setCreators] = useState<BrandCreator[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [adjusting, setAdjusting] = useState<string | null>(null)
+  const [approving, setApproving] = useState(false)
+  const [version, setVersion] = useState(0)
 
   useEffect(() => {
     let current = true
@@ -56,6 +61,7 @@ export function ClosingDetailCard({ closingId }: { closingId: string }) {
       .then((answer) => {
         if (!current || !isClosingDetail(answer)) return
         setClosing(answer)
+        setError(null)
         const ids = answer.lines.flatMap((line) => line.creatorId ?? [])
         // Names are a courtesy: without them the lines still show.
         brandCreatorsByIds(request, ids)
@@ -66,7 +72,7 @@ export function ClosingDetailCard({ closingId }: { closingId: string }) {
     return () => {
       current = false
     }
-  }, [request, closingId, errorMessage])
+  }, [request, closingId, errorMessage, version])
 
   if (error) return <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
   if (!closing) return <p className="text-sm text-zinc-500">{t("billing.loading")}</p>
@@ -75,6 +81,20 @@ export function ClosingDetailCard({ closingId }: { closingId: string }) {
   const name = (creatorId: string) => {
     const creator = creators.find((item) => item.id === creatorId)
     return creator?.name.trim() || (creator && creatorHandle(creator)) || creatorFallback(creatorId)
+  }
+  const open = closing.state === "open"
+  // One "Adjust" per Creator, on its first line. Taxa and Assinatura take none.
+  const adjustable = new Set(open ? groups.creators.map((group) => group.lines[0]) : [])
+  const settle = () => {
+    setAdjusting(null)
+    setApproving(false)
+  }
+  const reread = () => {
+    // No action on a stale Fechamento while it is read again.
+    setClosing(null)
+    settle()
+    setVersion((current) => current + 1)
+    onChanged()
   }
   const sections: { title: MessageKey; rows: ClosingLine[] }[] = [
     { title: "billing.section.creators", rows: groups.creators.flatMap((group) => group.lines) },
@@ -91,10 +111,9 @@ export function ClosingDetailCard({ closingId }: { closingId: string }) {
             <StateBadge state={closing.state} />
           </div>
           <p className="text-xl font-semibold tabular-nums text-zinc-900">{formatCents(closing.totalCents)}</p>
-          {closing.state === "open" && (
-            <p className="text-sm text-zinc-600">{t("billing.deadline", { date: formatDateBR(closing.approvalDueOn) })}</p>
-          )}
+          {open && <p className="text-sm text-zinc-600">{t("billing.deadline", { date: formatDateBR(closing.approvalDueOn) })}</p>}
         </div>
+        {open && <Button size="sm" onClick={() => setApproving(true)}>{t("billing.approve.action")}</Button>}
       </div>
 
       <Table>
@@ -103,13 +122,14 @@ export function ClosingDetailCard({ closingId }: { closingId: string }) {
             <TableHead>{t("billing.creator")}</TableHead>
             <TableHead>{t("billing.line")}</TableHead>
             <TableHead className="text-right">{t("billing.amount")}</TableHead>
+            {open && <TableHead className="w-24" />}
           </TableRow>
         </TableHeader>
         <TableBody>
           {sections.filter((section) => section.rows.length > 0).map((section) => (
             <Fragment key={section.title}>
               <TableRow className="bg-zinc-50">
-                <TableCell colSpan={3} className="text-xs font-medium text-zinc-500">{t(section.title)}</TableCell>
+                <TableCell colSpan={open ? 4 : 3} className="text-xs font-medium text-zinc-500">{t(section.title)}</TableCell>
               </TableRow>
               {section.rows.map((line, index) => (
                 <TableRow key={index}>
@@ -122,6 +142,13 @@ export function ClosingDetailCard({ closingId }: { closingId: string }) {
                     )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatCents(line.amountCents)}</TableCell>
+                  {open && (
+                    <TableCell className="text-right">
+                      {adjustable.has(line) && line.creatorId && (
+                        <Button size="sm" variant="outline" onClick={() => setAdjusting(line.creatorId)}>{t("billing.adjust.action")}</Button>
+                      )}
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </Fragment>
@@ -130,6 +157,23 @@ export function ClosingDetailCard({ closingId }: { closingId: string }) {
       </Table>
       {closing.lines.some((line) => line.creatorId && line.amountCents < 0) && (
         <p className="text-xs text-zinc-500">{t("billing.negativeNote")}</p>
+      )}
+      {adjusting && (
+        <AdjustDialog
+          closingId={closing.id}
+          creator={{ id: adjusting, name: name(adjusting) }}
+          onClose={settle}
+          onAdjusted={(next) => {
+            setClosing(next)
+            settle()
+            onChanged()
+          }}
+          onStale={reread}
+          errorMessage={errorMessage}
+        />
+      )}
+      {approving && (
+        <ApproveDialog closing={closing} month={monthLabel(closing.referenceMonth, locale)} onClose={settle} onDone={reread} errorMessage={errorMessage} />
       )}
     </Card>
   )

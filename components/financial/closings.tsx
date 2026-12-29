@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ClosingDetailCard, StateBadge, useBillingError } from "@/components/financial/closing-detail"
@@ -17,6 +17,8 @@ export function Closings({ owner }: { owner: boolean }) {
   const [closings, setClosings] = useState<ClosingSummary[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [chosen, setChosen] = useState<string | null>(null)
+  const [version, setVersion] = useState(0)
+  const reload = useCallback(() => setVersion((current) => current + 1), [])
 
   useEffect(() => {
     let current = true
@@ -32,7 +34,7 @@ export function Closings({ owner }: { owner: boolean }) {
     return () => {
       current = false
     }
-  }, [request, errorMessage])
+  }, [request, errorMessage, version])
 
   if (error) return <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
   if (closings === null) return <p className="text-sm text-zinc-500">{t("billing.loading")}</p>
@@ -68,7 +70,7 @@ export function Closings({ owner }: { owner: boolean }) {
           </TableBody>
         </Table>
       </div>
-      {owner && chosen && <ClosingDetailCard key={chosen} closingId={chosen} />}
+      {owner && chosen && <ClosingDetailCard key={chosen} closingId={chosen} onChanged={reload} />}
     </>
   )
 }
