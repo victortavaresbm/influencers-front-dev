@@ -120,6 +120,28 @@ export function askTermsAcceptance() {
   return termsGate ? termsGate() : Promise.resolve(false)
 }
 
+// The gateway refuses a suspended Marca with 403 brand_suspended outside its
+// billing area: the app registers a listener and explains it on screen.
+type SuspensionListener = (marcaId: string) => void
+
+let suspensionListener: SuspensionListener | null = null
+
+export function setSuspensionListener(listener: SuspensionListener | null) {
+  suspensionListener = listener
+  return () => {
+    if (suspensionListener === listener) suspensionListener = null
+  }
+}
+
+// The problem of a refused call, telling the listener when the Marca it sent is
+// suspended. The 409 of the same code is about another action, not the access.
+async function refusal(res: Response, init: RequestInit) {
+  const err = await parseError(res)
+  const marcaId = (init.headers as Record<string, string>)["X-Marca-Id"]
+  if (err.status === 403 && err.code === "brand_suspended" && marcaId) suspensionListener?.(marcaId)
+  return err
+}
+
 // The call with its token, errors and terms gate; the caller reads the body.
 async function authorizedFetch(ctx: ApiContext, method: HttpMethod, path: string, body: unknown, fetchImpl: typeof fetch) {
   const { url, init } = buildRequest(ctx, method, path, body)
@@ -132,11 +154,11 @@ async function authorizedFetch(ctx: ApiContext, method: HttpMethod, path: string
   }
   let res = await send()
   if (!res.ok) {
-    const err = await parseError(res)
+    const err = await refusal(res, init)
     const gate = termsGate
     if (err.code !== TERMS_ACCEPTANCE_REQUIRED || !gate || !(await gate())) throw err
     res = await send()
-    if (!res.ok) throw await parseError(res)
+    if (!res.ok) throw await refusal(res, init)
   }
   return res
 }

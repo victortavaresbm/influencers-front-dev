@@ -85,6 +85,13 @@ export function acceptInvitation(ctx: ApiContext, id: string, fetchImpl: typeof 
   return apiFetch<unknown>({ ...ctx, marcaId: null }, "POST", acceptInvitationPath(id), undefined, fetchImpl)
 }
 
+// markSuspended records that the gateway refused a Marca as suspended. The same
+// list comes back when nothing changes, so the screens do not render again.
+export function markSuspended<Brand extends Pick<MyBrand, "id" | "suspended">>(brands: Brand[], marcaId: string): Brand[] {
+  const hit = (brand: Brand) => brand.id.toLowerCase() === marcaId && !brand.suspended
+  return brands.some(hit) ? brands.map((brand) => (hit(brand) ? { ...brand, suspended: true } : brand)) : brands
+}
+
 // pickMarca chooses the active Marca: the only one, or the last used while it
 // is still in the list. null means the account picks one (or has none). The
 // last used is only a browser preference: it never wins over the list.

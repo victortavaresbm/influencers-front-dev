@@ -1,9 +1,9 @@
 "use client"
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import { ApiError, meContext } from "@/lib/api/client"
+import { ApiError, meContext, setSuspensionListener } from "@/lib/api/client"
 import { loadLeadStatus, type BrandLeadStatus } from "@/lib/api/lead-status"
-import { loadMemberships, pickMarca, type MyBrand, type MyInvitation } from "@/lib/api/me"
+import { loadMemberships, markSuspended, pickMarca, type MyBrand, type MyInvitation } from "@/lib/api/me"
 import { brandAccess, type BrandAccess } from "@/lib/brand-access"
 
 // The real account's Marcas, loaded from the identity after login. Only the
@@ -32,6 +32,7 @@ interface MarcaState {
   loaded: (brands: MyBrand[], invitations: MyInvitation[]) => void
   select: (id: string) => boolean
   leadLoaded: (lead: MarcaLead) => void
+  suspend: (marcaId: string) => void
   reset: () => void
 }
 
@@ -58,11 +59,15 @@ export const useMarcaStore = create<MarcaState>()(
         return true
       },
       leadLoaded: (lead) => set({ lead }),
+      suspend: (marcaId) => set({ brands: markSuspended(get().brands, marcaId) }),
       reset: () => set({ status: "idle", error: null, brands: [], invitations: [], marcaId: null, lead: null }),
     }),
     { name: "wesell-marca", partialize: (state) => ({ lastUsed: state.lastUsed }) }
   )
 )
+
+// A Marca suspended while in use: any call may be the first to say so.
+setSuspensionListener((marcaId) => useMarcaStore.getState().suspend(marcaId))
 
 export function useActiveBrand() {
   return useMarcaStore((state) => state.brands.find((brand) => brand.id.toLowerCase() === state.marcaId) ?? null)
@@ -81,7 +86,7 @@ export function useMarcaLeadPending() {
 export function useBrandAccess(): BrandAccess {
   const brand = useActiveBrand()
   const lead = useMarcaLead()
-  return brandAccess(lead?.status, brand?.modules ?? [])
+  return brandAccess(lead?.status, brand?.modules ?? [], brand?.suspended)
 }
 
 // refreshMemberships reloads the real account's Marcas and invitations. The

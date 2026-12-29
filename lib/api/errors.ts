@@ -8,6 +8,7 @@ import { onboardingErrorKey } from "../onboardings/onboarding"
 
 const KNOWN: Record<string, MessageKey> = {
   module_disabled: "api.error.moduleDisabled",
+  brand_suspended: "api.error.brandSuspended",
   brand_access_denied: "api.error.brandAccessDenied",
   brand_required: "api.error.brandRequired",
   not_signed_in: "api.error.notSignedIn",
