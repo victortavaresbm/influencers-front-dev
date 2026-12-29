@@ -284,6 +284,10 @@ export interface BillingSetupInput {
 export type BillingSetup = { [K in keyof BillingSetupInput]: BillingSetupInput[K] | null } & {
   configured: boolean
   missingFields: BillingField[]
+  // Where the Assinatura is, null without one; absent on an older finance.
+  state?: Subscription["state"] | null
+  // The last day billed, set only while ended.
+  endedOn?: string | null
 }
 
 // What the Admin types about the billing. The CNPJ is apart: the release window
@@ -312,8 +316,8 @@ export interface Subscription {
 
 export type SubscriptionValues = Pick<Subscription, "amountCents" | "platformFeeRate">
 
-// What the screen knows of an Assinatura. No route reads it: the state comes
-// only with the answer of a change or an end.
+// What the screen shows of an Assinatura, from the billing setup or from the
+// answer of a change or an end.
 export type SubscriptionSnapshot = SubscriptionValues & Pick<Subscription, "billingStartsOn"> & Partial<Pick<Subscription, "state" | "endedOn">>
 
 // The finance's event reaches the identity a moment after the save.
@@ -669,9 +673,9 @@ export function billingForm(setup?: BillingSetup): BillingForm {
 }
 
 // null when the Marca has no Assinatura: the finance holds no price for it.
-export function subscriptionFromSetup({ amountCents, platformFeeRate, billingStartsOn }: BillingSetup): SubscriptionSnapshot | null {
+export function subscriptionFromSetup({ amountCents, platformFeeRate, billingStartsOn, state, endedOn }: BillingSetup): SubscriptionSnapshot | null {
   if (amountCents == null || platformFeeRate == null || billingStartsOn == null) return null
-  return { amountCents, platformFeeRate, billingStartsOn }
+  return { amountCents, platformFeeRate, billingStartsOn, ...(state && { state, endedOn }) }
 }
 
 // The new price and Taxa of an Assinatura, typed as in the billing setup.

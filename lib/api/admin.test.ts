@@ -517,6 +517,13 @@ describe("Assinatura", () => {
     assert.deepEqual(subscriptionFromSetup(setup), { amountCents: 50000, platformFeeRate: 0.105, billingStartsOn: "2027-01-16" })
   })
 
+  it("reads whether it is active or ended, and the last day billed", () => {
+    const ended = subscriptionFromSetup({ ...setup, state: "ended", endedOn: "2027-03-20" })
+    assert.deepEqual([ended?.state, ended?.endedOn], ["ended", "2027-03-20"])
+    const active = subscriptionFromSetup({ ...setup, state: "active", endedOn: null })
+    assert.deepEqual([active?.state, active?.endedOn], ["active", null])
+  })
+
   it("keeps a free Assinatura", () => {
     assert.equal(subscriptionFromSetup({ ...setup, amountCents: 0 })?.amountCents, 0)
   })

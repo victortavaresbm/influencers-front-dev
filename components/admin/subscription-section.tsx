@@ -74,13 +74,13 @@ export function SubscriptionSection({ brandId }: { brandId: string }) {
             <dt className="text-zinc-500">Situação</dt>
             <dd>
               <Badge variant="outline">{subscription.state ? STATE_LABEL[subscription.state] : "Não informada"}</Badge>
-              {subscription.endedOn && <span className="ml-2">em {formatDateBR(subscription.endedOn)}</span>}
+              {subscription.endedOn && <span className="ml-2">último dia cobrado em {formatDateBR(subscription.endedOn)}</span>}
             </dd>
           </dl>
-          {!subscription.state && (
-            <p className="text-xs text-zinc-500">O financeiro ainda não informa na consulta se a Assinatura está ativa ou encerrada.</p>
+          {subscription.state === "configured" && (
+            <p className="text-xs text-zinc-500">A cobrança começa quando a Marca é liberada. Até lá não há o que alterar nem encerrar aqui.</p>
           )}
-          {subscription.state !== "ended" && (
+          {(!subscription.state || subscription.state === "active") && (
             <ActionsMenu
               items={[
                 { label: "Alterar valores", icon: Pencil, onSelect: () => setAction("change") },
