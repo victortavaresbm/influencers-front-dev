@@ -227,7 +227,47 @@ export interface BrandRefusal {
   status: "not_released"
 }
 
-export type LeadDecisionInput = ({ action: "released" } & ReleaseBrandInput) | { action: "not_released"; reason: string }
+// A release saves how the Marca pays before releasing it.
+export type LeadDecisionInput =
+  | ({ action: "released"; billing: BillingSetupInput } & ReleaseBrandInput)
+  | { action: "not_released"; reason: string }
+
+// --- Billing setup: the Assinatura, the Taxa da Plataforma and the billing
+// data, kept by the finance. CNPJ and e-mail live in the screen state only.
+
+export const BILLING_FIELDS = ["amountCents", "platformFeeRate", "billingStartsOn", "cnpj", "legalName", "billingEmail"] as const
+export type BillingField = (typeof BILLING_FIELDS)[number]
+
+export interface BillingSetupInput {
+  amountCents: number
+  // A fraction: 0.105 is 10.5%.
+  platformFeeRate: number
+  // "2027-01-16"
+  billingStartsOn: string
+  cnpj: string
+  legalName: string
+  billingEmail: string
+}
+
+// What is stored; null is not sent yet.
+export type BillingSetup = { [K in keyof BillingSetupInput]: BillingSetupInput[K] | null } & {
+  configured: boolean
+  missingFields: BillingField[]
+}
+
+// What the Admin types. The CNPJ is not here: it comes from the sign-up.
+export interface BillingForm {
+  amount: string
+  feePercent: string
+  billingStartsOn: string
+  legalName: string
+  billingEmail: string
+}
+
+export const LEGAL_NAME_MAX = 200
+
+// The finance's event reaches the identity a moment after the save.
+export const RELEASE_RETRY_DELAYS_MS = [500, 1000, 2000, 3000]
 
 export const REFUSAL_REASON_MAX = 500
 
@@ -269,6 +309,7 @@ export const adminPaths = {
   brandLead: (brandId: string) => `${IDENTITY}/brand-leads/${enc(brandId)}`,
   freeQuotas: (marcaIds: string[]) => `/v1/social-listening/admin/free-quotas?marcaIds=${marcaIds.map(enc).join(",")}`,
   discoveryLimit: (brandId: string) => `/v1/social-listening/admin/marcas/${enc(brandId)}/discovery-limit`,
+  billingSetup: (brandId: string) => `${FINANCE}/brands/${enc(brandId)}/billing-setup`,
   coinPrice: (action: string) => `${FINANCE}/coin-prices/${enc(action)}`,
   coinOffers: (kind: CoinOfferKind) => `${FINANCE}/coin-${kind}s`,
   coinOffer: (kind: CoinOfferKind, offerId: string) => `${FINANCE}/coin-${kind}s/${enc(offerId)}`,
@@ -332,6 +373,10 @@ export const adminApi = {
     apiFetch<BrandLeadDetail>(global(ctx), "GET", adminPaths.brandLead(brandId), undefined, f),
   releaseBrand: (ctx: ApiContext, brandId: string, { plan, modules }: ReleaseBrandInput, f: Fetch = fetch) =>
     apiFetch<BrandRelease>(global(ctx), "POST", adminPaths.release(brandId), modules ? { plan: plan.trim(), modules } : { plan: plan.trim() }, f),
+  getBillingSetup: (ctx: ApiContext, brandId: string, f: Fetch = fetch) =>
+    apiFetch<BillingSetup>(global(ctx), "GET", adminPaths.billingSetup(brandId), undefined, f),
+  saveBillingSetup: (ctx: ApiContext, brandId: string, input: BillingSetupInput, f: Fetch = fetch) =>
+    apiFetch<BillingSetup>(global(ctx), "PUT", adminPaths.billingSetup(brandId), input, f),
   refuseBrand: (ctx: ApiContext, brandId: string, reason: string, f: Fetch = fetch) =>
     apiFetch<BrandRefusal>(global(ctx), "POST", adminPaths.refuse(brandId), { reason: reason.trim() }, f),
   listFreeQuotas: async (ctx: ApiContext, marcaIds: string[], f: Fetch = fetch) => {
@@ -352,10 +397,27 @@ export function joinFreeQuotas(leads: BrandLead[], quotas: MarcaFreeQuota[]) {
   return leads.map((lead) => ({ ...lead, freeQuota: byMarca.get(lead.id) }))
 }
 
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+// The billing setup goes first: a failed save releases nothing. Until the
+// identity hears of it, the release answers billing_setup_required.
+export async function configureAndRelease(ctx: ApiContext, brandId: string, billing: BillingSetupInput, release: ReleaseBrandInput, f: Fetch = fetch, wait = sleep) {
+  await adminApi.saveBillingSetup(ctx, brandId, billing, f)
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await adminApi.releaseBrand(ctx, brandId, release, f)
+    } catch (err) {
+      const pending = err instanceof ApiError && err.code === "billing_setup_required"
+      if (!pending || attempt === RELEASE_RETRY_DELAYS_MS.length) throw err
+      await wait(RELEASE_RETRY_DELAYS_MS[attempt])
+    }
+  }
+}
+
 // Releases or turns the lead down, then reads it again so the detail shows
 // the new status and decision. A failed action reads nothing.
-export async function decideBrandLead(ctx: ApiContext, brandId: string, decision: LeadDecisionInput, f: Fetch = fetch) {
-  if (decision.action === "released") await adminApi.releaseBrand(ctx, brandId, decision, f)
+export async function decideBrandLead(ctx: ApiContext, brandId: string, decision: LeadDecisionInput, f: Fetch = fetch, wait = sleep) {
+  if (decision.action === "released") await configureAndRelease(ctx, brandId, decision.billing, decision, f, wait)
   else await adminApi.refuseBrand(ctx, brandId, decision.reason, f)
   return adminApi.getBrandLead(ctx, brandId, f)
 }
@@ -482,4 +544,74 @@ export function reaisToCents(value: string) {
   const normalized = text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text
   const amount = Number(normalized)
   return text && Number.isFinite(amount) ? Math.round(amount * 100) : NaN
+}
+
+// "1.234,56" → 123456. Only the Brazilian format: "99.90" would be ambiguous,
+// and reaisToCents alone reads "1.000" as one real.
+function subscriptionCents(value: string) {
+  const text = value.trim()
+  return /^(\d+|\d{1,3}(\.\d{3})+)(,\d{1,2})?$/.test(text) ? reaisToCents(text.replace(/\./g, "")) : NaN
+}
+
+function centsToReais(cents: number) {
+  const digits = String(cents).padStart(3, "0")
+  return `${digits.slice(0, -2).replace(/\B(?=(\d{3})+$)/g, ".")},${digits.slice(-2)}`
+}
+
+// "10,5" → 0.105. The decimal point moves in the text: no float division.
+export function percentToRate(value: string) {
+  const match = /^(\d{1,3})(?:[,.](\d{1,4}))?$/.exec(value.trim())
+  if (!match) return NaN
+  const digits = match[1].padStart(3, "0") + (match[2] ?? "").padEnd(4, "0")
+  const rate = Number(`${digits[0]}.${digits.slice(1)}`)
+  return rate <= 1 ? rate : NaN
+}
+
+// 0.105 → "10,5"
+function rateToPercent(rate: number) {
+  const digits = rate.toFixed(6).replace(".", "")
+  const decimals = digits.slice(3).replace(/0+$/, "")
+  return `${Number(digits.slice(0, 3))}${decimals && `,${decimals}`}`
+}
+
+export function billingForm(setup?: BillingSetup): BillingForm {
+  return {
+    amount: setup?.amountCents == null ? "" : centsToReais(setup.amountCents),
+    feePercent: setup?.platformFeeRate == null ? "" : rateToPercent(setup.platformFeeRate),
+    billingStartsOn: setup?.billingStartsOn ?? "",
+    legalName: setup?.legalName ?? "",
+    billingEmail: setup?.billingEmail ?? "",
+  }
+}
+
+// The request body, or the fields to mark when something is missing or invalid.
+export function parseBillingForm(form: BillingForm, cnpj: string): { input?: BillingSetupInput; invalid: BillingField[] } {
+  const input: BillingSetupInput = {
+    amountCents: subscriptionCents(form.amount),
+    platformFeeRate: percentToRate(form.feePercent),
+    billingStartsOn: form.billingStartsOn,
+    cnpj,
+    legalName: form.legalName.trim(),
+    billingEmail: form.billingEmail.trim(),
+  }
+  const year = Number(input.billingStartsOn.slice(0, 4))
+  const ok: Record<BillingField, boolean> = {
+    amountCents: Number.isSafeInteger(input.amountCents),
+    platformFeeRate: !Number.isNaN(input.platformFeeRate),
+    billingStartsOn: /^\d{4}-\d{2}-\d{2}$/.test(input.billingStartsOn) && year >= 2000 && year <= 2100,
+    cnpj: cnpj !== "",
+    legalName: input.legalName !== "" && input.legalName.length <= LEGAL_NAME_MAX,
+    billingEmail: isEmail(input.billingEmail),
+  }
+  const invalid = BILLING_FIELDS.filter((field) => !ok[field])
+  return invalid.length ? { invalid } : { input, invalid }
+}
+
+// The fields the finance refused: its missingFields, or the one it names.
+export function billingErrorFields(err: unknown): BillingField[] {
+  if (!(err instanceof ApiError)) return []
+  if (err.code === "invalid_cnpj") return ["cnpj"]
+  const missing = err.problem?.missingFields
+  const named: unknown[] = Array.isArray(missing) ? missing : [err.field]
+  return BILLING_FIELDS.filter((field) => named.includes(field))
 }

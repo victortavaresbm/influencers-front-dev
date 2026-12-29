@@ -10,17 +10,21 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { toast } from "@/components/ui/toast"
-import { Field, LEAD_STATUS_LABELS, Section, formatDate, useAdminAction, useAdminError } from "@/components/admin/admin-ui"
+import { Field, LEAD_STATUS_LABELS, Section, formatCnpj, formatDate, useAdminAction, useAdminError } from "@/components/admin/admin-ui"
+import { BillingSetupFields, useBillingSetup } from "@/components/admin/billing-setup-fields"
 import { MODULE_LABEL } from "@/components/admin/permissions-panel"
 import {
   LEAD_STATUSES,
   MODULE_KEYS,
   REFUSAL_REASON_MAX,
   adminApi,
+  billingErrorFields,
   decideBrandLead,
   isRefusalReason,
   joinFreeQuotas,
   leadSeals,
+  parseBillingForm,
+  type BillingField,
   type BrandLead,
   type BrandLeadDetail,
   type LeadDecision,
@@ -60,11 +64,6 @@ const ANSWER_FIELDS: [keyof DemoRequest, string, "text" | "option" | "range"][] 
   ["creatorBudgetRange", "Verba mensal para creators (R$)", "range"],
   ["referralSource", "Como conheceu", "option"],
 ]
-
-// "11222333000181" → "11.222.333/0001-81"
-function formatCnpj(cnpj: string) {
-  return cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5")
-}
 
 function statusVariant(status: LeadStatus) {
   if (status === "released") return "default"
@@ -364,8 +363,8 @@ function LeadDetail({ lead, onDecided }: { lead: BrandLeadDetail; onDecided: (le
   )
 }
 
-// Flows 5 and 6: release with the Plan and Modules in one action, or turn
-// down with a reason. Either way the detail reloads with the new decision.
+// Flows 5 and 6: release with the billing setup, the Plan and the Modules in
+// one action, or turn down with a reason. Either way the detail reloads with the new decision.
 function DecisionDialog({
   lead,
   action,
@@ -387,6 +386,8 @@ function DecisionDialog({
   const [reasonRejected, setReasonRejected] = useState(false)
 
   const releasing = action === "released"
+  const billing = useBillingSetup(releasing ? lead.id : null)
+  const [billingInvalid, setBillingInvalid] = useState<BillingField[]>([])
   const reasonInvalid = reasonRejected || (reason !== "" && !isRefusalReason(reason))
   const ready = releasing || isRefusalReason(reason)
 
@@ -403,9 +404,16 @@ function DecisionDialog({
         : "Liga só os Módulos marcados, como ajuste manual."
 
   const submit = async () => {
-    const decision: LeadDecisionInput = releasing
-      ? { action, plan, ...(modules ? { modules } : {}) }
-      : { action, reason }
+    let decision: LeadDecisionInput
+    if (releasing) {
+      if (!billing.form) return
+      const { input, invalid } = parseBillingForm(billing.form, lead.cnpj)
+      setBillingInvalid(invalid)
+      if (!input) return
+      decision = { action, plan, billing: input, ...(modules ? { modules } : {}) }
+    } else {
+      decision = { action, reason }
+    }
     setBusy(true)
     setReasonRejected(false)
     try {
@@ -415,27 +423,38 @@ function DecisionDialog({
     } catch (err) {
       toast.add({ type: "error", title: errorMessage(err) })
       if (err instanceof ApiError && err.field === "reason") setReasonRejected(true)
+      setBillingInvalid(billingErrorFields(err))
     } finally {
       setBusy(false)
     }
   }
 
+  // While the calls run, closing would hide a release that still happens.
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
+    <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
+      <DialogContent className={releasing ? "max-h-[90vh] overflow-y-auto sm:max-w-md" : undefined}>
         <DialogHeader>
           <DialogTitle>
             {releasing ? "Liberar" : "Recusar"} {lead.name}
           </DialogTitle>
           <DialogDescription>
             {releasing
-              ? "Define o Plano e os Módulos e libera o acesso de todos os Membros."
+              ? "Salva a cobrança, define o Plano e os Módulos e libera o acesso de todos os Membros."
               : "A Marca fica não liberada, mantém o login e a cota restante e não pode pedir outra demonstração. Só a liberação desfaz."}
           </DialogDescription>
         </DialogHeader>
 
         {releasing ? (
           <div className="space-y-3">
+            <BillingSetupFields
+              billing={billing}
+              cnpj={lead.cnpj}
+              invalid={billingInvalid}
+              onChange={(field, value, marked) => {
+                billing.change(field, value)
+                setBillingInvalid((current) => current.filter((f) => f !== marked))
+              }}
+            />
             <Field label="Chave do Plano" hint="Vazio para nenhum Plano." value={plan} maxLength={100} onChange={(e) => setPlan(e.target.value)} />
             <Label className="flex items-center gap-2">
               <Checkbox checked={modules !== null} onCheckedChange={(on) => setModules(on === true ? [] : null)} />
@@ -475,11 +494,11 @@ function DecisionDialog({
         )}
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             Cancelar
           </Button>
-          <Button variant={releasing ? "default" : "destructive"} disabled={!ready || busy} onClick={() => void submit()}>
-            {releasing ? "Liberar" : "Recusar"}
+          <Button variant={releasing ? "default" : "destructive"} disabled={!ready || busy || (releasing && !billing.form)} onClick={() => void submit()}>
+            {releasing ? (busy ? "Liberando…" : "Liberar") : "Recusar"}
           </Button>
         </DialogFooter>
       </DialogContent>
