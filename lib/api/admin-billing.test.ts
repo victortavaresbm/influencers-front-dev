@@ -28,6 +28,11 @@ import {
   singleFlight,
   withCharge,
   withInvoice,
+  disputeOf,
+  getDossier,
+  splitEvents,
+  splitLines,
+  type DossierEvent,
   type AdminCharge,
   type AdminClosing,
   type AdminInvoice,
@@ -470,6 +475,15 @@ describe("códigos de erro das correções", () => {
   })
 })
 
+const event = (type: string, extra: Partial<DossierEvent> = {}): DossierEvent => ({
+  type,
+  at: "2027-07-02T12:00:00Z",
+  userId: "asaas",
+  amountCents: 160_000,
+  dueOn: "2027-07-07",
+  ...extra,
+})
+
 describe("filtro contestadas", () => {
   it("pede só as contestadas, em qualquer situação, e segue o cursor", async () => {
     const { calls, impl } = gateway(200, { closings: [] })
@@ -483,5 +497,43 @@ describe("filtro contestadas", () => {
     const charge: AdminCharge = { id: "ch1", amountCents: 1, dueOn: "2027-07-07", state: "paid", needsAttention: false, dispute }
     const next = withCharge({ ...closing("c1"), charges: [charge] }, { id: "ch1", amountCents: 1, dueOn: "2027-07-07", state: "paid" })
     assert.deepEqual(next.charges[0].dispute, dispute)
+  })
+})
+
+describe("dossiê", () => {
+  it("lê o dossiê do Fechamento sem cache no navegador", async () => {
+    let cache: RequestCache | undefined
+    const { calls, impl } = gateway(200, { closingId: "c1" })
+    await getDossier(ctx, "c1", ((url: string, init: RequestInit) => {
+      cache = init.cache
+      return impl(url, init)
+    }) as typeof fetch)
+    assert.equal(calls[0].call, "GET /v1/finance/admin/closings/c1/dossier")
+    assert.equal(cache, "no-store")
+  })
+
+  it("separa os ajustes e as correções do resto da composição", () => {
+    const line = (type: string) => ({ type, creatorId: null, originMonth: "2027-06", amountCents: 1 })
+    const { composition, adjustments } = splitLines(["prize", "adjustment", "platform_fee", "correction", "subscription"].map(line))
+    assert.deepEqual(composition.map((item) => item.type), ["prize", "platform_fee", "subscription"])
+    assert.deepEqual(adjustments.map((item) => item.type), ["adjustment", "correction"])
+  })
+
+  it("separa o lançamento do que veio depois, sem perder tipo desconhecido", () => {
+    const { launch, after } = splitEvents(["requested", "opened", "confirmed", "novo_tipo"].map((type) => event(type)))
+    assert.deepEqual(launch.map((item) => item.type), ["requested", "opened"])
+    assert.deepEqual(after.map((item) => item.type), ["confirmed", "novo_tipo"])
+  })
+
+  it("diz a etapa mais avançada e o prazo da defesa, com os avisos fora de ordem", () => {
+    const events = [
+      event("chargeback_dispute"),
+      event("chargeback_requested", { disputeDeadline: "2027-07-20", reason: "COMMERCIAL_DISAGREEMENT" }),
+    ]
+    assert.deepEqual(disputeOf(events), { state: "in_dispute", reason: "COMMERCIAL_DISAGREEMENT", deadline: "2027-07-20" })
+  })
+
+  it("não marca como contestada a cobrança sem aviso de contestação", () => {
+    assert.equal(disputeOf([event("confirmed")]), undefined)
   })
 })

@@ -34,18 +34,21 @@ export default function AdminPage() {
 
   return (
     <>
-      <TopBar
-        title="Admin da plataforma"
-        subtitle="Cria e ajusta os dados globais: Marcas, contas, termos, permissões e moedas."
-        actions={
-          <Button variant="outline" size="sm" render={<Link href={appHome} />}>
-            Abrir o app
-          </Button>
-        }
-      />
+      {/* contents: no box of its own, so the sticky header stays. */}
+      <div className="contents print:hidden">
+        <TopBar
+          title="Admin da plataforma"
+          subtitle="Cria e ajusta os dados globais: Marcas, contas, termos, permissões e moedas."
+          actions={
+            <Button variant="outline" size="sm" render={<Link href={appHome} />}>
+              Abrir o app
+            </Button>
+          }
+        />
+      </div>
       <main className="mx-auto w-full max-w-7xl p-6">
         <Tabs defaultValue="base">
-          <TabsList className="flex-wrap">
+          <TabsList className="flex-wrap print:hidden">
             {TABS.map((tab) => (
               <TabsTrigger key={tab.value} value={tab.value}>
                 {tab.label}
