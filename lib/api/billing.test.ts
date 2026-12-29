@@ -6,7 +6,16 @@ import {
   adjustmentInput,
   adjustmentRefused,
   approveClosing,
+  CHARGES_PATH,
+  chargeNeedsReread,
+  mergedChargeState,
+  payableUrl,
   creatorFallback,
+  daysOverdue,
+  defaultChargeId,
+  getCharge,
+  isChargeDetail,
+  listCharges,
   defaultClosingId,
   getClosing,
   groupLines,
@@ -14,6 +23,7 @@ import {
   isLateLine,
   listClosings,
   monthLabel,
+  type ChargeSummary,
   type ClosingDetail,
   type ClosingLine,
   type ClosingSummary,
@@ -136,5 +146,91 @@ describe("Ajuste e aprovação", () => {
     assert.equal(adjustmentRefused(new ApiError(409, "closing_not_open")), true)
     assert.equal(adjustmentRefused(new ApiError(0, "network_error")), false)
     assert.equal(adjustmentRefused(new ApiError(502, "http_502")), false)
+  })
+})
+
+const charge = (id: string, state: ChargeSummary["state"], dueOn = "2027-07-10"): ChargeSummary => ({
+  id,
+  closingId: "c1",
+  amountCents: 1000,
+  dueOn,
+  state,
+})
+
+describe("Cobranças", () => {
+  it("lists the charges of the Marca", async () => {
+    const { calls, request } = recorder({ charges: [charge("a", "open")] })
+    assert.deepEqual(await listCharges(request), [charge("a", "open")])
+    assert.deepEqual(calls, [{ method: "GET", path: CHARGES_PATH, body: undefined }])
+    assert.deepEqual(await listCharges(recorder(undefined).request), [])
+  })
+
+  it("reads one charge, and tells the Dono's detail from the Gestor's summary", async () => {
+    const { calls, request } = recorder(charge("a", "open"))
+    const answer = await getCharge(request, "a/b")
+    assert.equal(calls[0].path, `${CHARGES_PATH}/a%2Fb`)
+    assert.equal(isChargeDetail(answer), false)
+    assert.equal(isChargeDetail({ ...charge("a", "open"), referenceMonth: "2027-06", lines: [] }), true)
+  })
+
+  it("opens the oldest open charge, or the newest one", () => {
+    assert.equal(defaultChargeId([charge("new", "open"), charge("old", "open"), charge("paid", "paid")]), "old")
+    assert.equal(defaultChargeId([charge("new", "paid"), charge("old", "paid")]), "new")
+    assert.equal(defaultChargeId([]), null)
+  })
+
+  it("counts the days past due in Brasília, for an open charge only", () => {
+    // 02:00 UTC of the 11th is still the 10th in Brasília: due today, not late.
+    assert.equal(daysOverdue(charge("a", "open"), new Date("2027-07-11T02:00:00Z")), 0)
+    assert.equal(daysOverdue(charge("a", "open"), new Date("2027-07-11T12:00:00Z")), 1)
+    assert.equal(daysOverdue(charge("a", "open"), new Date("2027-07-13T12:00:00Z")), 3)
+    assert.equal(daysOverdue(charge("a", "open"), new Date("2027-07-01T12:00:00Z")), 0)
+    assert.equal(daysOverdue(charge("a", "paid"), new Date("2027-08-01T12:00:00Z")), 0)
+    assert.equal(daysOverdue(charge("a", "pending_confirmation"), new Date("2027-08-01T12:00:00Z")), 0)
+  })
+})
+
+describe("lista e detalhe da cobrança, lidos em separado", () => {
+  const list = [charge("a", "open"), charge("b", "paid")]
+  const reread = (chosen: string | null, paying: string | null, detail?: { id: string; state: ChargeSummary["state"] }, charges = list) =>
+    chargeNeedsReread({ charges, chosen, paying, detail: detail ?? null })
+
+  it("offers to pay only when both say open", () => {
+    const detail = { state: "open" as const, paymentUrl: "https://asaas.example/i/1" }
+    assert.equal(payableUrl("open", detail), detail.paymentUrl)
+    assert.equal(payableUrl("paid", detail), null)
+    assert.equal(payableUrl(undefined, detail), null)
+    assert.equal(payableUrl("open", { ...detail, state: "paid" }), null)
+    assert.equal(payableUrl("open", { state: "open" }), null)
+  })
+
+  it("shows paid as soon as either says so", () => {
+    assert.equal(mergedChargeState("paid", "open"), "paid")
+    assert.equal(mergedChargeState("open", "paid"), "paid")
+    assert.equal(mergedChargeState("open", "open"), "open")
+    assert.equal(mergedChargeState(undefined, "open"), "open")
+  })
+
+  it("rereads while the charge being paid is open in the list", () => {
+    assert.equal(reread("a", "a", { id: "a", state: "open" }), true)
+    assert.equal(reread("b", "a", { id: "b", state: "paid" }), true)
+  })
+
+  it("keeps rereading while the detail has not left open, or failed to be read", () => {
+    assert.equal(reread("b", "b", { id: "b", state: "open" }), true)
+    assert.equal(reread("b", "b"), true)
+    assert.equal(reread("b", "b", { id: "a", state: "paid" }), true)
+  })
+
+  it("rereads when list and detail disagree, paying or not", () => {
+    assert.equal(reread("b", null, { id: "b", state: "open" }), true)
+    assert.equal(reread("a", null, { id: "a", state: "paid" }), true)
+  })
+
+  it("stops when both left open, and does not poll a charge nobody is paying", () => {
+    assert.equal(reread("b", "b", { id: "b", state: "paid" }), false)
+    assert.equal(reread("a", null, { id: "a", state: "open" }), false)
+    assert.equal(reread("a", null), false)
+    assert.equal(reread("b", "b", { id: "b", state: "paid" }, []), false)
   })
 })
