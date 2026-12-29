@@ -35,6 +35,19 @@ export const ADMIN_ERRORS: Record<string, string> = {
   billing_provider_rejected: "O Asaas recusou os dados de cobrança. Nada foi salvo: confira e tente de novo.",
   invalid_cursor: "A lista de leads mudou de página. Recarregue a lista.",
   invalid_query: "Filtro inválido na lista de leads.",
+  invalid_closing_page: "A lista de Fechamentos não foi aceita. Recarregue a lista.",
+  closing_not_found: "Fechamento não encontrado.",
+  closing_not_approved: "O Fechamento não está mais aprovado.",
+  invoice_invalid_type: "Arquivo inválido: envie a nota em PDF ou XML.",
+  // The finance and the gateway name the same limit differently.
+  content_too_large: "Arquivo grande demais: a nota pode ter até 10 MB.",
+  body_too_large: "Arquivo grande demais: a nota pode ter até 10 MB.",
+  invoice_storage_unavailable: "O armazenamento das notas está fora do ar. Tente de novo em instantes.",
+  invoice_not_found: "Nota não encontrada.",
+  invoice_required: "Falta nota nova para esta cobrança: anexe a nota e lance de novo.",
+  charge_cancellation_pending: "Há um cancelamento em curso: espere o Asaas confirmar.",
+  billing_profile_pending:
+    "O Asaas ainda não confirmou o cadastro de cobrança da Marca. Salve a configuração de novo (o Dono faz isso em Financeiro, nos dados de cobrança) e lance outra vez.",
   route_not_found: "O gateway não conhece essa rota neste ambiente.",
   ...SCORING_ADMIN_ERRORS,
 }
