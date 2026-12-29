@@ -10,8 +10,11 @@ import {
   daysOverdue,
   getCharge,
   isChargeDetail,
+  mergedChargeState,
+  payableUrl,
   monthLabel,
   type ChargeDetail,
+  type ChargeState,
   type ChargeSummary,
 } from "@/lib/api/billing"
 import { useApi } from "@/lib/api/use-api"
@@ -29,15 +32,18 @@ export function ChargeBadge({ charge }: { charge: ChargeSummary }) {
 
 interface Props {
   chargeId: string
+  // What the list, read apart, says of this charge.
+  listedState?: ChargeState
   // Bumped to read the charge again, keeping it on screen meanwhile.
   version: number
   awaiting: boolean
   onPay: () => void
   onRefresh: () => void
+  onRead: (id: string, state: ChargeState) => void
 }
 
 // One charge with its composition, for the Dono.
-export function ChargeDetailCard({ chargeId, version, awaiting, onPay, onRefresh }: Props) {
+export function ChargeDetailCard({ chargeId, listedState, version, awaiting, onPay, onRefresh, onRead }: Props) {
   const { t, locale } = useI18n()
   const { request } = useApi()
   const errorMessage = useBillingError()
@@ -54,29 +60,27 @@ export function ChargeDetailCard({ chargeId, version, awaiting, onPay, onRefresh
         if (!isChargeDetail(answer)) return setError(t("billing.forbidden"))
         setCharge(answer)
         setError(null)
+        onRead(chargeId, answer.state)
       })
       .catch((err: unknown) => current && setError(errorMessage(err)))
     return () => {
       current = false
     }
-  }, [request, chargeId, errorMessage, t, version])
+  }, [request, chargeId, errorMessage, t, version, onRead])
 
-  if (!charge) {
-    return error ? (
-      <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-    ) : (
-      <p className="text-sm text-zinc-500">{t("billing.loading")}</p>
-    )
-  }
+  const alert = error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+  if (!charge) return alert || <p className="text-sm text-zinc-500">{t("billing.loading")}</p>
 
-  const late = daysOverdue(charge)
+  const shown = { ...charge, state: mergedChargeState(listedState, charge.state) }
+  const paymentUrl = payableUrl(listedState, charge)
+  const late = daysOverdue(shown)
   return (
     <Card className="p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold text-zinc-900">{monthLabel(charge.referenceMonth, locale)}</h2>
-            <ChargeBadge charge={charge} />
+            <ChargeBadge charge={shown} />
           </div>
           <p className="text-xl font-semibold tabular-nums text-zinc-900">{formatCents(charge.amountCents)}</p>
           <p className="text-sm text-zinc-600">{t("billing.charge.due")}: {formatDateBR(charge.dueOn)}</p>
@@ -86,14 +90,15 @@ export function ChargeDetailCard({ chargeId, version, awaiting, onPay, onRefresh
             </p>
           )}
         </div>
-        {charge.state === "open" && charge.paymentUrl && (
-          <a href={charge.paymentUrl} target="_blank" rel="noopener noreferrer" onClick={onPay} className={buttonVariants({ size: "sm" })}>
+        {paymentUrl && (
+          <a href={paymentUrl} target="_blank" rel="noopener noreferrer" onClick={onPay} className={buttonVariants({ size: "sm" })}>
             {t("billing.charge.pay")}
             <ExternalLink />
           </a>
         )}
       </div>
 
+      {alert}
       {awaiting && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
           <p>{t("billing.charge.awaiting")}</p>

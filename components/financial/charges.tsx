@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ChargeBadge, ChargeDetailCard } from "@/components/financial/charge-detail"
 import { useBillingError } from "@/components/financial/closing-detail"
-import { defaultChargeId, listCharges, type ChargeSummary } from "@/lib/api/billing"
+import { chargeNeedsReread, defaultChargeId, listCharges, type ChargeState, type ChargeSummary } from "@/lib/api/billing"
 import { useApi } from "@/lib/api/use-api"
 import { formatDateBR } from "@/lib/dates"
 import { useI18n } from "@/lib/i18n"
@@ -23,9 +23,11 @@ export function Charges({ owner }: { owner: boolean }) {
   const [chosen, setChosen] = useState<string | null>(null)
   // The charge whose payment page was opened from here.
   const [paying, setPaying] = useState<string | null>(null)
+  const [detail, setDetail] = useState<{ id: string; state: ChargeState } | null>(null)
   const [version, setVersion] = useState(0)
   const reload = useCallback(() => setVersion((current) => current + 1), [])
-  const awaiting = charges?.some((charge) => charge.id === paying && charge.state === "open") ?? false
+  const onRead = useCallback((id: string, state: ChargeState) => setDetail({ id, state }), [])
+  const awaiting = chargeNeedsReread({ charges: charges ?? [], chosen, paying, detail })
 
   useEffect(() => {
     let current = true
@@ -55,18 +57,14 @@ export function Charges({ owner }: { owner: boolean }) {
     }
   }, [awaiting, reload])
 
-  // A failed refresh keeps what is already on screen.
-  if (charges === null) {
-    return error ? (
-      <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-    ) : (
-      <p className="text-sm text-zinc-500">{t("billing.loading")}</p>
-    )
-  }
+  // A failed refresh keeps what is already on screen, and says so.
+  const alert = error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+  if (charges === null) return alert || <p className="text-sm text-zinc-500">{t("billing.loading")}</p>
   if (charges.length === 0) return <p className="text-sm text-zinc-500">{t("billing.charge.empty")}</p>
 
   return (
     <>
+      {alert}
       <div className="rounded-xl border border-zinc-200 bg-white">
         <Table>
           <TableHeader>
@@ -99,8 +97,10 @@ export function Charges({ owner }: { owner: boolean }) {
         <ChargeDetailCard
           key={chosen}
           chargeId={chosen}
+          listedState={charges.find((charge) => charge.id === chosen)?.state}
           version={version}
           awaiting={awaiting && paying === chosen}
+          onRead={onRead}
           onPay={() => setPaying(chosen)}
           onRefresh={reload}
         />
