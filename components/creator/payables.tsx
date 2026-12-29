@@ -1,20 +1,18 @@
 "use client"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { monthLabel } from "@/lib/api/billing"
-import { listMyEntries } from "@/lib/api/brand-entry"
 import {
   amountLines,
-  appendPage,
   brandLabel,
-  brandNames,
-  listCreatorPayables,
-  payableInPeriod,
+  createPayablesReader,
+  NO_PAYABLES,
   payableSituation,
+  payablesNotice,
+  periodView,
   type CreatorPayable,
-  type PayablePage,
   type PayableSituation,
 } from "@/lib/api/creator-payables"
 import { apiErrorMessage } from "@/lib/api/errors"
@@ -34,58 +32,18 @@ const SITUATION: Record<PayableSituation, { key: MessageKey; className: string }
 // The Creator's amounts, read once for the two places of the screen that show them.
 export function useCreatorPayables() {
   const { request, signedIn } = useApi()
-  const [page, setPage] = useState<PayablePage | null>(null)
-  const [names, setNames] = useState<ReadonlyMap<string, string>>(new Map())
-  const [error, setError] = useState<unknown>(null)
-  const [busy, setBusy] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  // A late page of an earlier read is dropped.
-  const read = useRef(0)
+  const [state, setState] = useState(NO_PAYABLES)
+  const reader = useRef<ReturnType<typeof createPayablesReader> | null>(null)
 
   useEffect(() => {
     if (!signedIn) return
-    const current = ++read.current
-    listCreatorPayables(request).then(
-      (first) => {
-        if (current !== read.current) return
-        setPage(first)
-        setError(null)
-        setBusy(false)
-      },
-      (err: unknown) => current === read.current && setError(err),
-    )
-    // Names are a courtesy: without them the amounts still show.
-    listMyEntries(request).then(
-      (entries) => current === read.current && setNames(brandNames(entries)),
-      () => {},
-    )
-  }, [signedIn, request, attempt])
+    const current = createPayablesReader(request, setState)
+    reader.current = current
+    current.read()
+    return current.stop
+  }, [signedIn, request])
 
-  const loadMore = () => {
-    if (!page?.nextCursor || busy) return
-    const current = read.current
-    setBusy(true)
-    setError(null)
-    listCreatorPayables(request, page.nextCursor).then(
-      (next) => {
-        if (current !== read.current) return
-        setPage({ payables: appendPage(page.payables, next.payables), nextCursor: next.nextCursor })
-        setBusy(false)
-      },
-      (err: unknown) => {
-        if (current !== read.current) return
-        setError(err)
-        setBusy(false)
-      },
-    )
-  }
-
-  const retry = useCallback(() => {
-    setError(null)
-    setAttempt((value) => value + 1)
-  }, [])
-
-  return { signedIn, page, names, error, busy, loadMore, retry: page ? loadMore : retry }
+  return { ...state, signedIn, loadMore: () => reader.current?.loadMore(), retry: () => reader.current?.retry() }
 }
 
 export type CreatorPayables = ReturnType<typeof useCreatorPayables>
@@ -103,13 +61,14 @@ function Failure({ error, onRetry }: { error: unknown; onRetry: () => void }) {
 }
 
 // What shows while there is no amount to list; null once there is.
-function usePending({ signedIn, page, error, retry }: CreatorPayables) {
+function usePending(payables: CreatorPayables) {
   const { t } = useI18n()
   const text = (key: MessageKey) => <p className="py-6 text-center text-sm text-zinc-600">{t(key)}</p>
-  if (!signedIn) return text("payables.signIn")
-  if (!page) return error ? <Failure error={error} onRetry={retry} /> : text("billing.loading")
-  if (page.payables.length === 0 && !page.nextCursor) return text("payables.empty")
-  return null
+  const notice = payablesNotice(payables.signedIn, payables)
+  if (notice === "sign_in") return text("payables.signIn")
+  if (notice === "loading") return text("billing.loading")
+  if (notice === "failed") return <Failure error={payables.error} onRetry={payables.retry} />
+  return notice === "empty" ? text("payables.empty") : null
 }
 
 function Heading({ payable, names }: { payable: CreatorPayable; names: CreatorPayables["names"] }) {
@@ -161,7 +120,7 @@ export function PayablesList({ payables, period }: { payables: CreatorPayables; 
   const { t, locale } = useI18n()
   const pending = usePending(payables)
   const { page, names, error, busy, loadMore } = payables
-  const visible = page?.payables.filter((payable) => payableInPeriod(payable, period)) ?? []
+  const { visible, empty } = page ? periodView(page, period) : { visible: [], empty: null }
 
   return (
     <div className="space-y-4">
@@ -171,7 +130,11 @@ export function PayablesList({ payables, period }: { payables: CreatorPayables; 
       </div>
       {pending ?? (
         <>
-          {visible.length === 0 && <p className="py-6 text-center text-sm text-zinc-600">{t("payables.emptyPeriod")}</p>}
+          {empty && (
+            <p className="py-6 text-center text-sm text-zinc-600">
+              {t(empty === "none" ? "payables.emptyPeriod" : "payables.olderNotLoaded")}
+            </p>
+          )}
           {visible.map((payable) => (
             <Card key={`${payable.marcaId}:${payable.referenceMonth}`} className="gap-3 p-4">
               <Heading payable={payable} names={names} />
