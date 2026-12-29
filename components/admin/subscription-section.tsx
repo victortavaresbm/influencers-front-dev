@@ -73,7 +73,7 @@ export function SubscriptionSection({ brandId }: { brandId: string }) {
             <dd>{formatDateBR(subscription.billingStartsOn)}</dd>
             <dt className="text-zinc-500">Situação</dt>
             <dd>
-              <Badge variant="outline">{STATE_LABEL[subscription.state ?? "configured"]}</Badge>
+              <Badge variant="outline">{subscription.state ? STATE_LABEL[subscription.state] : "Não informada"}</Badge>
               {subscription.endedOn && <span className="ml-2">em {formatDateBR(subscription.endedOn)}</span>}
             </dd>
           </dl>
@@ -95,7 +95,8 @@ export function SubscriptionSection({ brandId }: { brandId: string }) {
         </>
       ) : subscription === null ? (
         <p className="text-sm text-zinc-500">
-          Esta Marca ainda não tem Assinatura. Configure a cobrança na liberação da Marca: ela pede o valor, a Taxa e o início.
+          Esta Marca não tem Assinatura. O painel só configura a cobrança ao liberar um lead: para uma Marca já liberada ainda não há como
+          configurar por aqui.
         </p>
       ) : failed ? (
         <div className="flex items-center gap-2 text-sm text-zinc-500">
@@ -120,6 +121,11 @@ function ChangeDialog({ brandId, subscription, onClose, onSaved }: DialogProps &
   const [invalid, setInvalid] = useState<BillingField[]>([])
   // Set while the Admin confirms.
   const [values, setValues] = useState<SubscriptionValues | null>(null)
+
+  const edit = (field: BillingField, set: (value: string) => void, value: string) => {
+    set(value)
+    setInvalid((current) => current.filter((f) => f !== field))
+  }
 
   const review = () => {
     const parsed = parseSubscriptionForm({ amount, feePercent })
@@ -159,8 +165,8 @@ function ChangeDialog({ brandId, subscription, onClose, onSaved }: DialogProps &
           </p>
         ) : (
           <div className="space-y-3">
-            <Field id="subscription-amount" label="Assinatura mensal (R$)" inputMode="decimal" value={amount} invalid={invalid.includes("amountCents")} onChange={(e) => setAmount(e.target.value)} />
-            <Field id="subscription-fee" label="Taxa da Plataforma (%)" inputMode="decimal" value={feePercent} invalid={invalid.includes("platformFeeRate")} onChange={(e) => setFeePercent(e.target.value)} />
+            <Field id="subscription-amount" label="Assinatura mensal (R$)" inputMode="decimal" value={amount} invalid={invalid.includes("amountCents")} onChange={(e) => edit("amountCents", setAmount, e.target.value)} />
+            <Field id="subscription-fee" label="Taxa da Plataforma (%)" inputMode="decimal" value={feePercent} invalid={invalid.includes("platformFeeRate")} onChange={(e) => edit("platformFeeRate", setFeePercent, e.target.value)} />
             {invalid.length > 0 && <p className="text-xs text-destructive">Preencha ou corrija os campos marcados.</p>}
           </div>
         )}
@@ -223,6 +229,8 @@ function EndDialog({ brandId, onClose, onSaved }: DialogProps) {
               id="subscription-end"
               label="Último dia cobrado"
               type="date"
+              min="2000-01-01"
+              max="2100-12-31"
               value={endedOn}
               invalid={dateError !== ""}
               onChange={(e) => {
