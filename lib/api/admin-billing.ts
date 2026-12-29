@@ -317,3 +317,142 @@ export function correctionForm({ target, ...form }: CorrectionForm): { input?: C
 export function recordCorrection(ctx: ApiContext, closingId: string, input: CorrectionInput, f: Fetch = fetch) {
   return apiFetch<Correction>(ctx, "POST", `${ADMIN_CLOSINGS_PATH}/${encodeURIComponent(closingId)}/corrections`, input, f)
 }
+
+// The dossier of a Fechamento (/closings/{id}/dossier): what is kept for good to
+// support its charges. Fiscal data: never cached.
+export interface DossierLine extends ClosingLine {
+  // Only on a prize.
+  campaignId?: string
+  // Only on an adjustment or a correction.
+  authorUserId?: string
+}
+
+export interface DossierApproval {
+  mode: "owner" | "automatic"
+  approvedBy?: string
+  // Only on the automatic one.
+  termsVersion?: string
+  approvedAt: string
+  creatorsCents: number
+  platformFeeCents: number
+  subscriptionCents: number
+  totalCents: number
+}
+
+export interface DossierRevision {
+  revision: number
+  lines: DossierLine[]
+  // Absent while the revision waits.
+  approval?: DossierApproval
+  returned?: { reason: string; authorUserId: string; returnedAt: string }
+}
+
+export interface DossierInvoice extends AdminInvoice {
+  sha256: string
+  authorUserId: string
+  // Absent when no charge was launched with it.
+  chargeId?: string
+}
+
+export interface DossierEvent {
+  // Open list.
+  type: string
+  at: string
+  // A Clerk id, "asaas" or the name of a job.
+  userId: string
+  amountCents: number
+  dueOn: string
+  asaasPaymentId?: string
+  reason?: string
+  billingType?: string
+  paidCents?: number
+  confirmedDate?: string
+  paymentDate?: string
+  disputeDeadline?: string
+}
+
+export interface DossierCharge {
+  id: string
+  revision: number
+  amountCents: number
+  dueOn: string
+  state: AdminChargeState | "rejected"
+  needsAttention: boolean
+  createdAt: string
+  events: DossierEvent[]
+  // What the finance asked to be sent; delivery is not confirmed there.
+  reminders: { daysOverdue: number; dueOn: string; requestedAt: string }[]
+}
+
+export interface Dossier {
+  marcaId: string
+  closingId: string
+  referenceMonth: string
+  state: ClosingState
+  revision: number
+  revisions: DossierRevision[]
+  invoices: DossierInvoice[]
+  charges: DossierCharge[]
+}
+
+export function getDossier(ctx: ApiContext, closingId: string, f: Fetch = fetch) {
+  const uncached: Fetch = (url, init) => f(url, { ...init, cache: "no-store" })
+  return apiFetch<Dossier>(ctx, "GET", `${ADMIN_CLOSINGS_PATH}/${encodeURIComponent(closingId)}/dossier`, undefined, uncached)
+}
+
+const isAdjustment = (line: DossierLine) => line.type === "adjustment" || line.type === "correction"
+
+// The composition of a revision apart from what was adjusted by hand.
+export function splitLines(lines: DossierLine[]) {
+  return { composition: lines.filter((line) => !isAdjustment(line)), adjustments: lines.filter(isAdjustment) }
+}
+
+const LAUNCH_EVENTS = ["requested", "retried", "unconfirmed", "opened", "rejected", "retry_refused"]
+
+// Launch apart from what happened after. A type not known here stays with the latter.
+export function splitEvents(events: DossierEvent[]) {
+  return {
+    launch: events.filter((event) => LAUNCH_EVENTS.includes(event.type)),
+    after: events.filter((event) => !LAUNCH_EVENTS.includes(event.type)),
+  }
+}
+
+export const DOSSIER_EVENT_LABELS: Record<string, string> = {
+  requested: "Lançamento pedido",
+  retried: "Nova tentativa de lançamento",
+  unconfirmed: "Asaas não respondeu",
+  opened: "Cobrança aberta no Asaas",
+  rejected: "Recusada pelo Asaas",
+  retry_refused: "Asaas recusou a nova tentativa",
+  confirmed: "Pagamento confirmado",
+  received: "Dinheiro recebido",
+  cancel_requested: "Cancelamento pedido",
+  cancelled: "Cancelamento confirmado",
+  removed: "Removida no Asaas",
+  chargeback_requested: "Contestação no cartão",
+  chargeback_dispute: "Defesa em análise",
+  chargeback_awaiting_reversal: "Disputa ganha, aguardando o repasse",
+  defaulted: "Inadimplência declarada (D+15)",
+}
+
+// Who did it: a Clerk id or the name of a job, but for these.
+export const actorName = (userId: string) => (userId === "asaas" ? "Asaas" : userId === "system" ? "Sistema" : userId)
+
+// Stages in the order they advance: a notice may arrive out of order.
+const DISPUTE_EVENTS = [
+  ["chargeback_requested", "requested"],
+  ["chargeback_dispute", "in_dispute"],
+  ["chargeback_awaiting_reversal", "awaiting_reversal"],
+] as const
+
+// The dossier answers the chargeback as events only. An earlier stage fills what
+// the later one does not tell, as the finance does for the list.
+export function disputeOf(events: DossierEvent[]): AdminChargeDispute | undefined {
+  let dispute: AdminChargeDispute | undefined
+  for (const [type, state] of DISPUTE_EVENTS) {
+    for (const event of events.filter((item) => item.type === type)) {
+      dispute = { state, reason: event.reason ?? dispute?.reason ?? null, deadline: event.disputeDeadline ?? dispute?.deadline ?? null }
+    }
+  }
+  return dispute
+}

@@ -7,6 +7,7 @@ import { Sheet, SheetContent } from "@/components/ui/sheet"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
 import { ClosingSheet, DisputeSeal } from "@/components/admin/accounting-detail"
+import { AccountingDossier } from "@/components/admin/accounting-dossier"
 import { Section, useAdminAction, useAdminError } from "@/components/admin/admin-ui"
 import { CLOSING_FILTERS, closingStateParam, listAdminClosings, mergePage, rereadClosing, type AdminClosing, type ClosingFilter, type Correction } from "@/lib/api/admin-billing"
 import { formatCnpj, monthLabel } from "@/lib/api/billing"
@@ -33,6 +34,9 @@ export function AccountingPanel() {
   // The last page asked for did not come: an empty table says nothing.
   const [failed, setFailed] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null)
+  // The dossier of the open Fechamento takes the place of the list, so that it
+  // prints as a page and the state of this panel stays.
+  const [dossier, setDossier] = useState(false)
   // A call of the open Fechamento is running: closing it would allow a second one.
   const [busy, setBusy] = useState(false)
   // Fechamentos whose read after a write failed.
@@ -86,6 +90,11 @@ export function AccountingPanel() {
   }
 
   const opened = rows.find((row) => row.id === openId)
+  // A reload may land without the open row: forget it, and its dossier with it.
+  if (openId && !opened) {
+    setOpenId(null)
+    setDossier(false)
+  }
 
   const change = (closingId: string, update: (closing: AdminClosing) => AdminClosing) =>
     setRows((current) => current.map((row) => (row.id === closingId ? update(row) : row)))
@@ -112,6 +121,8 @@ export function AccountingPanel() {
     setRows((current) => current.filter((row) => row.id !== closingId))
     setOpenId(null)
   }
+
+  if (dossier && opened) return <AccountingDossier closing={opened} onBack={() => setDossier(false)} />
 
   return (
     <Section title="Contabilidade" description="Fechamentos de todas as Marcas, do mês mais recente para o mais antigo.">
@@ -198,6 +209,7 @@ export function AccountingPanel() {
               onBusy={hold}
               onChange={(update) => change(opened.id, update)}
               onStale={() => reread(opened.id)}
+              onDossier={() => setDossier(true)}
               recorded={recorded.filter((correction) => correction.closingId === opened.id)}
               doubted={doubted.includes(opened.id)}
               onRecorded={(correction) => setRecorded((current) => [...current, correction])}

@@ -1,6 +1,6 @@
 "use client"
 import { Fragment, useState } from "react"
-import { Download } from "lucide-react"
+import { Download, FileText } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -20,7 +20,7 @@ import { useI18n } from "@/lib/i18n"
 import { formatCents } from "@/lib/sales/sales"
 import { saveFile } from "@/lib/save-file"
 
-const CHARGE_STATE_LABELS: Record<AdminChargeState, string> = {
+export const CHARGE_STATE_LABELS: Record<AdminChargeState | "rejected", string> = {
   pending_confirmation: "Aguardando o Asaas",
   open: "Aguardando pagamento",
   rejected: "Recusada pelo Asaas",
@@ -29,7 +29,7 @@ const CHARGE_STATE_LABELS: Record<AdminChargeState, string> = {
   cancelled: "Cancelada",
 }
 
-const invoiceType = (invoice: AdminInvoice) => (invoice.contentType === "application/xml" ? "XML" : "PDF")
+export const invoiceType = (invoice: AdminInvoice) => (invoice.contentType === "application/xml" ? "XML" : "PDF")
 
 // The seal of a contested charge, with its stage and the deadline of the defence.
 export function DisputeSeal({ dispute }: { dispute: AdminChargeDispute }) {
@@ -44,8 +44,8 @@ export function DisputeSeal({ dispute }: { dispute: AdminChargeDispute }) {
 }
 
 // One Fechamento with the fiscal data, lines, invoices and charges.
-export function ClosingSheet(props: ClosingActionProps & CorrectionProps) {
-  const { closing } = props
+export function ClosingSheet(props: ClosingActionProps & CorrectionProps & { onDossier: () => void }) {
+  const { closing, busy, onDossier } = props
   const { t } = useI18n()
   const { getToken } = useApi()
   const errorMessage = useAdminError()
@@ -73,6 +73,11 @@ export function ClosingSheet(props: ClosingActionProps & CorrectionProps) {
         </SheetDescription>
       </SheetHeader>
       <div className="space-y-6 px-4 pb-6">
+        <Button variant="outline" size="sm" disabled={busy} onClick={onDossier}>
+          <FileText />
+          Ver dossiê
+        </Button>
+
         <section className="space-y-2">
           <h3 className="font-medium">Dados fiscais</h3>
           <dl className="grid grid-cols-[140px_1fr] gap-x-2 gap-y-1.5 text-sm">
