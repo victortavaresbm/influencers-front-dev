@@ -107,7 +107,7 @@ export function approveClosing(request: Request, closingId: string) {
 // "1.234,56", "1234,56" or "10.5"; NaN for anything that could be read two ways.
 function amountCents(value: string) {
   const text = value.trim()
-  if (!/^((\d{1,3}(\.\d{3})+|\d+)(,\d{1,2})?|\d+\.\d{1,2})$/.test(text)) return NaN
+  if (!/^(([1-9]\d{0,2}(\.\d{3})+|\d+)(,\d{1,2})?|\d+\.\d{1,2})$/.test(text)) return NaN
   return Math.round(Number(text.includes(",") || /\.\d{3}$/.test(text) ? text.replace(/\./g, "").replace(",", ".") : text) * 100)
 }
 

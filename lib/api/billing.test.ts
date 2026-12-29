@@ -116,7 +116,7 @@ describe("Ajuste e aprovação", () => {
   })
 
   it("recusa valor zero, negativo ou ambíguo", () => {
-    for (const amount of ["", "0", "-5", "1.234.5", "1,234.56", "abc"]) {
+    for (const amount of ["", "0", "-5", "1.234.5", "1,234.56", "abc", "0.123", "0.123,45", "01.234", "00.500"]) {
       assert.deepEqual(adjustmentInput("a", { ...form, amount }), { invalid: "amount" }, amount)
     }
   })
