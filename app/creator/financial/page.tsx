@@ -5,13 +5,12 @@ import { PayablesList, PayablesOverview, useCreatorPayables } from "@/components
 import { TopBar } from "@/components/layout/top-bar"
 import { useAuthStore } from "@/lib/stores/auth"
 import { creatorFor } from "@/lib/mock-data/creators"
-import { MEMBERSHIP_ROLE_HELP } from "@/lib/membership"
 import { membershipRoleOf, useMembershipStore } from "@/lib/stores/membership"
 import { CAMPAIGNS } from "@/lib/mock-data/campaigns"
 import { useCreatorPayoutStore, type PixType, type PayoutAccount } from "@/lib/stores/creator-payout"
 import { useCreatorSalesStore } from "@/lib/stores/creator-sales"
 import { ALL_PERIOD, type PeriodValue } from "@/lib/period"
-import { useI18n } from "@/lib/i18n"
+import { useI18n, type MessageKey } from "@/lib/i18n"
 import { toast } from "@/components/ui/toast"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -25,22 +24,21 @@ import { AreaChart, BarChart, type CustomTooltipProps } from "@tremor/react"
 
 type Section = "overview" | "sales" | "payments" | "payout"
 
-const SECTIONS: { id: Section; label: string }[] = [
-  { id: "overview", label: "Visão geral" },
-  { id: "sales", label: "Vendas" },
-  { id: "payments", label: "Recebimentos" },
-  { id: "payout", label: "Dados de recebimento" },
+const SECTIONS: { id: Section; label: MessageKey }[] = [
+  { id: "overview", label: "creatorFinancial.overview" },
+  { id: "sales", label: "creatorFinancial.sales" },
+  { id: "payments", label: "creatorFinancial.payments" },
+  { id: "payout", label: "creatorFinancial.payout" },
 ]
 
-const PIX_TYPES: { value: PixType; label: string }[] = [
+// CPF and CNPJ are names of Brazilian documents: they read the same in every language.
+const PIX_TYPES: { value: PixType; label: "CPF" | "CNPJ" | MessageKey }[] = [
   { value: "cpf", label: "CPF" },
   { value: "cnpj", label: "CNPJ" },
-  { value: "email", label: "E-mail" },
-  { value: "phone", label: "Celular" },
-  { value: "random", label: "Chave aleatória" },
+  { value: "email", label: "creatorFinancial.email" },
+  { value: "phone", label: "creatorFinancial.cellphone" },
+  { value: "random", label: "creatorFinancial.randomKey" },
 ]
-
-const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
 
 const chartClass =
   "h-56 text-xs [&_.recharts-cartesian-axis-tick_text]:fill-zinc-700 dark:[&_.recharts-cartesian-axis-tick_text]:fill-zinc-100 [&_.recharts-tooltip-cursor]:!fill-transparent"
@@ -58,19 +56,29 @@ function maskKey(value: string) {
   return `•••• ${value.slice(-4)}`
 }
 
+// "Fev 26", "Feb 26": the short month of the language, without the Portuguese dot.
+function monthName(key: string, locale: string) {
+  const [year, month] = key.split("-").map(Number)
+  const name = new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" })
+    .format(Date.UTC(year, month - 1, 1))
+    .replace(".", "")
+  return `${name.charAt(0).toUpperCase()}${name.slice(1)} ${String(year).slice(2)}`
+}
+
 function monthBucket(iso?: string) {
   if (!iso) return null
   const [year, month] = iso.split("-")
   const index = Number(month) - 1
   if (!year || index < 0 || index > 11) return null
-  return { key: `${year}-${month}`, label: `${MONTHS[index]} ${year.slice(2)}` }
+  return `${year}-${month}`
 }
 
 function RequiredMark() {
+  const { t } = useI18n()
   return (
     <>
       <span className="text-red-600" aria-hidden="true">*</span>
-      <span className="sr-only">obrigatório</span>
+      <span className="sr-only">{t("creatorFinancial.required")}</span>
     </>
   )
 }
@@ -102,7 +110,7 @@ function emptyDraft(holder: string): PayoutAccount {
 }
 
 export default function CreatorFinancialPage() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const user = useAuthStore((state) => state.user)
   const creator = creatorFor(user)
   const roles = useMembershipStore((state) => state.roles)
@@ -147,35 +155,43 @@ export default function CreatorFinancialPage() {
 
   const salesTotal = salesWithLive.reduce((sum, item) => sum + item.revenue, 0)
   const commissionTotal = salesWithLive.reduce((sum, item) => sum + item.commission, 0)
-  const monthly = [...sales.reduce((map, item) => {
-    const bucket = monthBucket(item.date)
-    if (!bucket) return map
-    const current = map.get(bucket.key) ?? { key: bucket.key, Mês: bucket.label, Vendas: 0, Comissão: 0 }
-    current.Vendas += item.revenue
-    current.Comissão += item.commission
-    map.set(bucket.key, current)
-    return map
-  }, new Map<string, { key: string; Mês: string; Vendas: number; Comissão: number }>()).values()]
-  for (const sale of liveSales) {
-    const bucket = monthBucket(sale.at.slice(0, 10))
-    if (!bucket) continue
-    const current = monthly.find((item) => item.key === bucket.key)
-    if (current) {
-      current.Vendas += sale.revenue
-      current.Comissão += sale.commission
-    } else {
-      monthly.push({ key: bucket.key, Mês: bucket.label, Vendas: sale.revenue, Comissão: sale.commission })
-    }
+  const totals = new Map<string, { sales: number; commission: number }>()
+  const addMonth = (key: string | null, revenue: number, commission: number) => {
+    if (!key) return
+    const current = totals.get(key) ?? { sales: 0, commission: 0 }
+    totals.set(key, { sales: current.sales + revenue, commission: current.commission + commission })
   }
-  monthly.sort((a, b) => a.key.localeCompare(b.key))
+  for (const item of sales) addMonth(monthBucket(item.date), item.revenue, item.commission)
+  for (const sale of liveSales) addMonth(monthBucket(sale.at.slice(0, 10)), sale.revenue, sale.commission)
+
+  // The charts name their series after the data keys, so those are translated.
+  const monthLabel = t("creatorFinancial.month")
+  const brandName = t("creatorFinancial.brand")
+  const salesLabel = t("creatorFinancial.sales")
+  const commissionLabel = t("creatorFinancial.commission")
+  const monthly = [...totals]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, total]) => ({
+      [monthLabel]: monthName(key, locale),
+      [salesLabel]: total.sales,
+      [commissionLabel]: total.commission,
+    }))
 
   const byBrand = [...salesWithLive.reduce((map, item) => {
-    const current = map.get(item.brand) ?? { Marca: item.brand, Vendas: 0, Comissão: 0 }
-    current.Vendas += item.revenue
-    current.Comissão += item.commission
-    map.set(item.brand, current)
+    const current = map.get(item.brand) ?? { sales: 0, commission: 0 }
+    map.set(item.brand, { sales: current.sales + item.revenue, commission: current.commission + item.commission })
     return map
-  }, new Map<string, { Marca: string; Vendas: number; Comissão: number }>()).values()]
+  }, new Map<string, { sales: number; commission: number }>())].map(([brand, total]) => ({
+    [brandName]: brand,
+    [salesLabel]: total.sales,
+    [commissionLabel]: total.commission,
+  }))
+  const rate = commissionRate > 0 ? ` (${Math.round(commissionRate * 100)}%)` : ""
+  const pixLabel = (value: PixType) => {
+    const label = PIX_TYPES.find((item) => item.value === value)?.label
+    if (!label) return "PIX"
+    return label === "CPF" || label === "CNPJ" ? label : t(label)
+  }
 
   const payoutReady = Boolean(draft.pixKey.trim() && draft.holder.trim() && draft.document.trim())
   const showPayoutForm = !account || editing
@@ -192,8 +208,8 @@ export default function CreatorFinancialPage() {
     setEditing(false)
     toast.add({
       type: "success",
-      title: "PIX salvo",
-      description: "Os próximos repasses saem para essa chave.",
+      title: t("creatorFinancial.pixSaved"),
+      description: t("creatorFinancial.pixSavedHelp"),
     })
   }
 
@@ -201,11 +217,11 @@ export default function CreatorFinancialPage() {
     <div className="flex flex-1 flex-col">
       <TopBar
         title={t("pages.financial")}
-        subtitle={affiliate ? MEMBERSHIP_ROLE_HELP.affiliate : "Vendas, comissão e o PIX para receber"}
+        subtitle={t(affiliate ? "creatorFinancial.affiliateSubtitle" : "creatorFinancial.subtitle")}
         actions={
           account ? undefined : (
             <Button type="button" size="sm" onClick={() => setSection("payout")}>
-              Informar PIX
+              {t("creatorFinancial.addPix")}
             </Button>
           )
         }
@@ -224,7 +240,7 @@ export default function CreatorFinancialPage() {
             <TabsList>
               {SECTIONS.map((item) => (
                 <TabsTrigger key={item.id} value={item.id}>
-                  {item.label}
+                  {t(item.label)}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -234,8 +250,8 @@ export default function CreatorFinancialPage() {
           <TabsContent value="overview" className="mt-4 space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 {[
-                  { label: "Vendas rastreadas", value: money(salesTotal) },
-                  { label: "Comissão", value: money(commissionTotal) },
+                  { label: t("creatorFinancial.trackedSales"), value: money(salesTotal) },
+                  { label: commissionLabel, value: money(commissionTotal) },
                 ].map((item) => (
                   <Card key={item.label} className="p-4">
                     <p className="text-xl font-semibold text-zinc-900">{item.value}</p>
@@ -246,15 +262,15 @@ export default function CreatorFinancialPage() {
 
               {liveSales.length > 0 && (
                 <Card className="p-4">
-                  <h2 className="text-sm font-semibold text-zinc-900">Vendas chegando</h2>
-                  <p className="mt-1 text-xs text-zinc-600">Uma nova venda entra a cada 30 segundos, com o cupom e a comissão.</p>
+                  <h2 className="text-sm font-semibold text-zinc-900">{t("creatorFinancial.incoming")}</h2>
+                  <p className="mt-1 text-xs text-zinc-600">{t("creatorFinancial.incomingHelp")}</p>
                   <ul className="mt-3 divide-y divide-zinc-200">
                     {liveSales.slice(0, 5).map((sale) => (
                       <li key={sale.id} className="flex items-center justify-between gap-3 py-2.5">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium text-zinc-900">{sale.product}</p>
                           <p className="text-xs text-zinc-600">
-                            {sale.brand} · cupom <span className="font-mono font-medium text-zinc-900">{sale.coupon}</span>
+                            {sale.brand} · {t("creatorFinancial.coupon").toLowerCase()} <span className="font-mono font-medium text-zinc-900">{sale.coupon}</span>
                           </p>
                         </div>
                         <p className="shrink-0 text-base font-semibold tabular-nums text-emerald-700">{money(sale.commission)}</p>
@@ -265,26 +281,26 @@ export default function CreatorFinancialPage() {
               )}
 
               <Card className="p-4">
-                <p className="text-sm font-semibold text-zinc-900">Para onde o dinheiro vai</p>
+                <p className="text-sm font-semibold text-zinc-900">{t("creatorFinancial.whereMoneyGoes")}</p>
                 <p className="mt-1 text-sm text-zinc-600">
                   {account
-                    ? `Repasse no PIX ${PIX_TYPES.find((item) => item.value === account.pixType)?.label ?? "PIX"} ${maskKey(account.pixKey)}, titular ${account.holder}.`
+                    ? t("creatorFinancial.transferTo", { type: pixLabel(account.pixType), key: maskKey(account.pixKey), holder: account.holder })
                     : t("payables.payoutMissing")}
                 </p>
               </Card>
 
               <Card className="p-4">
-                <h2 className="text-sm font-semibold text-zinc-900">Vendas e comissão</h2>
-                <p className="mt-1 text-xs text-zinc-600">Por mês, com a taxa desta conta{commissionRate > 0 ? ` (${Math.round(commissionRate * 100)}%)` : ""}.</p>
+                <h2 className="text-sm font-semibold text-zinc-900">{t("creatorFinancial.salesAndCommission")}</h2>
+                <p className="mt-1 text-xs text-zinc-600">{t("creatorFinancial.byMonth", { rate })}</p>
                 <span className="hidden fill-emerald-500 fill-sky-500 stroke-emerald-500 stroke-sky-500 text-emerald-500 text-sky-500" />
                 {monthly.length === 0 ? (
-                  <p className="py-16 text-center text-sm text-zinc-600">Nenhuma venda rastreada ainda.</p>
+                  <p className="py-16 text-center text-sm text-zinc-600">{t("creatorFinancial.noSales")}</p>
                 ) : (
                   <AreaChart
                     className={`mt-4 ${chartClass}`}
                     data={monthly}
-                    index="Mês"
-                    categories={["Vendas", "Comissão"]}
+                    index={monthLabel}
+                    categories={[salesLabel, commissionLabel]}
                     colors={["emerald", "sky"]}
                     valueFormatter={(value) => money(value)}
                     showLegend
@@ -298,16 +314,16 @@ export default function CreatorFinancialPage() {
               <PayablesOverview payables={payables} onSeeAll={() => setSection("payments")} />
 
               <Card className="p-4">
-                <h2 className="text-sm font-semibold text-zinc-900">Por marca</h2>
-                <p className="mt-1 text-xs text-zinc-600">Vendas rastreadas ao lado da comissão de cada parceria.</p>
+                <h2 className="text-sm font-semibold text-zinc-900">{t("creatorFinancial.byBrand")}</h2>
+                <p className="mt-1 text-xs text-zinc-600">{t("creatorFinancial.byBrandHelp")}</p>
                 {byBrand.length === 0 ? (
-                  <p className="py-12 text-center text-sm text-zinc-600">Nenhuma campanha com venda.</p>
+                  <p className="py-12 text-center text-sm text-zinc-600">{t("creatorFinancial.noCampaignSales")}</p>
                 ) : (
                   <BarChart
                     className={`mt-4 ${chartClass}`}
                     data={byBrand}
-                    index="Marca"
-                    categories={["Vendas", "Comissão"]}
+                    index={brandName}
+                    categories={[salesLabel, commissionLabel]}
                     colors={["emerald", "sky"]}
                     valueFormatter={(value) => money(value)}
                     showLegend
@@ -322,26 +338,25 @@ export default function CreatorFinancialPage() {
           <TabsContent value="sales" className="mt-4">
             <Card className="gap-0 p-0">
               <div className="px-4 py-4">
-                <h2 className="text-sm font-semibold text-zinc-900">Histórico de vendas</h2>
+                <h2 className="text-sm font-semibold text-zinc-900">{t("creatorFinancial.history")}</h2>
                 <p className="mt-1 text-xs text-zinc-600">
-                  Campanhas com pedido rastreado. A comissão usa a taxa desta conta
-                  {commissionRate > 0 ? ` (${Math.round(commissionRate * 100)}%)` : ""}.
+                  {t("creatorFinancial.historyHelp", { rate })}
                 </p>
               </div>
               {salesWithLive.length === 0 ? (
                 <p className="border-t border-zinc-200 px-4 py-8 text-center text-sm text-zinc-600">
-                  Nenhuma venda rastreada ainda.
+                  {t("creatorFinancial.noSales")}
                 </p>
               ) : (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Campanha</TableHead>
-                      <TableHead>Marca</TableHead>
-                      <TableHead>Pedidos</TableHead>
-                      <TableHead>Vendas</TableHead>
-                      <TableHead>Comissão</TableHead>
-                      <TableHead>Cupom</TableHead>
+                      <TableHead>{t("creatorFinancial.campaign")}</TableHead>
+                      <TableHead>{t("creatorFinancial.brand")}</TableHead>
+                      <TableHead>{t("creatorFinancial.orders")}</TableHead>
+                      <TableHead>{t("creatorFinancial.sales")}</TableHead>
+                      <TableHead>{t("creatorFinancial.commission")}</TableHead>
+                      <TableHead>{t("creatorFinancial.coupon")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -370,15 +385,15 @@ export default function CreatorFinancialPage() {
               {showPayoutForm ? (
                 <form className="space-y-4" onSubmit={savePayout}>
                   <div>
-                    <h2 className="text-sm font-semibold text-zinc-900">Dados para recebimento</h2>
+                    <h2 className="text-sm font-semibold text-zinc-900">{t("creatorFinancial.payoutTitle")}</h2>
                     <p className="mt-1 text-sm text-zinc-600">
-                      O creator e o afiliado informam o PIX para o dinheiro ser enviado. O saque só segue depois disso.
+                      {t("creatorFinancial.payoutHelp")}
                     </p>
                   </div>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label className="gap-1">
-                        Tipo da chave
+                        {t("creatorFinancial.keyType")}
                         <RequiredMark />
                       </Label>
                       <Select
@@ -391,32 +406,32 @@ export default function CreatorFinancialPage() {
                       >
                         <SelectTrigger className="w-full">
                           <SelectValue>
-                            {(value) => PIX_TYPES.find((item) => item.value === value)?.label ?? "CPF"}
+                            {(value) => pixLabel((value as PixType | null) ?? "cpf")}
                           </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           {PIX_TYPES.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+                            <SelectItem key={item.value} value={item.value}>{pixLabel(item.value)}</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                     </div>
                     <div className="space-y-1.5">
                       <Label className="gap-1" htmlFor="pix-key">
-                        Chave PIX
+                        {t("creatorFinancial.pixKey")}
                         <RequiredMark />
                       </Label>
                       <Input
                         id="pix-key"
                         value={draft.pixKey}
                         onChange={(event) => setDraft((current) => ({ ...current, pixKey: event.target.value }))}
-                        placeholder="A chave que recebe o repasse"
+                        placeholder={t("creatorFinancial.pixKeyPlaceholder")}
                         required
                       />
                     </div>
                     <div className="space-y-1.5">
                       <Label className="gap-1" htmlFor="pix-holder">
-                        Titular
+                        {t("creatorFinancial.holder")}
                         <RequiredMark />
                       </Label>
                       <Input
@@ -428,14 +443,14 @@ export default function CreatorFinancialPage() {
                     </div>
                     <div className="space-y-1.5">
                       <Label className="gap-1" htmlFor="pix-document">
-                        CPF ou CNPJ
+                        {t("creatorFinancial.taxId")}
                         <RequiredMark />
                       </Label>
                       <Input
                         id="pix-document"
                         value={draft.document}
                         onChange={(event) => setDraft((current) => ({ ...current, document: event.target.value }))}
-                        placeholder="Documento do titular"
+                        placeholder={t("creatorFinancial.taxIdPlaceholder")}
                         required
                       />
                     </div>
@@ -443,18 +458,18 @@ export default function CreatorFinancialPage() {
                   <div className="flex justify-end gap-2">
                     {account && (
                       <Button type="button" variant="outline" onClick={() => setEditing(false)}>
-                        Cancelar
+                        {t("creatorFinancial.cancel")}
                       </Button>
                     )}
-                    <Button type="submit" disabled={!payoutReady}>Salvar</Button>
+                    <Button type="submit" disabled={!payoutReady}>{t("creatorFinancial.save")}</Button>
                   </div>
                 </form>
               ) : (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h2 className="text-sm font-semibold text-zinc-900">PIX cadastrado</h2>
-                      <p className="mt-1 text-sm text-zinc-600">O saque dos valores a receber usa essa chave.</p>
+                      <h2 className="text-sm font-semibold text-zinc-900">{t("creatorFinancial.pixRegistered")}</h2>
+                      <p className="mt-1 text-sm text-zinc-600">{t("creatorFinancial.pixRegisteredHelp")}</p>
                     </div>
                     <Button
                       type="button"
@@ -465,15 +480,15 @@ export default function CreatorFinancialPage() {
                         setEditing(true)
                       }}
                     >
-                      Alterar
+                      {t("creatorFinancial.change")}
                     </Button>
                   </div>
                   <dl className="grid gap-3 sm:grid-cols-2">
                     {[
-                      ["Tipo", PIX_TYPES.find((item) => item.value === account.pixType)?.label ?? "PIX"],
-                      ["Chave", account.pixKey],
-                      ["Titular", account.holder],
-                      ["Documento", account.document],
+                      [t("creatorFinancial.type"), pixLabel(account.pixType)],
+                      [t("creatorFinancial.key"), account.pixKey],
+                      [t("creatorFinancial.holder"), account.holder],
+                      [t("creatorFinancial.document"), account.document],
                     ].map(([label, value]) => (
                       <div key={label}>
                         <dt className="text-xs text-zinc-600">{label}</dt>
