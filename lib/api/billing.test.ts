@@ -6,7 +6,13 @@ import {
   adjustmentInput,
   adjustmentRefused,
   approveClosing,
+  CHARGES_PATH,
   creatorFallback,
+  daysOverdue,
+  defaultChargeId,
+  getCharge,
+  isChargeDetail,
+  listCharges,
   defaultClosingId,
   getClosing,
   groupLines,
@@ -14,6 +20,7 @@ import {
   isLateLine,
   listClosings,
   monthLabel,
+  type ChargeSummary,
   type ClosingDetail,
   type ClosingLine,
   type ClosingSummary,
@@ -136,5 +143,46 @@ describe("Ajuste e aprovação", () => {
     assert.equal(adjustmentRefused(new ApiError(409, "closing_not_open")), true)
     assert.equal(adjustmentRefused(new ApiError(0, "network_error")), false)
     assert.equal(adjustmentRefused(new ApiError(502, "http_502")), false)
+  })
+})
+
+const charge = (id: string, state: ChargeSummary["state"], dueOn = "2027-07-10"): ChargeSummary => ({
+  id,
+  closingId: "c1",
+  amountCents: 1000,
+  dueOn,
+  state,
+})
+
+describe("Cobranças", () => {
+  it("lists the charges of the Marca", async () => {
+    const { calls, request } = recorder({ charges: [charge("a", "open")] })
+    assert.deepEqual(await listCharges(request), [charge("a", "open")])
+    assert.deepEqual(calls, [{ method: "GET", path: CHARGES_PATH, body: undefined }])
+    assert.deepEqual(await listCharges(recorder(undefined).request), [])
+  })
+
+  it("reads one charge, and tells the Dono's detail from the Gestor's summary", async () => {
+    const { calls, request } = recorder(charge("a", "open"))
+    const answer = await getCharge(request, "a/b")
+    assert.equal(calls[0].path, `${CHARGES_PATH}/a%2Fb`)
+    assert.equal(isChargeDetail(answer), false)
+    assert.equal(isChargeDetail({ ...charge("a", "open"), referenceMonth: "2027-06", lines: [] }), true)
+  })
+
+  it("opens the oldest open charge, or the newest one", () => {
+    assert.equal(defaultChargeId([charge("new", "open"), charge("old", "open"), charge("paid", "paid")]), "old")
+    assert.equal(defaultChargeId([charge("new", "paid"), charge("old", "paid")]), "new")
+    assert.equal(defaultChargeId([]), null)
+  })
+
+  it("counts the days past due in Brasília, for an open charge only", () => {
+    // 02:00 UTC of the 11th is still the 10th in Brasília: due today, not late.
+    assert.equal(daysOverdue(charge("a", "open"), new Date("2027-07-11T02:00:00Z")), 0)
+    assert.equal(daysOverdue(charge("a", "open"), new Date("2027-07-11T12:00:00Z")), 1)
+    assert.equal(daysOverdue(charge("a", "open"), new Date("2027-07-13T12:00:00Z")), 3)
+    assert.equal(daysOverdue(charge("a", "open"), new Date("2027-07-01T12:00:00Z")), 0)
+    assert.equal(daysOverdue(charge("a", "paid"), new Date("2027-08-01T12:00:00Z")), 0)
+    assert.equal(daysOverdue(charge("a", "pending_confirmation"), new Date("2027-08-01T12:00:00Z")), 0)
   })
 })

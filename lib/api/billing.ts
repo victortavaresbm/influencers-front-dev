@@ -1,5 +1,5 @@
-// The Marca's Fechamentos as the finance answers them (openapi.yaml,
-// /v1/finance/marca/billing/closings). Values are in cents and every total and
+// The Marca's Fechamentos and charges as the finance answers them (openapi.yaml,
+// /v1/finance/marca/billing). Values are in cents and every total and
 // Taxa comes from the server: the screen never adds them up. Pure, so it runs
 // under `node --test` without Next.
 import { ApiError, type HttpMethod } from "./client"
@@ -8,7 +8,7 @@ type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<
 
 export const CLOSINGS_PATH = "/v1/finance/marca/billing/closings"
 
-export type ClosingState = "open" | "approved" | "settled_empty"
+export type ClosingState = "open" | "approved" | "settled_empty" | "paid"
 
 export interface ClosingSummary {
   id: string
@@ -122,4 +122,50 @@ export function adjustmentInput(creatorId: string, form: AdjustmentForm): { inpu
 // A 4xx wrote nothing. Without an answer, or on a 5xx, the line may be there.
 export function adjustmentRefused(err: unknown) {
   return err instanceof ApiError && err.status >= 400 && err.status < 500
+}
+
+export const CHARGES_PATH = "/v1/finance/marca/billing/charges"
+
+export type ChargeState = "pending_confirmation" | "open" | "paid"
+
+export interface ChargeSummary {
+  id: string
+  closingId: string
+  amountCents: number
+  dueOn: string
+  state: ChargeState
+}
+
+export interface ChargeDetail extends ChargeSummary {
+  referenceMonth: string
+  // The Asaas page; only while the charge is open.
+  paymentUrl?: string
+  lines: ClosingLine[]
+}
+
+export async function listCharges(request: Request): Promise<ChargeSummary[]> {
+  const answer = await request<{ charges?: ChargeSummary[] } | null>("GET", CHARGES_PATH)
+  return answer?.charges ?? []
+}
+
+// The Dono gets the composition; the Gestor gets the summary only.
+export function getCharge(request: Request, chargeId: string) {
+  return request<ChargeDetail | ChargeSummary>("GET", `${CHARGES_PATH}/${encodeURIComponent(chargeId)}`)
+}
+
+export function isChargeDetail(charge: ChargeDetail | ChargeSummary): charge is ChargeDetail {
+  return Array.isArray((charge as ChargeDetail).lines)
+}
+
+// The list comes newest first: the oldest open one is due first.
+export function defaultChargeId(charges: ChargeSummary[]) {
+  const open = charges.filter((charge) => charge.state === "open")
+  return (open[open.length - 1] ?? charges[0])?.id ?? null
+}
+
+// Whole days past the due day in Brasília; zero unless the charge is open.
+export function daysOverdue(charge: ChargeSummary, now = new Date()) {
+  if (charge.state !== "open") return 0
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(now)
+  return Math.max(0, Math.round((Date.parse(today) - Date.parse(charge.dueOn)) / 86_400_000))
 }

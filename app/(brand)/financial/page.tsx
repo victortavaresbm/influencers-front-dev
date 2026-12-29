@@ -1,5 +1,7 @@
 "use client"
 import { TopBar } from "@/components/layout/top-bar"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Charges } from "@/components/financial/charges"
 import { Closings } from "@/components/financial/closings"
 import { useActiveBrand } from "@/lib/api/marca"
 import { useApi } from "@/lib/api/use-api"
@@ -16,7 +18,18 @@ export default function FinancialPage() {
       <div className="p-6 space-y-4">
         {signedIn && marcaId ? (
           // Keyed so nothing of one Marca stays on screen after switching.
-          <Closings key={marcaId} owner={brand?.role === "owner"} />
+          <Tabs key={marcaId} defaultValue="closings" className="gap-4">
+            <TabsList>
+              <TabsTrigger value="closings">{t("billing.tab.closings")}</TabsTrigger>
+              <TabsTrigger value="charges">{t("billing.tab.charges")}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="closings" className="space-y-4">
+              <Closings owner={brand?.role === "owner"} />
+            </TabsContent>
+            <TabsContent value="charges" className="space-y-4">
+              <Charges owner={brand?.role === "owner"} />
+            </TabsContent>
+          </Tabs>
         ) : (
           <p className="text-sm text-zinc-500">{t("billing.signIn")}</p>
         )}

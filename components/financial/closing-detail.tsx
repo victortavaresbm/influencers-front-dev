@@ -38,6 +38,53 @@ export function useBillingError() {
   return useCallback((err: unknown) => (apiErrorCode(err) === "forbidden" ? t("billing.forbidden") : apiErrorMessage(t, err)), [t])
 }
 
+export function useCreatorNames(lines: ClosingLine[] | undefined) {
+  const { request } = useApi()
+  const [creators, setCreators] = useState<BrandCreator[]>([])
+  // Keyed by the ids, so reading the same lines again asks nothing.
+  const ids = lines?.flatMap((line) => line.creatorId ?? []).join() ?? ""
+  useEffect(() => {
+    if (!ids) return
+    let current = true
+    // Names are a courtesy: without them the lines still show.
+    brandCreatorsByIds(request, ids.split(","))
+      .then((found) => current && setCreators(found))
+      .catch(() => {})
+    return () => {
+      current = false
+    }
+  }, [request, ids])
+  return useCallback(
+    (creatorId: string) => {
+      const creator = creators.find((item) => item.id === creatorId)
+      return creator?.name.trim() || (creator && creatorHandle(creator)) || creatorFallback(creatorId)
+    },
+    [creators]
+  )
+}
+
+export function lineSections(lines: ClosingLine[]): { title: MessageKey; rows: ClosingLine[] }[] {
+  const groups = groupLines(lines)
+  return [
+    { title: "billing.section.creators" as const, rows: groups.creators.flatMap((group) => group.lines) },
+    { title: "billing.section.fees" as const, rows: groups.fees },
+    { title: "billing.section.others" as const, rows: groups.others },
+  ].filter((section) => section.rows.length > 0)
+}
+
+export function LineDescription({ line, referenceMonth }: { line: ClosingLine; referenceMonth: string }) {
+  const { t, locale } = useI18n()
+  return (
+    <>
+      <p>{TYPE_LABEL[line.type] ? t(TYPE_LABEL[line.type]) : t("billing.type.other")}</p>
+      {line.reason && <p className="text-xs text-zinc-500">{line.reason}</p>}
+      {isLateLine(line, referenceMonth) && (
+        <p className="text-xs text-amber-700">{t("billing.origin", { month: monthLabel(line.originMonth, locale) })}</p>
+      )}
+    </>
+  )
+}
+
 export function StateBadge({ state }: { state: ClosingState }) {
   const { t } = useI18n()
   return <Badge variant={state === "open" ? "default" : "secondary"}>{t(`billing.state.${state}`)}</Badge>
@@ -49,8 +96,8 @@ export function ClosingDetailCard({ closingId, onChanged }: { closingId: string;
   const { request } = useApi()
   const errorMessage = useBillingError()
   const [closing, setClosing] = useState<ClosingDetail | null>(null)
-  const [creators, setCreators] = useState<BrandCreator[]>([])
   const [error, setError] = useState<string | null>(null)
+  const name = useCreatorNames(closing?.lines)
   const [adjusting, setAdjusting] = useState<string | null>(null)
   const [approving, setApproving] = useState(false)
   const [version, setVersion] = useState(0)
@@ -64,11 +111,6 @@ export function ClosingDetailCard({ closingId, onChanged }: { closingId: string;
         if (!isClosingDetail(answer)) return setError(t("billing.forbidden"))
         setClosing(answer)
         setError(null)
-        const ids = answer.lines.flatMap((line) => line.creatorId ?? [])
-        // Names are a courtesy: without them the lines still show.
-        brandCreatorsByIds(request, ids)
-          .then((found) => current && setCreators(found))
-          .catch(() => {})
       })
       .catch((err: unknown) => current && setError(errorMessage(err)))
     return () => {
@@ -80,10 +122,6 @@ export function ClosingDetailCard({ closingId, onChanged }: { closingId: string;
   if (!closing) return <p className="text-sm text-zinc-500">{t("billing.loading")}</p>
 
   const groups = groupLines(closing.lines)
-  const name = (creatorId: string) => {
-    const creator = creators.find((item) => item.id === creatorId)
-    return creator?.name.trim() || (creator && creatorHandle(creator)) || creatorFallback(creatorId)
-  }
   const open = closing.state === "open"
   // One "Adjust" per Creator, on its first line. Taxa and Assinatura take none.
   const adjustable = new Set(open ? groups.creators.map((group) => group.lines[0]) : [])
@@ -98,12 +136,6 @@ export function ClosingDetailCard({ closingId, onChanged }: { closingId: string;
     setVersion((current) => current + 1)
     onChanged()
   }
-  const sections: { title: MessageKey; rows: ClosingLine[] }[] = [
-    { title: "billing.section.creators", rows: groups.creators.flatMap((group) => group.lines) },
-    { title: "billing.section.fees", rows: groups.fees },
-    { title: "billing.section.others", rows: groups.others },
-  ]
-
   return (
     <Card className="p-4 space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -128,7 +160,7 @@ export function ClosingDetailCard({ closingId, onChanged }: { closingId: string;
           </TableRow>
         </TableHeader>
         <TableBody>
-          {sections.filter((section) => section.rows.length > 0).map((section) => (
+          {lineSections(closing.lines).map((section) => (
             <Fragment key={section.title}>
               <TableRow className="bg-zinc-50">
                 <TableCell colSpan={open ? 4 : 3} className="text-xs font-medium text-zinc-500">{t(section.title)}</TableCell>
@@ -137,11 +169,7 @@ export function ClosingDetailCard({ closingId, onChanged }: { closingId: string;
                 <TableRow key={index}>
                   <TableCell>{line.creatorId ? name(line.creatorId) : "—"}</TableCell>
                   <TableCell className="whitespace-normal">
-                    <p>{TYPE_LABEL[line.type] ? t(TYPE_LABEL[line.type]) : t("billing.type.other")}</p>
-                    {line.reason && <p className="text-xs text-zinc-500">{line.reason}</p>}
-                    {isLateLine(line, closing.referenceMonth) && (
-                      <p className="text-xs text-amber-700">{t("billing.origin", { month: monthLabel(line.originMonth, locale) })}</p>
-                    )}
+                    <LineDescription line={line} referenceMonth={closing.referenceMonth} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatCents(line.amountCents)}</TableCell>
                   {open && (
