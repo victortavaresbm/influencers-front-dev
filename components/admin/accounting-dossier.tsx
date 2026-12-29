@@ -109,8 +109,12 @@ export function AccountingDossier({ closing, onBack }: { closing: AdminClosing; 
 function DossierBody({ dossier }: { dossier: Dossier }) {
   const { revisions, charges, invoices } = dossier
   // One line per Creator, to ask each name once.
-  const creators = new Map(revisions.flatMap((item) => item.lines).map((line) => [line.creatorId, line]))
-  const name = useCreatorNames([...creators.values()], dossier.marcaId)
+  const lineCreators = new Map(revisions.flatMap((item) => item.lines).map((line) => [line.creatorId, line]))
+  // A correction may name a Creator that is in no line.
+  const corrected = (dossier.corrections ?? []).flatMap(({ creatorId }) =>
+    creatorId && !lineCreators.has(creatorId) ? [{ type: "correction", originMonth: dossier.referenceMonth, amountCents: 0, creatorId }] : []
+  )
+  const name = useCreatorNames([...lineCreators.values(), ...corrected], dossier.marcaId)
 
   const lines = (part: "composition" | "adjustments") =>
     revisions.map((item) => (
@@ -135,6 +139,24 @@ function DossierBody({ dossier }: { dossier: Dossier }) {
 
       <Part title="Composição">{lines("composition")}</Part>
       <Part title="Ajustes">{lines("adjustments")}</Part>
+
+      {dossier.corrections && (
+        <Part title="Diferenças registradas">
+          {dossier.corrections.length === 0 && <p className="text-zinc-500">Nenhuma.</p>}
+          <ul className="space-y-1.5">
+            {dossier.corrections.map((correction) => (
+              <li key={correction.id} className="break-inside-avoid">
+                <p>
+                  {correction.createdAt && `${formatDate(correction.createdAt)} · `}
+                  {formatCents(correction.amountCents)} · {correction.creatorId ? name(correction.creatorId) : "Assinatura"}
+                  {correction.authorUserId && ` · por ${correction.authorUserId}`}
+                </p>
+                <p className="text-xs text-zinc-500">motivo: {correction.reason}</p>
+              </li>
+            ))}
+          </ul>
+        </Part>
+      )}
 
       <Part title="Aprovações">
         {revisions.map((item) => (

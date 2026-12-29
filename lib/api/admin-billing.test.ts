@@ -12,6 +12,7 @@ import {
   needsNewInvoice,
   reasonInput,
   recordCorrection,
+  listCorrections,
   returnClosing,
   chargeDueOn,
   chargeErrorMessage,
@@ -451,18 +452,26 @@ describe("registrar a diferença", () => {
 
   it("envia uma vez para a rota do Fechamento", async () => {
     const { calls, bodies, impl } = withBody(201, { id: "co1", closingId: "c1", originMonth: "2027-06", amountCents: -1250, reason: "x" })
-    const answer = await recordCorrection(ctx, "c1", { creatorId: "cr1", amountCents: -1250, reason: "x" }, impl)
+    const request = { creatorId: "cr1", amountCents: -1250, reason: "x", idempotencyKey: "k1" }
+    const answer = await recordCorrection(ctx, "c1", request, impl)
     assert.equal(calls.length, 1)
     assert.equal(calls[0].call, "POST /v1/finance/admin/closings/c1/corrections")
-    assert.deepEqual(bodies[0], { creatorId: "cr1", amountCents: -1250, reason: "x" })
+    assert.deepEqual(bodies[0], request)
     assert.equal(answer.originMonth, "2027-06")
+  })
+
+  it("lê as diferenças já registradas do Fechamento", async () => {
+    const { calls, impl } = gateway(200, { corrections: [{ id: "co1", idempotencyKey: "k1" }] })
+    const corrections = await listCorrections(ctx, "c1", impl)
+    assert.equal(calls[0].call, "GET /v1/finance/admin/closings/c1/corrections")
+    assert.deepEqual(corrections.map((item) => item.idempotencyKey), ["k1"])
   })
 
   it("sem resposta, o desfecho é desconhecido", async () => {
     const impl = (async () => {
       throw new Error("timeout")
     }) as unknown as typeof fetch
-    await assert.rejects(recordCorrection(ctx, "c1", { subscription: true, amountCents: 1, reason: "x" }, impl), mayHaveWritten)
+    await assert.rejects(recordCorrection(ctx, "c1", { subscription: true, amountCents: 1, reason: "x", idempotencyKey: "k1" }, impl), mayHaveWritten)
   })
 })
 
