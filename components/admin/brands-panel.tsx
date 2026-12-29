@@ -1,24 +1,27 @@
 "use client"
 import { useState } from "react"
-import { Copy, Link2, Trash2 } from "lucide-react"
+import { Copy, Link2, LockOpen, Trash2 } from "lucide-react"
 import { ActionsMenu } from "@/components/ui/actions-menu"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
-import { Field, Section, useAdminAction } from "@/components/admin/admin-ui"
-import { adminApi, brandProblems, isBrandAddress, toBrandAddress, type CreateBrandInput } from "@/lib/api/admin"
+import { Field, LEAD_STATUS_LABELS, Section, useAdminAction } from "@/components/admin/admin-ui"
+import { ReleaseDialog } from "@/components/admin/release-dialog"
+import { adminApi, brandProblems, configureAndRelease, isBrandAddress, isUnreleased, toBrandAddress, type CreateBrandInput } from "@/lib/api/admin"
 import { isMarcaId } from "@/lib/api/client"
 import { useAdminRegistry, type RegistryBrand } from "@/lib/stores/admin"
 
-const EMPTY: CreateBrandInput = { name: "", address: "", primaryColor: "#111111", ownerEmail: "", cnpj: "", plan: "" }
+const EMPTY: CreateBrandInput = { name: "", address: "", primaryColor: "#111111", ownerEmail: "", cnpj: "" }
 
 export function BrandsPanel() {
   const { run, busy } = useAdminAction()
   const brands = useAdminRegistry((s) => s.brands)
   const saveBrand = useAdminRegistry((s) => s.saveBrand)
   const forgetBrand = useAdminRegistry((s) => s.forgetBrand)
+  const patchBrand = useAdminRegistry((s) => s.patchBrand)
+  const [releasing, setReleasing] = useState<RegistryBrand | null>(null)
   const [form, setForm] = useState(EMPTY)
   const [addressTouched, setAddressTouched] = useState(false)
   const [known, setKnown] = useState({ id: "", name: "", address: "" })
@@ -28,9 +31,9 @@ export function BrandsPanel() {
   const show = (field: string) => form.name !== "" && problems.includes(field)
 
   const create = async () => {
-    const brand = await run("create", (ctx) => adminApi.createBrand(ctx, form), "Marca criada. O Dono recebeu o convite.")
+    const brand = await run("create", (ctx) => adminApi.createBrand(ctx, form), "Marca criada, aguardando liberação. O Dono recebeu o convite.")
     if (!brand) return
-    saveBrand({ id: brand.id, name: brand.name, address: brand.address, ownerEmail: form.ownerEmail, plan: brand.plan, modules: brand.modules, suspended: false })
+    saveBrand({ id: brand.id, name: brand.name, address: brand.address, ownerEmail: form.ownerEmail, plan: brand.plan, modules: brand.modules, suspended: false, leadStatus: "awaiting_release" })
     setForm(EMPTY)
     setAddressTouched(false)
   }
@@ -43,7 +46,7 @@ export function BrandsPanel() {
   return (
     <div className="grid gap-4 lg:grid-cols-[400px_1fr]">
       <div className="space-y-4">
-        <Section title="Criar Marca" description="Cria a Marca e convida o primeiro Dono pelo e-mail. Ele aceita o convite ao entrar.">
+        <Section title="Criar Marca" description="Cria a Marca e convida o primeiro Dono pelo e-mail. Ela nasce sem Módulos e espera a liberação.">
           <Field
             label="Nome"
             value={form.name}
@@ -71,7 +74,6 @@ export function BrandsPanel() {
           </div>
           <Field label="E-mail do Dono" type="email" value={form.ownerEmail} invalid={show("ownerEmail")} onChange={(e) => setForm({ ...form, ownerEmail: e.target.value })} />
           <Field label="CNPJ" hint="14 dígitos, com ou sem pontuação." inputMode="numeric" value={form.cnpj} invalid={show("cnpj")} onChange={(e) => setForm({ ...form, cnpj: e.target.value })} />
-          <Field label="Plano (opcional)" hint="Chave de um Plano do identity. Sem Plano, a Marca começa sem Módulos." value={form.plan} onChange={(e) => setForm({ ...form, plan: e.target.value })} />
           <Button disabled={problems.length > 0 || busy !== null} onClick={() => void create()}>
             {busy === "create" ? "Criando…" : "Criar Marca"}
           </Button>
@@ -110,6 +112,7 @@ export function BrandsPanel() {
                     <span className="block font-medium">{brand.name}</span>
                     <span className="block text-xs text-zinc-500">{brand.address}</span>
                     {brand.suspended && <Badge variant="destructive">Suspensa</Badge>}
+                    {isUnreleased(brand.leadStatus) && brand.leadStatus && <Badge variant="outline">{LEAD_STATUS_LABELS[brand.leadStatus]}</Badge>}
                   </TableCell>
                   <TableCell>{brand.ownerEmail || "—"}</TableCell>
                   <TableCell>{brand.plan || "—"}</TableCell>
@@ -118,6 +121,7 @@ export function BrandsPanel() {
                     <ActionsMenu
                       trigger="ellipsis"
                       items={[
+                        ...(isUnreleased(brand.leadStatus) ? [{ label: "Liberar", icon: LockOpen, onSelect: () => setReleasing(brand) }] : []),
                         {
                           label: "Copiar id",
                           icon: Copy,
@@ -137,6 +141,19 @@ export function BrandsPanel() {
           </Table>
         )}
       </Section>
+
+      {releasing && (
+        <ReleaseDialog
+          brandId={releasing.id}
+          name={releasing.name}
+          release={(ctx, billing, options) => configureAndRelease(ctx, releasing.id, billing, options)}
+          onClose={() => setReleasing(null)}
+          onReleased={(result) => {
+            patchBrand(releasing.id, { plan: result.plan, modules: result.modules })
+            setReleasing(null)
+          }}
+        />
+      )}
 
       <AddressDialog key={moving?.id ?? "none"} brand={moving} onClose={() => setMoving(null)} />
     </div>

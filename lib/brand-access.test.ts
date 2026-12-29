@@ -149,3 +149,27 @@ describe("release notice", () => {
     assert.equal(brandAccess(undefined, []).lead, false)
   })
 })
+
+describe("Marca created by the Admin, awaiting the release", () => {
+  const access = brandAccess("awaiting_release", [])
+
+  it("waits without being a lead", () => {
+    assert.equal(access.awaiting, true)
+    assert.equal(access.lead, false)
+    assert.equal(isLeadStatus("awaiting_release"), false)
+    assert.equal(demoCall({ status: "awaiting_release", canRequestDemo: false }), null)
+  })
+
+  it("opens only the home, the settings and the profile", () => {
+    for (const href of [LEAD_HOME_HREF, "/settings", "/profile"]) assert.equal(routeLocked(href, access), false, href)
+    for (const href of [DEMO_REQUEST_HREF, DISCOVERY_HREF, "/campaigns", "/crm"]) assert.equal(routeLocked(href, access), true, href)
+  })
+
+  it("gets the release notice once released", () => {
+    const data = new Map<string, string>()
+    const storage = { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, value: string) => void data.set(key, value) }
+    assert.equal(releaseNoticeDue(storage, MARCA, "awaiting_release"), false)
+    assert.equal(releaseNoticeDue(storage, MARCA, "released"), true)
+    assert.equal(releaseNoticeDue(storage, MARCA, "released"), false)
+  })
+})

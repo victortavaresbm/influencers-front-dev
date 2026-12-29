@@ -1,15 +1,19 @@
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import {
+  MODULE_KEYS,
   adminApi,
   billingErrorFields,
   billingForm,
   configureAndRelease,
+  isUnreleased,
   parseBillingForm,
   releasePending,
   type BillingSetupInput,
 } from "./admin"
 import { ApiError, type ApiContext } from "./client"
+import { defaultSeed, runSeed } from "../admin/seed"
+import { ADMIN_ERRORS } from "../admin/errors"
 
 const MARCA = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
 const ctx: ApiContext = { baseUrl: "https://api.example.com", token: "tok", marcaId: null }
@@ -60,7 +64,7 @@ describe("brand record and CNPJ", () => {
   })
 })
 
-describe("release with the billing setup and the CNPJ", () => {
+describe("release of an unreleased Marca", () => {
   const release = [/release$/, 200, { id: MARCA, status: "released", plan: "", modules: [] }] as Route
 
   it("saves a new CNPJ on the identity, then the billing with it on the finance, then releases", async () => {
@@ -97,5 +101,69 @@ describe("release with the billing setup and the CNPJ", () => {
     assert.match(releasePending({ cnpj: true, billing: false }, "erro."), /identity.*finance.*erro\./)
     assert.match(releasePending({ cnpj: true, billing: true }, "erro."), /liberação não foi confirmada.*erro\./)
     assert.equal(releasePending({ cnpj: false, billing: false }, "erro."), "erro.")
+  })
+
+  it("knows an unreleased Marca and names its refusals", () => {
+    assert.equal(isUnreleased("awaiting_release"), true)
+    assert.equal(isUnreleased("released"), false)
+    assert.equal(isUnreleased(undefined), false)
+    assert.ok(ADMIN_ERRORS.brand_awaiting_release)
+    assert.doesNotMatch(ADMIN_ERRORS.brand_not_released, /lead/)
+  })
+})
+
+describe("base data release", () => {
+  const brand = { id: MARCA, name: "Marca Demo", address: "marca-demo", branding: {}, plan: "", modules: [], ownerInvitationId: "i" }
+  const input = {
+    ...defaultSeed("dono@example.com", new Date("2026-12-08T00:00:00Z")),
+    terms: null,
+    coinPrices: [],
+    plans: [],
+    packs: [],
+    members: [{ email: "g@example.com", role: "manager" as const }],
+  }
+
+  it("creates the Marca, sets up its billing and releases it with every Module", async () => {
+    const { calls, impl } = gateway([
+      [/^POST \/v2\/identity\/admin\/brands$/, 201, brand],
+      [/release$/, 200, { id: MARCA, status: "released", plan: "", modules: MODULE_KEYS }],
+    ])
+    const { steps, created } = await runSeed(ctx, input, undefined, impl, new Date("2026-12-08T00:00:00Z"), wait)
+
+    assert.deepEqual(steps.map((s) => [s.key, s.status]), [["brand", "done"], ["release", "done"], ["coins", "done"], ["member:g@example.com", "done"]])
+    assert.deepEqual(calls.find((c) => c.call === `PUT ${SETUP}`)?.body, {
+      amountCents: 9900,
+      platformFeeRate: 0.1,
+      billingStartsOn: "2027-12-08",
+      cnpj: "11222333000181",
+      legalName: "Marca Demo Ltda",
+      billingEmail: "financeiro@example.com",
+    })
+    assert.deepEqual(calls.find((c) => c.call === `POST ${RECORD}/release`)?.body, { plan: "", modules: [...MODULE_KEYS] })
+    assert.equal(created.released, true)
+    assert.deepEqual(created.brand?.modules, [...MODULE_KEYS])
+  })
+
+  it("waits for the finance notice before the release", async () => {
+    let tries = 0
+    const impl = (async (url: string, init: RequestInit) => {
+      if (url.endsWith("/release") && tries++ === 0) return new Response(JSON.stringify({ code: "billing_setup_required" }), { status: 409 })
+      const body = url.endsWith("/release") ? { plan: "", modules: [] } : init.method === "POST" && url.endsWith("/brands") ? brand : {}
+      return new Response(JSON.stringify(body), { status: 200 })
+    }) as unknown as typeof fetch
+    const { created } = await runSeed(ctx, { ...input, brandCoins: 0, members: [] }, undefined, impl, undefined, wait)
+    assert.equal(tries, 2)
+    assert.equal(created.released, true)
+  })
+
+  it("skips the invitations when the release fails", async () => {
+    const { calls, impl } = gateway([
+      [/^POST \/v2\/identity\/admin\/brands$/, 201, brand],
+      [/billing-setup$/, 502, { code: "billing_provider_rejected" }],
+    ])
+    const { steps, created } = await runSeed(ctx, input, undefined, impl, undefined, wait)
+    assert.deepEqual(steps.map((s) => [s.key, s.status]), [["brand", "done"], ["release", "failed"], ["coins", "done"], ["member:g@example.com", "skipped"]])
+    assert.equal(created.released, false)
+    assert.ok(!calls.some((c) => c.call.endsWith("/release")))
   })
 })

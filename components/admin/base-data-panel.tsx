@@ -20,7 +20,7 @@ const STATUS: Record<SeedStep["status"], { icon: typeof CheckCircle2; label: str
 }
 
 // One click to give a fresh environment what development needs: terms in
-// force, coin prices and offers, and a Marca with every Module on.
+// force, coin prices and offers, and a Marca released with every Module.
 export function BaseDataPanel() {
   const email = useAuthStore((s) => s.user?.email ?? "")
   const registry = useAdminRegistry()
@@ -53,7 +53,7 @@ export function BaseDataPanel() {
     created.offers.forEach(registry.saveOffer)
     if (created.brand && input.brand) {
       const b = created.brand
-      registry.saveBrand({ id: b.id, name: b.name, address: b.address, ownerEmail: input.brand.ownerEmail, plan: b.plan, modules: b.modules, suspended: false })
+      registry.saveBrand({ id: b.id, name: b.name, address: b.address, ownerEmail: input.brand.ownerEmail, plan: b.plan, modules: b.modules, suspended: false, leadStatus: created.released ? "released" : "awaiting_release" })
       created.invitations.forEach((inv) => registry.addInvitation({ id: inv.id, brandId: b.id, email: inv.email, role: inv.role }))
     }
     setRunning(false)
@@ -133,7 +133,7 @@ export function BaseDataPanel() {
                   onChange={(e) => setSeed((s) => ({ ...s, brandCoins: Math.max(0, Math.trunc(Number(e.target.value) || 0)) }))}
                 />
               </div>
-              <ToggleRow label="Ligar todos os Módulos" checked={seed.enableAllModules} onChange={(on) => setSeed((s) => ({ ...s, enableAllModules: on }))} />
+              <ToggleRow label="Liberar com todos os Módulos" checked={seed.enableAllModules} onChange={(on) => setSeed((s) => ({ ...s, enableAllModules: on }))} />
             </>
           )}
         </fieldset>

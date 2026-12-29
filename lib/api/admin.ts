@@ -153,6 +153,10 @@ export type LeadStatus = (typeof LEAD_STATUSES)[number]
 // A Marca the Admin created waits for the release without being a lead.
 export type BrandStatus = LeadStatus | "awaiting_release"
 
+export function isUnreleased(status: BrandStatus | undefined) {
+  return status !== undefined && status !== "released"
+}
+
 // The Admin's read of any Marca. The CNPJ is "" when it has none and stays in
 // component state only.
 export interface AdminBrandRecord {
