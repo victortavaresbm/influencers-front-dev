@@ -432,7 +432,11 @@ export const DOSSIER_EVENT_LABELS: Record<string, string> = {
   chargeback_requested: "Contestação no cartão",
   chargeback_dispute: "Defesa em análise",
   chargeback_awaiting_reversal: "Disputa ganha, aguardando o repasse",
+  defaulted: "Inadimplência declarada (D+15)",
 }
+
+// Who did it: a Clerk id or the name of a job, but for these.
+export const actorName = (userId: string) => (userId === "asaas" ? "Asaas" : userId === "system" ? "Sistema" : userId)
 
 // Stages in the order they advance: a notice may arrive out of order.
 const DISPUTE_EVENTS = [

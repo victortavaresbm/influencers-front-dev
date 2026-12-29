@@ -507,3 +507,12 @@
     animation: none;
   }
 }
+
+/* The accounting dossier prints alone and in light colours, whatever the theme. */
+@media print {
+  body:has(.dossier) header.sticky,
+  body:has(.dossier) [role="tablist"] { display: none !important; }
+  html.dark { color-scheme: light !important; }
+  html.dark body, html.dark .bg-zinc-50 { background: #fff !important; }
+  html.dark .dossier, html.dark .dossier * { color: #000 !important; background: transparent !important; border-color: #ccc !important; transition: none !important; }
+}

@@ -90,6 +90,11 @@ export function AccountingPanel() {
   }
 
   const opened = rows.find((row) => row.id === openId)
+  // A reload may land without the open row: forget it, and its dossier with it.
+  if (openId && !opened) {
+    setOpenId(null)
+    setDossier(false)
+  }
 
   const change = (closingId: string, update: (closing: AdminClosing) => AdminClosing) =>
     setRows((current) => current.map((row) => (row.id === closingId ? update(row) : row)))

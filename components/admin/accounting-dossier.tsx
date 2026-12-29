@@ -6,6 +6,7 @@ import { CHARGE_STATE_LABELS, DisputeSeal, invoiceType } from "@/components/admi
 import { formatDate, useAdminError } from "@/components/admin/admin-ui"
 import { LineDescription, useCreatorNames } from "@/components/financial/closing-detail"
 import {
+  actorName,
   disputeOf,
   DOSSIER_EVENT_LABELS,
   getDossier,
@@ -53,7 +54,7 @@ export function AccountingDossier({ closing, onBack }: { closing: AdminClosing; 
   }, [closing.id, getToken, errorMessage, attempt])
 
   return (
-    <article className="space-y-6 rounded-xl bg-white p-6 text-sm break-words ring-1 ring-zinc-200 print:p-0 print:ring-0">
+    <article className="dossier space-y-6 rounded-xl bg-white p-6 text-sm break-words ring-1 ring-zinc-200 print:p-0 print:ring-0">
       <div className="flex flex-wrap gap-2 print:hidden">
         <Button variant="outline" size="sm" onClick={onBack}>
           <ArrowLeft />
@@ -67,6 +68,8 @@ export function AccountingDossier({ closing, onBack }: { closing: AdminClosing; 
 
       <header className="space-y-1">
         <h2 className="text-lg font-semibold">Dossiê da cobrança · {monthLabel(closing.referenceMonth, "pt-BR")}</h2>
+        {/* The finance overwrites the profile in place: there is no snapshot of the time of the charge. */}
+        <p className="text-xs text-zinc-500">Cadastro atual da Marca (pode diferir do da época da cobrança)</p>
         <p>
           {closing.legalName ?? "Marca sem dados de cobrança"}
           {closing.cnpj && ` · CNPJ ${formatCnpj(closing.cnpj)}`}
@@ -300,7 +303,7 @@ function Events({ events, empty = "Nenhum registro." }: { events: DossierEvent[]
         <li key={index} className="break-inside-avoid">
           <p>
             {formatDate(event.at)} · {DOSSIER_EVENT_LABELS[event.type] ?? event.type} · {formatCents(event.amountCents)} · vencimento{" "}
-            {formatDateBR(event.dueOn)} · por {event.userId === "asaas" ? "Asaas" : event.userId}
+            {formatDateBR(event.dueOn)} · por {actorName(event.userId)}
           </p>
           {eventDetails(event) && <p className="text-xs text-zinc-500">{eventDetails(event)}</p>}
         </li>

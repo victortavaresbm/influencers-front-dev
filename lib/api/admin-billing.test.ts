@@ -28,7 +28,9 @@ import {
   singleFlight,
   withCharge,
   withInvoice,
+  actorName,
   disputeOf,
+  DOSSIER_EVENT_LABELS,
   getDossier,
   splitEvents,
   splitLines,
@@ -531,6 +533,18 @@ describe("dossiê", () => {
       event("chargeback_requested", { disputeDeadline: "2027-07-20", reason: "COMMERCIAL_DISAGREEMENT" }),
     ]
     assert.deepEqual(disputeOf(events), { state: "in_dispute", reason: "COMMERCIAL_DISAGREEMENT", deadline: "2027-07-20" })
+  })
+
+  it("tem rótulo para todo tipo de evento que o finance grava e chama system de Sistema", () => {
+    const types = [
+      "requested", "retried", "unconfirmed", "opened", "rejected", "retry_refused", "confirmed", "received",
+      "cancel_requested", "cancelled", "removed", "chargeback_requested", "chargeback_dispute",
+      "chargeback_awaiting_reversal", "defaulted",
+    ]
+    assert.deepEqual(types.filter((type) => !DOSSIER_EVENT_LABELS[type]), [])
+    assert.equal(DOSSIER_EVENT_LABELS.defaulted, "Inadimplência declarada (D+15)")
+    assert.deepEqual(splitEvents([event("defaulted")]).after.length, 1)
+    assert.deepEqual(["system", "asaas", "user_a"].map(actorName), ["Sistema", "Asaas", "user_a"])
   })
 
   it("não marca como contestada a cobrança sem aviso de contestação", () => {
