@@ -25,6 +25,7 @@ import { useApi } from "@/lib/api/use-api"
 import { formatDateBR } from "@/lib/dates"
 import { fileSize } from "@/lib/file-size"
 import { useI18n } from "@/lib/i18n"
+import { saveFile } from "@/lib/save-file"
 import { formatCents } from "@/lib/sales/sales"
 
 export function ChargeBadge({ charge }: { charge: ChargeSummary }) {
@@ -84,12 +85,7 @@ export function ChargeDetailCard({ chargeId, listedState, version, awaiting, onP
     setDownloading(invoice.id)
     try {
       const file = await download(invoicePath(charge.id, invoice.id))
-      const url = URL.createObjectURL(file.blob)
-      const anchor = document.createElement("a")
-      anchor.href = url
-      anchor.download = invoiceFileName(invoice, file.fileName)
-      anchor.click()
-      URL.revokeObjectURL(url)
+      saveFile(file.blob, invoiceFileName(invoice, file.fileName))
     } catch (err) {
       toast.add({ type: "error", title: errorMessage(err) })
     } finally {

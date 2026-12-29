@@ -38,8 +38,9 @@ export function useBillingError() {
   return useCallback((err: unknown) => (apiErrorCode(err) === "forbidden" ? t("billing.forbidden") : apiErrorMessage(t, err)), [t])
 }
 
-export function useCreatorNames(lines: ClosingLine[] | undefined) {
-  const { request } = useApi()
+// inMarca: for the Admin, who reads a Marca other than the active one.
+export function useCreatorNames(lines: ClosingLine[] | undefined, inMarca?: string) {
+  const { request, requestIn } = useApi()
   const [creators, setCreators] = useState<BrandCreator[]>([])
   // Keyed by the ids, so reading the same lines again asks nothing.
   const ids = lines?.flatMap((line) => line.creatorId ?? []).join() ?? ""
@@ -47,13 +48,13 @@ export function useCreatorNames(lines: ClosingLine[] | undefined) {
     if (!ids) return
     let current = true
     // Names are a courtesy: without them the lines still show.
-    brandCreatorsByIds(request, ids.split(","))
+    brandCreatorsByIds(inMarca ? requestIn(inMarca) : request, ids.split(","))
       .then((found) => current && setCreators(found))
       .catch(() => {})
     return () => {
       current = false
     }
-  }, [request, ids])
+  }, [request, requestIn, inMarca, ids])
   return useCallback(
     (creatorId: string) => {
       const creator = creators.find((item) => item.id === creatorId)
