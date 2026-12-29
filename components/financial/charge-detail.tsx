@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { toast } from "@/components/ui/toast"
 import { LineDescription, lineSections, useBillingError, useCreatorNames } from "@/components/financial/closing-detail"
 import {
+  chargeDateNote,
   daysOverdue,
   getCharge,
   invoiceFileName,
@@ -81,6 +82,7 @@ export function ChargeDetailCard({ chargeId, listedState, version, awaiting, onP
   const shown = { ...charge, state: mergedChargeState(listedState, charge.state) }
   const paymentUrl = payableUrl(listedState, charge)
   const late = daysOverdue(shown)
+  const note = chargeDateNote(shown)
   const save = async (invoice: ChargeInvoice) => {
     setDownloading(invoice.id)
     try {
@@ -106,6 +108,11 @@ export function ChargeDetailCard({ chargeId, listedState, version, awaiting, onP
           {late > 0 && (
             <p className="text-sm font-medium text-red-700">
               {late === 1 ? t("billing.charge.overdueOne") : t("billing.charge.overdueDays", { days: late })}
+            </p>
+          )}
+          {note && (
+            <p className={note.kind === "paidOn" ? "text-sm text-zinc-600" : "text-sm font-medium text-red-700"}>
+              {t(`billing.charge.${note.kind}`, { date: formatDateBR(note.date) })}
             </p>
           )}
         </div>

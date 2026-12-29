@@ -7,6 +7,7 @@ import {
   adjustmentRefused,
   approveClosing,
   CHARGES_PATH,
+  chargeDateNote,
   chargeNeedsReread,
   mergedChargeState,
   payableUrl,
@@ -193,6 +194,39 @@ describe("Cobranças", () => {
     assert.equal(daysOverdue(charge("a", "open"), new Date("2027-07-01T12:00:00Z")), 0)
     assert.equal(daysOverdue(charge("a", "paid"), new Date("2027-08-01T12:00:00Z")), 0)
     assert.equal(daysOverdue(charge("a", "pending_confirmation"), new Date("2027-08-01T12:00:00Z")), 0)
+  })
+
+  const dates = { state: "open" as const, dueOn: "2027-07-10", paidOn: null, suspensionDueOn: "2027-07-25", suspendedOn: null }
+  const at = (day: string) => new Date(`${day}T12:00:00Z`)
+
+  it("says when an overdue charge leads to suspension, without promising a day already gone", () => {
+    assert.deepEqual(chargeDateNote(dates, at("2027-07-11")), { kind: "suspensionForecast", date: "2027-07-25" })
+    assert.deepEqual(chargeDateNote(dates, at("2027-07-25")), { kind: "suspensionForecast", date: "2027-07-25" })
+    assert.deepEqual(chargeDateNote(dates, at("2027-07-26")), { kind: "suspensionPast", date: "2027-07-25" })
+    // 02:00Z is still the 25th in Brasília.
+    assert.equal(chargeDateNote(dates, new Date("2027-07-26T02:00:00Z"))?.kind, "suspensionForecast")
+    assert.equal(chargeDateNote({ ...dates, suspensionDueOn: null }, at("2027-07-11")), null)
+  })
+
+  it("shows the Marca's suspension on an overdue charge only", () => {
+    const suspended = { ...dates, suspendedOn: "2027-07-26" }
+    assert.deepEqual(chargeDateNote(suspended, at("2027-07-27")), { kind: "suspendedOn", date: "2027-07-26" })
+    assert.deepEqual(chargeDateNote({ ...suspended, suspensionDueOn: null }, at("2027-07-27")), { kind: "suspendedOn", date: "2027-07-26" })
+    assert.equal(chargeDateNote(suspended, at("2027-07-10")), null)
+    assert.equal(chargeDateNote({ ...suspended, state: "paid" }, at("2027-07-27")), null)
+    assert.equal(chargeDateNote({ ...suspended, state: "pending_confirmation" }, at("2027-07-27")), null)
+  })
+
+  it("shows the payment day of a paid charge only", () => {
+    const paid = { ...dates, state: "paid" as const, paidOn: "2027-07-12", suspensionDueOn: null }
+    assert.deepEqual(chargeDateNote(paid, at("2027-08-01")), { kind: "paidOn", date: "2027-07-12" })
+    assert.equal(chargeDateNote({ ...paid, paidOn: null }, at("2027-08-01")), null)
+    assert.equal(chargeDateNote({ ...paid, state: "open" }, at("2027-07-01")), null)
+  })
+
+  it("shows no date when the finance does not send them yet", () => {
+    assert.equal(chargeDateNote({ state: "open", dueOn: "2027-07-10" }, at("2027-08-01")), null)
+    assert.equal(chargeDateNote({ state: "paid", dueOn: "2027-07-10" }, at("2027-08-01")), null)
   })
 
   it("addresses an invoice of a charge, and names it as finance does when the header is hidden", () => {
