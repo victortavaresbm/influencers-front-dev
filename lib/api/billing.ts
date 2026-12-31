@@ -18,7 +18,7 @@ export interface ClosingSummary {
 }
 
 export interface ClosingLine {
-  // Open list: prize, adjustment, correction, carry_over, platform_fee, subscription.
+  // Open list: commission, prize, adjustment, correction, carry_over, platform_fee, subscription.
   type: string
   // null on the Assinatura.
   creatorId: string | null

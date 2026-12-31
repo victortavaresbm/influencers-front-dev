@@ -25,6 +25,7 @@ import { useI18n, type MessageKey } from "@/lib/i18n"
 import { formatCents } from "@/lib/sales/sales"
 
 const TYPE_LABEL: Record<string, MessageKey> = {
+  commission: "billing.type.commission",
   prize: "billing.type.prize",
   adjustment: "billing.type.adjustment",
   correction: "billing.type.correction",
@@ -40,7 +41,7 @@ export function useBillingError() {
 }
 
 // inMarca: for the Admin, who reads a Marca other than the active one.
-export function useCreatorNames(lines: ClosingLine[] | undefined, inMarca?: string) {
+export function useCreatorNames(lines: Pick<ClosingLine, "creatorId">[] | undefined, inMarca?: string) {
   const { request, requestIn } = useApi()
   const [creators, setCreators] = useState<BrandCreator[]>([])
   // A suspended Marca is refused its Creators: the lines keep the id ending.
