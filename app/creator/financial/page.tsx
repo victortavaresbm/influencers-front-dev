@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, type FormEvent } from "react"
+import { CreatorCommissions } from "@/components/creator/commissions"
 import { PayablesList, PayablesOverview, useCreatorPayables } from "@/components/creator/payables"
 import { TopBar } from "@/components/layout/top-bar"
 import { useAuthStore } from "@/lib/stores/auth"
@@ -17,7 +18,6 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { PeriodFilter } from "@/components/ui/period-filter"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { AreaChart, BarChart, type CustomTooltipProps } from "@tremor/react"
@@ -134,10 +134,8 @@ export default function CreatorFinancialPage() {
       id: campaign.id,
       campaign: campaign.name,
       brand: campaign.organizationName,
-      orders: participant.orders ?? 0,
       revenue,
       commission: Math.round(revenue * commissionRate),
-      coupon: participant.couponCode,
       date: participant.lastPost,
     }]
   }).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""))
@@ -147,7 +145,6 @@ export default function CreatorFinancialPage() {
     if (extra.length === 0) return item
     return {
       ...item,
-      orders: item.orders + extra.length,
       revenue: item.revenue + extra.reduce((sum, sale) => sum + sale.revenue, 0),
       commission: item.commission + extra.reduce((sum, sale) => sum + sale.commission, 0),
     }
@@ -336,44 +333,7 @@ export default function CreatorFinancialPage() {
           </TabsContent>
 
           <TabsContent value="sales" className="mt-4">
-            <Card className="gap-0 p-0">
-              <div className="px-4 py-4">
-                <h2 className="text-sm font-semibold text-zinc-900">{t("creatorFinancial.history")}</h2>
-                <p className="mt-1 text-xs text-zinc-600">
-                  {t("creatorFinancial.historyHelp", { rate })}
-                </p>
-              </div>
-              {salesWithLive.length === 0 ? (
-                <p className="border-t border-zinc-200 px-4 py-8 text-center text-sm text-zinc-600">
-                  {t("creatorFinancial.noSales")}
-                </p>
-              ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t("creatorFinancial.campaign")}</TableHead>
-                      <TableHead>{t("creatorFinancial.brand")}</TableHead>
-                      <TableHead>{t("creatorFinancial.orders")}</TableHead>
-                      <TableHead>{t("creatorFinancial.sales")}</TableHead>
-                      <TableHead>{t("creatorFinancial.commission")}</TableHead>
-                      <TableHead>{t("creatorFinancial.coupon")}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {salesWithLive.map((item) => (
-                      <TableRow key={item.id}>
-                        <TableCell className="font-medium text-zinc-900">{item.campaign}</TableCell>
-                        <TableCell>{item.brand}</TableCell>
-                        <TableCell>{item.orders}</TableCell>
-                        <TableCell>{money(item.revenue)}</TableCell>
-                        <TableCell>{money(item.commission)}</TableCell>
-                        <TableCell>{item.coupon ?? "—"}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </Card>
+            <CreatorCommissions />
           </TabsContent>
 
           <TabsContent value="payments" className="mt-4">

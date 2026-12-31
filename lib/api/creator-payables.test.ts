@@ -110,6 +110,14 @@ describe("amountLines", () => {
   })
 })
 
+describe("amountLines of a Comissão", () => {
+  it("labels a commission line, negative ones included", () => {
+    const [line] = amountLines([{ type: "commission", originMonth: "2027-06", amountCents: -1500 }])
+    assert.equal(line.labelKey, "billing.type.commission")
+    assert.equal(line.amountCents, -1500)
+  })
+})
+
 describe("appendPage", () => {
   it("keeps each month apart and never repeats a Marca and month", () => {
     const june = payable()

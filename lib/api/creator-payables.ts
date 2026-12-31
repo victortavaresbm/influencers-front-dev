@@ -13,7 +13,7 @@ type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<
 export const CREATOR_PAYABLES = "/v1/finance/me/creator/payables"
 
 export interface PayableLine {
-  // Open list: prize, adjustment, correction, carry_over.
+  // Open list: commission, prize, adjustment, correction, carry_over.
   type: string
   originMonth: string
   amountCents: number
@@ -62,6 +62,7 @@ export function payableSituation(payable: Pick<CreatorPayable, "status" | "netCe
 }
 
 const LINE_KEY: Record<string, MessageKey> = {
+  commission: "billing.type.commission",
   prize: "billing.type.prize",
   adjustment: "billing.type.adjustment",
   correction: "billing.type.correction",
