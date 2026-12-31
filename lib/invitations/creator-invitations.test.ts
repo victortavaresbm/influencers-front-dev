@@ -108,8 +108,10 @@ describe("creator invitations", () => {
     const key = invitationErrorKey(err.code)
     assert.equal(key, "invitations.error.resendLimitReached")
     assert.match(ptText(key) ?? "", /2 reenvios/)
-    assert.equal(canResend(invitation({ resendCount: 2 })), false)
-    assert.equal(canResend(invitation({ resendCount: 1 })), true)
+    // Before expiresAt: the clock of the machine must not expire the fixture.
+    const now = new Date("2026-12-20T12:00:00Z")
+    assert.equal(canResend(invitation({ resendCount: 2 }), now), false)
+    assert.equal(canResend(invitation({ resendCount: 1 }), now), true)
   })
 
   it("resend_too_soon traz o momento em que o reenvio libera", async () => {
