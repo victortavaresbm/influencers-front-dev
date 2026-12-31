@@ -1,4 +1,6 @@
 "use client"
+import { Suspense } from "react"
+import { useSearchParams } from "next/navigation"
 import { TopBar } from "@/components/layout/top-bar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { BillingProfileCard } from "@/components/financial/billing-profile"
@@ -6,20 +8,33 @@ import { Charges } from "@/components/financial/charges"
 import { Closings } from "@/components/financial/closings"
 import { useActiveBrand } from "@/lib/api/marca"
 import { useApi } from "@/lib/api/use-api"
+import { financialTab } from "@/lib/financial-tabs"
 import { useI18n } from "@/lib/i18n"
 
 export default function FinancialPage() {
+  return (
+    <Suspense>
+      <Financial />
+    </Suspense>
+  )
+}
+
+function Financial() {
   const { t } = useI18n()
   const { signedIn, marcaId } = useApi()
   const brand = useActiveBrand()
+  // A notice links to a tab (`?tab=`): every tab below is listed here.
+  const requested = useSearchParams().get("tab")
+  const tab = financialTab(requested, ["closings", "charges", ...(brand?.role === "owner" ? ["profile"] : [])])
 
   return (
     <div className="flex flex-col flex-1">
       <TopBar title={t("pages.financial")} subtitle={t("pages.financialSub")} />
       <div className="p-6 space-y-4">
         {signedIn && marcaId ? (
-          // Keyed so nothing of one Marca stays on screen after switching.
-          <Tabs key={marcaId} defaultValue="closings" className="gap-4">
+          // Keyed so nothing of one Marca stays on screen after switching, and
+          // so a link followed from this page opens its tab.
+          <Tabs key={`${marcaId}:${requested}`} defaultValue={tab} className="gap-4">
             <TabsList>
               <TabsTrigger value="closings">{t("billing.tab.closings")}</TabsTrigger>
               <TabsTrigger value="charges">{t("billing.tab.charges")}</TabsTrigger>
