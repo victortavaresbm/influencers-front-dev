@@ -67,3 +67,19 @@ describe("the Commission in the Final Acceptance", () => {
     }
   })
 })
+
+describe("commissionLines after the acceptance", () => {
+  const at1500 = { platform: true, rateBps: 1500 }
+
+  it("does not show the rate sent as the one in force", () => {
+    const { lines, noteKey } = commissionLines(at1500, undefined, "pt", true)
+    assert.deepEqual(lines.map((line) => line.labelKey), ["entry.summary.commissionSent"])
+    assert.equal(noteKey, "entry.summary.commissionAccepted")
+  })
+
+  it("says nothing more without a Commission by the Platform", () => {
+    const { lines, noteKey } = commissionLines({ platform: false }, undefined, "pt", true)
+    assert.deepEqual(lines.map((line) => line.labelKey), ["entry.summary.commission"])
+    assert.equal(noteKey, null)
+  })
+})

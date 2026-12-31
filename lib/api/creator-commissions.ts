@@ -31,6 +31,8 @@ export interface CreatorCommission {
   status: string
   rate: string
   amountCents?: number
+  // What Estornos took back; absent when nothing.
+  takenBackCents?: number
   // yyyy-MM, only once something became owed.
   dueMonth?: string
   parts: CommissionPart[]
@@ -68,6 +70,13 @@ const SITUATION: Record<CommissionTone, { labelKey: MessageKey; helpKey: Message
 export function commissionSituation(status: string) {
   const tone = Object.hasOwn(SITUATION, status) ? (status as CommissionTone) : "unknown"
   return { ...SITUATION[tone], tone }
+}
+
+// In a Campanha the parts carry the rates that paid: the normal one, alone
+// above them, would read as the one of the sale. A sale reversed in full comes
+// without parts, so what paid it is unknown.
+export function showsNormalRate({ status, parts }: Pick<CreatorCommission, "status" | "parts">) {
+  return status !== "reversed" && !parts.some((part) => part.campaignId)
 }
 
 export interface CommissionsState {

@@ -195,21 +195,37 @@ function CreatorFilter({ value, onChange }: { value?: string; onChange: (creator
 
 function Totals({ totals }: { totals: CommissionSummary["totals"] }) {
   const { t } = useI18n()
-  const cards: { status: CommissionStatus; count: number; amountCents?: number }[] = [
-    { status: "CALCULATING", count: totals.calculating.count },
-    { status: "PENDING", ...totals.pending },
-    { status: "DUE", ...totals.due },
-    { status: "REVERSED", ...totals.reversed },
+  const status = (value: CommissionStatus, count: number, amountCents?: number) => ({
+    id: value,
+    label: t(commissionStatusKey(value)),
+    amountCents,
+    sales: count === 1 ? t("brandCommissions.oneSale") : t("brandCommissions.sales", { count }),
+  })
+  // What was taken back, from sales of any status: the reversed ones are worth zero.
+  const { takenBack } = totals
+  const cards = [
+    status("CALCULATING", totals.calculating.count),
+    status("PENDING", totals.pending.count, totals.pending.amountCents),
+    status("DUE", totals.due.count, totals.due.amountCents),
+    takenBack
+      ? {
+          id: "TAKEN_BACK",
+          label: t("brandCommissions.takenBack"),
+          amountCents: takenBack.amountCents,
+          sales:
+            takenBack.count === 1
+              ? t("brandCommissions.oneTakenBackSale")
+              : t("brandCommissions.takenBackSales", { count: takenBack.count }),
+        }
+      : status("REVERSED", totals.reversed.count, totals.reversed.amountCents),
   ]
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {cards.map(({ status, count, amountCents }) => (
-        <Card key={status} className="gap-1 p-4">
-          <p className="text-xs text-zinc-500">{t(commissionStatusKey(status))}</p>
+      {cards.map(({ id, label, amountCents, sales }) => (
+        <Card key={id} className="gap-1 p-4">
+          <p className="text-xs text-zinc-500">{label}</p>
           {amountCents !== undefined && <p className="text-xl font-semibold tabular-nums text-zinc-900">{formatCents(amountCents)}</p>}
-          <p className={amountCents === undefined ? "text-xl font-semibold text-zinc-900" : "text-xs text-zinc-500"}>
-            {count === 1 ? t("brandCommissions.oneSale") : t("brandCommissions.sales", { count })}
-          </p>
+          <p className={amountCents === undefined ? "text-xl font-semibold text-zinc-900" : "text-xs text-zinc-500"}>{sales}</p>
         </Card>
       ))}
     </div>
@@ -246,7 +262,12 @@ function Sales({ commissions }: { commissions: BrandCommission[] }) {
                   {commission.nativeAffiliate && <Badge variant="outline">{t("brandCommissions.affiliate")}</Badge>}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">{formatRate(commission.rate, locale)}</TableCell>
-                <TableCell className="text-right tabular-nums">{amount === null ? "—" : formatCents(amount)}</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {amount === null ? "—" : formatCents(amount)}
+                  {!!commission.takenBackCents && (
+                    <p className="text-xs text-red-700">{t("commissions.takenBack", { value: formatCents(commission.takenBackCents) })}</p>
+                  )}
+                </TableCell>
                 <TableCell>
                   <Badge variant="secondary">{t(commissionStatusKey(commission.status))}</Badge>
                   <p className="text-xs text-zinc-500">{monthLabel(commission.month, locale)}</p>
