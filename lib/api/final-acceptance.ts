@@ -10,6 +10,13 @@ type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<
 export type SignatureStatus = "not_required" | "pending" | "signed" | "cancelled"
 export type FinalAcceptanceOutcome = "accepted" | "declined" | "superseded" | "expired" | "cancelled"
 
+// The Creator's Commission: 1500 = 15% and 0 is a rate. No rate without the
+// Platform, nor in the current one while the Brand has none.
+export interface FinalAcceptanceCommission {
+  platform: boolean
+  rateBps?: number
+}
+
 // A version in the Brand's history: what the Creator was shown, as it was.
 export interface FinalAcceptanceVersion {
   version: number
@@ -29,6 +36,8 @@ export interface FinalAcceptanceVersion {
   sentBy: string
   outcomeBy?: string
   declineReason?: string
+  // Left out in a version sent before it was kept: unknown, not "none".
+  commission?: FinalAcceptanceCommission
 }
 
 export interface FinalAcceptanceSent {
