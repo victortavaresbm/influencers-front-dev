@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { BillingProfileCard } from "@/components/financial/billing-profile"
 import { Charges } from "@/components/financial/charges"
 import { Closings } from "@/components/financial/closings"
+import { CommissionTermsCard } from "@/components/financial/commission-terms"
 import { useActiveBrand } from "@/lib/api/marca"
 import { useApi } from "@/lib/api/use-api"
 import { useI18n } from "@/lib/i18n"
@@ -23,6 +24,7 @@ export default function FinancialPage() {
             <TabsList>
               <TabsTrigger value="closings">{t("billing.tab.closings")}</TabsTrigger>
               <TabsTrigger value="charges">{t("billing.tab.charges")}</TabsTrigger>
+              {brand && <TabsTrigger value="commission">{t("commission.tab")}</TabsTrigger>}
               {brand?.role === "owner" && <TabsTrigger value="profile">{t("billing.tab.profile")}</TabsTrigger>}
             </TabsList>
             <TabsContent value="closings" className="space-y-4">
@@ -31,6 +33,11 @@ export default function FinancialPage() {
             <TabsContent value="charges" className="space-y-4">
               <Charges owner={brand?.role === "owner"} />
             </TabsContent>
+            {brand && (
+              <TabsContent value="commission">
+                <CommissionTermsCard />
+              </TabsContent>
+            )}
             {brand?.role === "owner" && (
               <TabsContent value="profile">
                 <BillingProfileCard />
