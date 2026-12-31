@@ -35,6 +35,8 @@ const HREF = {
   coupon_activation_failed: () => "/coupons",
   campaign_participation_requested: () => "/crm",
   campaign_full: brandCampaign,
+  commission_affiliate_found: () => "/financial?tab=commissions",
+  commission_coupon_items_unavailable: () => "/financial?tab=commission",
   // The Creator's. The payload has no Brand address, so the entry notices open
   // the list. A Campaign that went no further may not open: its request does.
   application_submitted: () => CREATOR_ENTRIES,
@@ -49,6 +51,7 @@ const HREF = {
   campaign_participation_rejected: () => CREATOR_CAMPAIGNS,
   campaign_participation_removed: () => CREATOR_CAMPAIGNS,
   campaign_participation_closed: () => CREATOR_CAMPAIGNS,
+  commission_rate_changed: () => "/creator/financial",
 } satisfies Record<string, (payload: Payload) => string | null>
 
 type Template = keyof typeof HREF
@@ -74,6 +77,15 @@ const CANCELLED = {
   creator: { textKey: "notices.onboarding_cancelled.creator", href: "/crm" },
 } as const satisfies Record<string, { textKey: MessageKey; href: string }>
 
+// The rates come formatted from the server. None before: only the new one.
+function rateChanged({ rate, previousRate }: Payload, brand: string): NoticeView {
+  if (!rate) return { textKey: "notices.generic", vars: {}, detail: null, href: null }
+  const href = HREF.commission_rate_changed()
+  return previousRate
+    ? { textKey: "notices.commission_rate_changed", vars: { brand, previousRate, rate }, detail: null, href }
+    : { textKey: "notices.commission_rate_set", vars: { brand, rate }, detail: null, href }
+}
+
 export function noticeView({ template, payload }: Notice): NoticeView {
   if (payload?.brand && template === "onboarding_cancelled" && payload.cancelledBy && Object.hasOwn(CANCELLED, payload.cancelledBy)) {
     return { ...CANCELLED[payload.cancelledBy as keyof typeof CANCELLED], vars: { brand: payload.brand }, detail: null }
@@ -83,6 +95,7 @@ export function noticeView({ template, payload }: Notice): NoticeView {
     return { textKey: "notices.generic", vars: {}, detail: null, href: null }
   }
   const known = template as Template
+  if (known === "commission_rate_changed") return rateChanged(payload, payload.brand)
   return {
     textKey: `notices.${known}`,
     vars: { brand: payload.brand },
