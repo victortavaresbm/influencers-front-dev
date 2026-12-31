@@ -73,9 +73,10 @@ export function commissionSituation(status: string) {
 }
 
 // In a Campanha the parts carry the rates that paid: the normal one, alone
-// above them, would read as the one of the sale.
-export function showsNormalRate({ parts }: Pick<CreatorCommission, "parts">) {
-  return !parts.some((part) => part.campaignId)
+// above them, would read as the one of the sale. A sale reversed in full comes
+// without parts, so what paid it is unknown.
+export function showsNormalRate({ status, parts }: Pick<CreatorCommission, "status" | "parts">) {
+  return status !== "reversed" && !parts.some((part) => part.campaignId)
 }
 
 export interface CommissionsState {

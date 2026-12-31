@@ -93,13 +93,17 @@ describe("showsNormalRate", () => {
   const part = { baseCents: 10_000, rate: "30", fixedCents: 0, amountCents: 3_000 }
 
   it("leaves the normal rate out once a Campanha paid", () => {
-    assert.equal(showsNormalRate({ parts: [{ ...part, campaignId: "c1" }] }), false)
-    assert.equal(showsNormalRate({ parts: [part, { ...part, campaignId: "c1" }] }), false)
+    assert.equal(showsNormalRate({ status: "pending", parts: [{ ...part, campaignId: "c1" }] }), false)
+    assert.equal(showsNormalRate({ status: "pending", parts: [part, { ...part, campaignId: "c1" }] }), false)
+  })
+
+  it("leaves it out of a sale reversed in full, which comes without parts", () => {
+    assert.equal(showsNormalRate({ status: "reversed", parts: [] }), false)
   })
 
   it("keeps it outside a Campanha and without detail", () => {
-    assert.equal(showsNormalRate({ parts: [part] }), true)
-    assert.equal(showsNormalRate({ parts: [] }), true)
+    assert.equal(showsNormalRate({ status: "pending", parts: [part] }), true)
+    assert.equal(showsNormalRate({ status: "pending", parts: [] }), true)
   })
 })
 
