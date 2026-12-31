@@ -142,4 +142,38 @@ describe("avisos na Plataforma", () => {
     assert.equal(by().textKey, "notices.generic")
     assert.equal(by("toString").textKey, "notices.generic")
   })
+
+  it("o Creator vê a taxa anterior e a nova, ou só a nova, com link para o financeiro", () => {
+    const changed = (extra: Record<string, string>) =>
+      noticeView(notice({ template: "commission_rate_changed", payload: { brand: "Loja Exemplo", marcaId: MARCA_ID, ...extra } }))
+
+    assert.deepEqual(changed({ previousRate: "10%", rate: "12%" }), {
+      textKey: "notices.commission_rate_changed",
+      vars: { brand: "Loja Exemplo", previousRate: "10%", rate: "12%" },
+      detail: null,
+      href: "/creator/financial",
+    })
+    const first = changed({ rate: "12,5%" })
+    assert.deepEqual([first.textKey, first.vars], ["notices.commission_rate_set", { brand: "Loja Exemplo", rate: "12,5%" }])
+    // Without the new rate there is nothing to say.
+    assert.equal(changed({ previousRate: "10%" }).textKey, "notices.generic")
+  })
+
+  it("os avisos de Comissão da Marca levam às Comissões e à base, sem valores", () => {
+    const view = (template: string) =>
+      noticeView(notice({ template, payload: { brand: "Loja Exemplo", marcaId: MARCA_ID, creatorId: "c", saleId: "s" } }))
+
+    assert.deepEqual(view("commission_affiliate_found"), {
+      textKey: "notices.commission_affiliate_found",
+      vars: { brand: "Loja Exemplo" },
+      detail: null,
+      href: "/financial?tab=commissions",
+    })
+    assert.deepEqual(view("commission_coupon_items_unavailable"), {
+      textKey: "notices.commission_coupon_items_unavailable",
+      vars: { brand: "Loja Exemplo" },
+      detail: null,
+      href: "/financial?tab=commission",
+    })
+  })
 })
