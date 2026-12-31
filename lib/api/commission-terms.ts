@@ -15,6 +15,14 @@ export interface CommissionTerms {
   defaultRate: string | null
   base: CommissionBase
   effectiveAt: string | null
+  // Only the Creators with an own rate, those whose Vínculo ended included.
+  creatorRates: CreatorRate[]
+}
+
+export interface CreatorRate {
+  creatorId: string
+  rate: string
+  effectiveAt: string
 }
 
 // The PUT replaces both: without the base it goes back to PROGRAM_ITEMS.
@@ -73,4 +81,52 @@ export function commissionChange(current: CommissionTerms, form: CommissionForm)
     rate: to === from ? null : { from, to },
     base: base === current.base ? null : { from: current.base, to: base },
   }
+}
+
+function creatorPath(creatorId: string) {
+  return `${COMMISSION_TERMS_PATH}/creators/${encodeURIComponent(creatorId)}`
+}
+
+export function saveCreatorRate(request: Request, creatorId: string, rate: string) {
+  return request<CreatorRate>("PUT", creatorPath(creatorId), { rate })
+}
+
+export function removeCreatorRate(request: Request, creatorId: string) {
+  return request<void>("DELETE", creatorPath(creatorId))
+}
+
+// The rate that holds for a Creator: the own one, else the default.
+export type CreatorRateInForce = { kind: "own" | "default"; rate: string } | { kind: "none"; rate: null }
+
+export function creatorRateInForce(terms: CommissionTerms, creatorId: string): CreatorRateInForce {
+  const own = terms.creatorRates.find((item) => item.creatorId === creatorId)
+  if (own) return { kind: "own", rate: own.rate }
+  return terms.defaultRate === null ? { kind: "none", rate: null } : { kind: "default", rate: terms.defaultRate }
+}
+
+export interface CreatorRateChange {
+  // The own rate to save; null removes it.
+  own: string | null
+  // What holds now and what will hold; null is no rate at all.
+  from: string | null
+  to: string | null
+}
+
+// `typed` null goes back to the default. Answers null when nothing would be written.
+export function creatorRateChange(
+  terms: CommissionTerms,
+  creatorId: string,
+  typed: string | null,
+): CreatorRateChange | { invalid: true } | null {
+  const own = typed === null ? null : parseRate(typed)
+  if (typed !== null && own === null) return { invalid: true }
+  const current = creatorRateInForce(terms, creatorId)
+  if (own === (current.kind === "own" ? parseRate(current.rate) : null)) return null
+  return { own, from: current.rate, to: own ?? terms.defaultRate }
+}
+
+// The terms after an own rate was saved, or removed (null).
+export function withCreatorRate(terms: CommissionTerms, creatorId: string, saved: CreatorRate | null): CommissionTerms {
+  const others = terms.creatorRates.filter((item) => item.creatorId !== creatorId)
+  return { ...terms, creatorRates: saved ? [...others, saved] : others }
 }
