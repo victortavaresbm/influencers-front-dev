@@ -16,6 +16,7 @@ import {
   needsSignature,
   type BrandEntry,
 } from "@/lib/api/brand-entry"
+import { commissionLines } from "@/lib/onboardings/commission"
 import { missingFromError } from "@/lib/onboardings/final-acceptance"
 import { apiErrorCode, apiErrorMessage } from "@/lib/api/errors"
 import { useApi } from "@/lib/api/use-api"
@@ -36,9 +37,10 @@ export function FinalAcceptanceAnswer({ address, entry, onChanged }: { address: 
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState("")
   if (!sent) return null
+  const commission = commissionLines(sent.commission, sent.currentCommission, locale)
   const date = (value: string) => (locale === "pt" ? formatDateBR(value.slice(0, 10)) : value.slice(0, 10))
   const row = (label: MessageKey, value: string) => (
-    <div className="flex justify-between gap-3 text-sm">
+    <div key={label} className="flex justify-between gap-3 text-sm">
       <dt className="text-zinc-500">{t(label)}</dt>
       <dd className="text-right font-medium text-zinc-900">{value}</dd>
     </div>
@@ -82,10 +84,16 @@ export function FinalAcceptanceAnswer({ address, entry, onChanged }: { address: 
         {sent.benefitKind && row("entry.summary.benefit", t(`onboarding.benefit.${sent.benefitKind}` as MessageKey))}
         {sent.benefitNote && row("entry.summary.benefitNote", sent.benefitNote)}
         {sent.noticeChannel && sent.noticeChannel !== "not_applicable" && row("entry.summary.notice", t(`onboarding.notice.${sent.noticeChannel}` as MessageKey))}
+        {commission.lines.map(({ labelKey, valueKey, vars }) => row(labelKey, t(valueKey, vars)))}
         {sent.paymentMode && row("entry.summary.payment", t(`onboarding.payment.${sent.paymentMode}` as MessageKey))}
         {row("entry.summary.contract", sent.hasContract ? t("entry.summary.withContract") : t("entry.summary.noContract"))}
         {row("entry.summary.paymentData", sent.paymentDataComplete ? t("entry.summary.paymentDataComplete") : t("entry.summary.paymentDataIncomplete"))}
       </dl>
+      {commission.noteKey && (
+        <p role="status" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+          {t(commission.noteKey)}
+        </p>
+      )}
       <p className="text-xs text-zinc-500">
         {t("entry.summary.version", { version: sent.version })} · {t("entry.summary.expires", { date: date(sent.expiresAt) })}
       </p>
