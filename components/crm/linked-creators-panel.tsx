@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { CreatorCommissionRate, CommissionTermsError, useCommissionTerms } from "@/components/crm/creator-commission-rate"
 import { CreatorLegalData } from "@/components/crm/creator-legal-data"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -23,6 +24,7 @@ export function LinkedCreatorsPanel() {
   const [load, setLoad] = useState<Load>({ status: "loading" })
   const [attempt, setAttempt] = useState(0)
   const [open, setOpen] = useState<BrandCreator | null>(null)
+  const commission = useCommissionTerms()
 
   useEffect(() => {
     if (!marcaId) return
@@ -48,6 +50,7 @@ export function LinkedCreatorsPanel() {
   return (
     <div className="grid gap-3">
       {!load.complete && <p role="status" className="text-sm text-amber-700">{t("crm.linked.incomplete")}</p>}
+      <CommissionTermsError commission={commission} />
       {load.creators.length === 0 ? (
         <p className="text-sm text-zinc-500">{t("crm.linked.empty")}</p>
       ) : (
@@ -56,14 +59,19 @@ export function LinkedCreatorsPanel() {
             const name = creatorLabel(creator)
             const handle = creatorHandle(creator)
             return (
-              <li key={creator.id}>
-                <button type="button" onClick={() => setOpen(creator)} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/50 focus-visible:bg-muted">
+              <li key={creator.id} className="flex flex-wrap items-center justify-end">
+                <button type="button" onClick={() => setOpen(creator)} className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left hover:bg-muted/50 focus-visible:bg-muted">
                   <span className="grid min-w-0 gap-0.5">
                     <span className="truncate text-sm font-medium text-zinc-900">{name}</span>
                     {handle && handle !== name && <span className="truncate text-xs text-zinc-500">{handle}</span>}
                   </span>
                   <span className="text-sm font-medium text-zinc-700">{t("crm.linked.open")}</span>
                 </button>
+                {commission.terms && (
+                  <div className="px-4 py-2">
+                    <CreatorCommissionRate creatorId={creator.id} creatorName={name} terms={commission.terms} onTerms={commission.setTerms} />
+                  </div>
+                )}
               </li>
             )
           })}

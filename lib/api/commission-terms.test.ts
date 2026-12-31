@@ -4,10 +4,15 @@ import type { HttpMethod } from "./client"
 import {
   COMMISSION_TERMS_PATH,
   commissionChange,
+  creatorRateChange,
+  creatorRateInForce,
   formatRate,
   getCommissionTerms,
   parseRate,
+  removeCreatorRate,
   saveCommissionTerms,
+  saveCreatorRate,
+  withCreatorRate,
   type CommissionTerms,
 } from "./commission-terms"
 
@@ -20,8 +25,8 @@ function recorder(answer: unknown) {
   return { calls, request }
 }
 
-const none: CommissionTerms = { defaultRate: null, base: "PROGRAM_ITEMS", effectiveAt: null }
-const ten: CommissionTerms = { defaultRate: "10", base: "PROGRAM_ITEMS", effectiveAt: "2027-01-04T12:00:00Z" }
+const none: CommissionTerms = { defaultRate: null, base: "PROGRAM_ITEMS", effectiveAt: null, creatorRates: [] }
+const ten: CommissionTerms = { defaultRate: "10", base: "PROGRAM_ITEMS", effectiveAt: "2027-01-04T12:00:00Z", creatorRates: [] }
 
 describe("parseRate", () => {
   it("reads a comma or a dot as decimal text with a dot", () => {
@@ -100,5 +105,74 @@ describe("the calls", () => {
     assert.deepEqual(calls, [
       { method: "PUT", path: "/v1/finance/marca/commission-terms", body: { defaultRate: "12.5", base: "COUPON_ITEMS" } },
     ])
+  })
+})
+
+const own = { creatorId: "c1", rate: "15", effectiveAt: "2027-01-05T12:00:00Z" }
+const withOwn: CommissionTerms = { ...ten, creatorRates: [own] }
+
+describe("creatorRateInForce", () => {
+  it("is the default for a Creator without an own rate", () => {
+    assert.deepEqual(creatorRateInForce(withOwn, "c2"), { kind: "default", rate: "10" })
+  })
+
+  it("is the own rate, with or without a default", () => {
+    assert.deepEqual(creatorRateInForce(withOwn, "c1"), { kind: "own", rate: "15" })
+    assert.deepEqual(creatorRateInForce({ ...none, creatorRates: [own] }, "c1"), { kind: "own", rate: "15" })
+  })
+
+  it("is none without a default nor an own rate", () => {
+    assert.deepEqual(creatorRateInForce(none, "c1"), { kind: "none", rate: null })
+  })
+})
+
+describe("creatorRateChange", () => {
+  it("goes from the default to the own rate", () => {
+    assert.deepEqual(creatorRateChange(ten, "c1", "15,00"), { own: "15", from: "10", to: "15" })
+  })
+
+  it("goes from the own rate back to the default, or to none", () => {
+    assert.deepEqual(creatorRateChange(withOwn, "c1", null), { own: null, from: "15", to: "10" })
+    assert.deepEqual(creatorRateChange({ ...none, creatorRates: [own] }, "c1", null), { own: null, from: "15", to: null })
+  })
+
+  it("saves an own rate equal to the default, which then stops following it", () => {
+    assert.deepEqual(creatorRateChange(ten, "c1", "10"), { own: "10", from: "10", to: "10" })
+  })
+
+  it("writes nothing when the own rate stays as it is", () => {
+    assert.equal(creatorRateChange(withOwn, "c1", "15,0"), null)
+    assert.equal(creatorRateChange(ten, "c1", null), null)
+  })
+
+  it("refuses an invalid rate", () => {
+    for (const typed of ["101", "-1", "10,555", ""]) {
+      assert.deepEqual(creatorRateChange(ten, "c1", typed), { invalid: true }, typed)
+    }
+  })
+})
+
+describe("withCreatorRate", () => {
+  it("replaces, adds or removes the own rate of one Creator", () => {
+    const other = { ...own, creatorId: "c2" }
+    const terms: CommissionTerms = { ...ten, creatorRates: [own, other] }
+    const saved = { ...own, rate: "20" }
+    assert.deepEqual(withCreatorRate(terms, "c1", saved).creatorRates, [other, saved])
+    assert.deepEqual(withCreatorRate(ten, "c1", own).creatorRates, [own])
+    assert.deepEqual(withCreatorRate(terms, "c1", null).creatorRates, [other])
+  })
+})
+
+describe("the calls for a Creator", () => {
+  it("saves the own rate", async () => {
+    const { calls, request } = recorder(own)
+    assert.deepEqual(await saveCreatorRate(request, "c1", "15"), own)
+    assert.deepEqual(calls, [{ method: "PUT", path: "/v1/finance/marca/commission-terms/creators/c1", body: { rate: "15" } }])
+  })
+
+  it("removes the own rate", async () => {
+    const { calls, request } = recorder(undefined)
+    await removeCreatorRate(request, "c1")
+    assert.deepEqual(calls, [{ method: "DELETE", path: "/v1/finance/marca/commission-terms/creators/c1", body: undefined }])
   })
 })
