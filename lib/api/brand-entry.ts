@@ -3,7 +3,7 @@
 // on the me class: no X-Marca-Id). Pure, so it runs under `node --test`.
 import type { MessageKey } from "../i18n"
 import type { HttpMethod } from "./client"
-import type { FinalAcceptanceOutcome, SignatureStatus } from "./final-acceptance"
+import type { FinalAcceptanceCommission, FinalAcceptanceOutcome, SignatureStatus } from "./final-acceptance"
 import type { BenefitKind, CancelledBy, NoticeChannel, OnboardingCancelled, OnboardingStatus, PaymentMode } from "./onboardings"
 
 type Request = <T>(method: HttpMethod, path: string, body?: unknown) => Promise<T>
@@ -26,6 +26,10 @@ export interface EntryFinalAcceptance {
   paymentDataComplete: boolean
   // ClickSign e-mails the signing link; the API returns none to show.
   signerId?: string
+  // As sent; left out in a version sent before it was kept.
+  commission?: FinalAcceptanceCommission
+  // Now, only while the version waits for the answer.
+  currentCommission?: FinalAcceptanceCommission
 }
 
 export interface BrandEntry {

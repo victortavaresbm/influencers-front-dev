@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AlertTriangle, Upload } from "lucide-react"
 import { FinalAcceptanceCommissionRate } from "@/components/crm/creator-commission-rate"
+import { CommissionRateHint } from "@/components/onboardings/commission-rate-hint"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -21,7 +22,9 @@ import {
 import { getOnboarding, type Onboarding } from "@/lib/api/onboardings"
 import { useApi } from "@/lib/api/use-api"
 import { formatDateBR } from "@/lib/dates"
+import type { Locale } from "@/lib/stores/preferences"
 import { useI18n, type MessageKey } from "@/lib/i18n"
+import { commissionLines } from "@/lib/onboardings/commission"
 import { deadlineInvalid, missingFromError, versionOutcome } from "@/lib/onboardings/final-acceptance"
 import { isFinal, shouldReload } from "@/lib/onboardings/onboarding"
 
@@ -142,6 +145,7 @@ export function FinalAcceptancePanel({
                 </li>
               ))}
             </ul>
+            {refused.includes("commission_rate") && <CommissionRateHint />}
           </div>
         )}
         <div>
@@ -175,9 +179,10 @@ export function FinalAcceptancePanel({
   )
 }
 
-function HistoryItem({ item, locale }: { item: FinalAcceptanceVersion; locale: string }) {
+function HistoryItem({ item, locale }: { item: FinalAcceptanceVersion; locale: Locale }) {
   const { t } = useI18n()
   const state = versionOutcome(item)
+  const commission = commissionLines(item.commission, undefined, locale)
   const date = (value: string) => (locale === "pt" ? formatDateBR(value.slice(0, 10)) : value.slice(0, 10))
   return (
     <li data-version={item.version} data-outcome={state} className="grid gap-1 rounded-md border px-3 py-2 text-sm">
@@ -192,6 +197,11 @@ function HistoryItem({ item, locale }: { item: FinalAcceptanceVersion; locale: s
         {t("onboarding.history.sentBy", { who: item.sentBy })} · {item.hasContract ? t("onboarding.history.withContract") : t("onboarding.history.noContract")}
         {item.hasContract && ` · ${t(`onboarding.signature.${item.signatureStatus}` as MessageKey)}`}
       </p>
+      {commission.lines.map(({ labelKey, valueKey, vars }) => (
+        <p key={labelKey} className="text-zinc-500">
+          {t(labelKey)}: {t(valueKey, vars)}
+        </p>
+      ))}
       {state === "declined" && (
         <p className="text-zinc-700">
           {item.declineReason ? t("onboarding.history.reason", { reason: item.declineReason }) : t("onboarding.history.noReason")}

@@ -18,7 +18,7 @@ export const FILL_ITEMS = ["manager", "coupon_code", "benefit", "notice_channel"
 export type FillItem = (typeof FILL_ITEMS)[number]
 
 // What sales and finance report; the Brand acts on them elsewhere.
-export const REPORTED_ITEMS = ["coupon", "coupon_manual_pending", "store_not_connected", "creator_payment_data", "delivery_address"] as const
+export const REPORTED_ITEMS = ["coupon", "coupon_manual_pending", "store_not_connected", "creator_payment_data", "delivery_address", "commission_rate"] as const
 
 export interface OnboardingForm {
   managerMemberId: string

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { AlertTriangle, Check } from "lucide-react"
 import { platformMeta } from "@/components/integrations/store-platforms"
 import { Button } from "@/components/ui/button"
+import { CommissionRateHint } from "@/components/onboardings/commission-rate-hint"
 import { CancelOnboardingDialog } from "@/components/onboardings/cancel-onboarding-dialog"
 import { FinalAcceptancePanel } from "@/components/crm/final-acceptance-panel"
 import { Input } from "@/components/ui/input"
@@ -337,6 +338,7 @@ function OnboardingForm({ id, onClose, onChanged }: { id: string; onClose: () =>
                 {t("onboarding.storeNotConnected")}
               </p>
             )}
+            {reported.includes("commission_rate") && <CommissionRateHint />}
           </section>}
 
           {!locked && isMissing("coupon_manual_pending", missing) && (
