@@ -27,6 +27,8 @@ export interface BrandCommission {
   amountCents: number | null
   // The sale also went through an affiliate of the store platform.
   nativeAffiliate: boolean
+  // What Estornos took back, partial ones included. Older finance omits it.
+  takenBackCents?: number
   month: string
 }
 
@@ -37,7 +39,7 @@ interface Total {
 
 // What the Gestor gets: never an individual value.
 export interface CommissionSummary {
-  totals: { calculating: { count: number }; pending: Total; due: Total; reversed: Total }
+  totals: { calculating: { count: number }; pending: Total; due: Total; reversed: Total; takenBack?: Total }
   rateMissing: boolean
 }
 

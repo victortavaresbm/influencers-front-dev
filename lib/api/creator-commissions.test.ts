@@ -12,6 +12,7 @@ import {
   NO_COMMISSIONS,
   type CommissionsState,
   type CreatorCommission,
+  showsNormalRate,
 } from "./creator-commissions"
 
 const MARCA = "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b"
@@ -85,6 +86,20 @@ describe("listCreatorCommissions", () => {
     const page = await reading
     assert.equal(page.commissions[0].amountCents, undefined)
     assert.equal(page.nextCursor, null)
+  })
+})
+
+describe("showsNormalRate", () => {
+  const part = { baseCents: 10_000, rate: "30", fixedCents: 0, amountCents: 3_000 }
+
+  it("leaves the normal rate out once a Campanha paid", () => {
+    assert.equal(showsNormalRate({ parts: [{ ...part, campaignId: "c1" }] }), false)
+    assert.equal(showsNormalRate({ parts: [part, { ...part, campaignId: "c1" }] }), false)
+  })
+
+  it("keeps it outside a Campanha and without detail", () => {
+    assert.equal(showsNormalRate({ parts: [part] }), true)
+    assert.equal(showsNormalRate({ parts: [] }), true)
   })
 })
 

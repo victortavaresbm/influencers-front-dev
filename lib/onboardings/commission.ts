@@ -20,13 +20,18 @@ function line(labelKey: MessageKey, { platform, rateBps }: FinalAcceptanceCommis
 }
 
 // Without `sent` the version predates the information: nothing is shown, which
-// is not the same as "no Commission". `current` comes only while it waits.
+// is not the same as "no Commission". `current` comes only while it waits, so
+// after the acceptance the one sent must not read as the one in force.
 export function commissionLines(
   sent: FinalAcceptanceCommission | undefined,
   current: FinalAcceptanceCommission | undefined,
-  locale: keyof typeof INTL_LOCALE
+  locale: keyof typeof INTL_LOCALE,
+  accepted = false
 ): { lines: CommissionLine[]; noteKey: MessageKey | null } {
   if (!sent) return { lines: [], noteKey: null }
+  if (accepted && sent.platform) {
+    return { lines: [line("entry.summary.commissionSent", sent, locale)], noteKey: "entry.summary.commissionAccepted" }
+  }
   if (!current || (current.platform === sent.platform && current.rateBps === sent.rateBps)) {
     return { lines: [line("entry.summary.commission", sent, locale)], noteKey: null }
   }

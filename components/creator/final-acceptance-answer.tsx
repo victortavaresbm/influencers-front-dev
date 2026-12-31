@@ -37,7 +37,7 @@ export function FinalAcceptanceAnswer({ address, entry, onChanged }: { address: 
   const [declining, setDeclining] = useState(false)
   const [reason, setReason] = useState("")
   if (!sent) return null
-  const commission = commissionLines(sent.commission, sent.currentCommission, locale)
+  const commission = commissionLines(sent.commission, sent.currentCommission, locale, sent.outcome === "accepted")
   const date = (value: string) => (locale === "pt" ? formatDateBR(value.slice(0, 10)) : value.slice(0, 10))
   const row = (label: MessageKey, value: string) => (
     <div key={label} className="flex justify-between gap-3 text-sm">

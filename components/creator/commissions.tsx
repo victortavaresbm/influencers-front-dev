@@ -12,6 +12,7 @@ import {
   commissionsNotice,
   createCommissionsReader,
   NO_COMMISSIONS,
+  showsNormalRate,
   type CommissionTone,
   type CommissionsState,
   type CreatorCommission,
@@ -78,7 +79,9 @@ function Commission({ commission, names, campaigns }: { commission: CreatorCommi
           <p className="text-xs break-words text-zinc-600">
             {t("commissions.order", { order: commission.orderId })} · {t("commissions.paidOn", { date: new Date(commission.paidAt).toLocaleDateString(locale) })}
           </p>
-          <p className="text-xs text-zinc-600">{t("commissions.rate", { rate: formatRate(commission.rate, locale) })}</p>
+          {showsNormalRate(commission) && (
+            <p className="text-xs text-zinc-600">{t("commissions.rate", { rate: formatRate(commission.rate, locale) })}</p>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <Badge variant="outline" className={TONE[situation.tone]}>{t(situation.labelKey)}</Badge>
@@ -87,6 +90,9 @@ function Commission({ commission, names, campaigns }: { commission: CreatorCommi
           )}
         </div>
       </div>
+      {!!commission.takenBackCents && (
+        <p className="text-xs text-red-700">{t("commissions.takenBack", { value: formatCents(commission.takenBackCents) })}</p>
+      )}
       <p className="text-xs text-zinc-600">
         {commission.dueMonth && `${t("commissions.dueMonth", { month: monthLabel(commission.dueMonth, locale) })}. `}
         {t(situation.helpKey)}
