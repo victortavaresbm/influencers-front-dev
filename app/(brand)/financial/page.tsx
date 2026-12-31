@@ -1,11 +1,12 @@
 "use client"
-import { Suspense } from "react"
+import { Suspense, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { TopBar } from "@/components/layout/top-bar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { BillingProfileCard } from "@/components/financial/billing-profile"
 import { Charges } from "@/components/financial/charges"
 import { Closings } from "@/components/financial/closings"
+import { Commissions } from "@/components/financial/commissions"
 import { CommissionTermsCard } from "@/components/financial/commission-terms"
 import { useActiveBrand } from "@/lib/api/marca"
 import { useApi } from "@/lib/api/use-api"
@@ -26,7 +27,12 @@ function Financial() {
   const brand = useActiveBrand()
   // A notice links to a tab (`?tab=`): every tab below is listed here.
   const requested = useSearchParams().get("tab")
-  const tab = financialTab(requested, financialTabs(brand?.role))
+  const shown = financialTabs(brand?.role, brand?.modules)
+  const key = `${marcaId}:${requested}`
+  // The tab clicked since the link was followed.
+  const [picked, setPicked] = useState<{ key: string; tab: string } | null>(null)
+  const tab = financialTab(picked?.key === key ? picked.tab : requested, shown)
+  const rated = shown.includes("commission")
 
   return (
     <div className="flex flex-col flex-1">
@@ -35,11 +41,12 @@ function Financial() {
         {signedIn && marcaId ? (
           // Keyed so nothing of one Marca stays on screen after switching, and
           // so a link followed from this page opens its tab.
-          <Tabs key={`${marcaId}:${requested}`} defaultValue={tab} className="gap-4">
+          <Tabs key={key} value={tab} onValueChange={(value) => setPicked({ key, tab: String(value) })} className="gap-4">
             <TabsList>
               <TabsTrigger value="closings">{t("billing.tab.closings")}</TabsTrigger>
               <TabsTrigger value="charges">{t("billing.tab.charges")}</TabsTrigger>
-              {brand && <TabsTrigger value="commission">{t("commission.tab")}</TabsTrigger>}
+              {brand && <TabsTrigger value="commissions">{t("brandCommissions.tab")}</TabsTrigger>}
+              {rated && <TabsTrigger value="commission">{t("commission.tab")}</TabsTrigger>}
               {brand?.role === "owner" && <TabsTrigger value="profile">{t("billing.tab.profile")}</TabsTrigger>}
             </TabsList>
             <TabsContent value="closings" className="space-y-4">
@@ -49,6 +56,14 @@ function Financial() {
               <Charges owner={brand?.role === "owner"} />
             </TabsContent>
             {brand && (
+              <TabsContent value="commissions" className="space-y-4">
+                <Commissions
+                  owner={brand.role === "owner"}
+                  onDefineRate={rated ? () => setPicked({ key, tab: "commission" }) : undefined}
+                />
+              </TabsContent>
+            )}
+            {rated && (
               <TabsContent value="commission">
                 <CommissionTermsCard />
               </TabsContent>
